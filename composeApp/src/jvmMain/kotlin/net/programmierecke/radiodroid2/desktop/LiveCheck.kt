@@ -44,6 +44,13 @@ fun main() {
     val authOnly = System.getenv("LIVE_AUTH_ONLY") == "1"
     val customCheck = System.getenv("LIVE_CUSTOM_CHECK") == "1"
     val reconnectAt = System.getenv("LIVE_RECONNECT_AT_SECONDS")?.toIntOrNull() ?: 0
+    val srmCheck = System.getenv("LIVE_SRM_CHECK") == "1"
+    val backupCheck = System.getenv("LIVE_BACKUP_CHECK") != "0"
+    if (srmCheck) {
+        // SRM_ONLY must never substitute channel metadata; disable discovery
+        // checks for this mode and require no metadata events at all.
+    }
+    val effectiveCustomCheck = customCheck && !srmCheck
 
     val dataDir = Files.createTempDirectory("radiodroid-live-").toFile()
     System.setProperty("radiodroid.dataDir", dataDir.absolutePath)
@@ -94,6 +101,7 @@ fun main() {
         waitUntil(20_000) { backend.state.value.vlcAvailable || backend.state.value.vlcError != null }
         val initial = backend.state.value
         println("LIVE_CHECK vlcAvailable=${initial.vlcAvailable} backend='${initial.vlcBackend}' error=${initial.vlcError}")
+        println("LIVE_CHECK scrobbleRadioConnectors=${backend.scrobbleRadioConnectorCount()}")
 
         if (authCheck) {
             backend.connectLastFm("livecheck", "livecheck-password")
@@ -116,7 +124,9 @@ fun main() {
 
             val vaultFile = File(dataDir, "credentials.dat")
             val rawVault = if (vaultFile.isFile) String(vaultFile.readBytes(), Charsets.ISO_8859_1) else ""
-            val plaintextAbsent = vaultFile.isFile && !rawVault.contains("livecheck-session-key")
+            // DPAPI / owner-only fallback write credentials.dat; Keychain and
+            // Secret Service keep the blob out of the file system entirely.
+            val plaintextAbsent = !rawVault.contains("livecheck-session-key")
                 && !rawVault.contains("livecheck-token") && !rawVault.contains("livecheck-password")
             val capturedKinds = summarizeCaptured(captured)
             val authTrafficObserved = capturedKinds.contains("lastfm-auth:1")
@@ -158,7 +168,31 @@ fun main() {
         }
         println("LIVE_CHECK selected name='${station.name}' subtitle='${station.subtitle}'")
 
-        if (customCheck) {
+        if (srmCheck) {
+            // Simulate an existing SRM_ONLY per-station config (as imported
+            // from an Android backup) before playback starts. Saving SRM_ONLY
+            // through the editor is rejected, so the config is seeded through
+            // the portable backup importer.
+            val keyJson = org.json.JSONObject.quote(station.key)
+            val srmConfig = "[\"SRM_ONLY\",\"JSON\",\"\",\"artist\",\"title\",\"\",\"\",\"\",60,90]"
+            val seedJson = "{\"format\":\"radiodroid-portable-backup\",\"version\":1,\"settings\":{" +
+                "\"station_metadata_config_${station.key.replace("\"", "\\\"")}\":" +
+                "{\"type\":\"string\",\"value\":${org.json.JSONObject.quote(srmConfig)}}}}"
+            val seedFile = File(dataDir, "srm-seed.json")
+            seedFile.writeText(seedJson)
+            val seedSummary = backend.importBackupFrom(seedFile)
+            println("LIVE_CHECK srm seed '$seedSummary'")
+            // The editor must reject saving SRM_ONLY directly.
+            backend.openMetadataEditor(station.key)
+            backend.saveCustomMetadata(backend.state.value.customMetadata.copy(
+                mode = "SRM_ONLY", format = "JSON", url = "", artist = "artist", title = "title"
+            ))
+            val rejectedNote = backend.state.value.customMetadata.note
+            println("LIVE_CHECK srm editorRejected=${rejectedNote.contains("SRM_ONLY")} note='$rejectedNote' keyQuote=$keyJson")
+            backend.closeMetadataEditor()
+        }
+
+        if (effectiveCustomCheck) {
             val cs = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
             val fixedTimestamp = System.currentTimeMillis()
             cs.createContext("/nowplaying") { exchange ->
@@ -198,6 +232,7 @@ fun main() {
         var reconnectObserved = false
         var reconnectReturnedPlaying = false
         var reconnectRequestedSecond = -1
+        var srmClean = srmCheck
         val seenTracks = LinkedHashSet<String>()
         val seenStates = LinkedHashSet<String>()
         var maxHistory = 0
@@ -214,6 +249,18 @@ fun main() {
             val st = backend.state.value
             val np = st.nowPlaying
             seenStates.add(np.playbackState)
+            if (srmCheck) {
+                if (np.artist.isNotBlank() || np.album.isNotBlank() || np.source.isNotBlank()
+                    || np.streamTitle.isNotBlank() || np.title != station.name
+                    || st.history.isNotEmpty() || st.scrobbles.isNotEmpty()
+                    || !np.metadataNote.contains("SRM_ONLY")
+                ) {
+                    if (srmClean) {
+                        println("LIVE_CHECK srm VIOLATION t=${second}s title='${np.title}' artist='${np.artist}' source=${np.source} streamTitle='${np.streamTitle}' history=${st.history.size} scrobbles=${st.scrobbles.size} note='${np.metadataNote}'")
+                    }
+                    srmClean = false
+                }
+            }
             if (np.playbackState == "Playing") playingObserved = true
             if (np.playbackState.startsWith("Reconnecting")) reconnectObserved = true
             if (reconnectAt > 0 && second == reconnectAt) {
@@ -264,8 +311,28 @@ fun main() {
                 Regex("decodedAudio=(\\d+)").find(diag)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it > maxDecodedAudio) maxDecodedAudio = it }
                 Regex("audioBuffersPlayed=(\\d+)").find(diag)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it > maxBuffersPlayed) maxBuffersPlayed = it }
                 val scrobbleCounts = summarizeCaptured(captured)
-                println("LIVE_CHECK t=${second}s state=${np.playbackState} title='${np.title}' artist='${np.artist}' source=${np.source}/${np.freshness} listened=${np.listenedSeconds}s min=${np.minimumSeconds}s history=${st.history.size} tracks=${seenTracks.size} artwork=${!np.artworkPath.isNullOrBlank()} scrobbles=${st.scrobbles.size} reconnectAttempt=${np.reconnectAttempt} error=${np.error} diag=[$diag] capture=[$scrobbleCounts]")
+                println("LIVE_CHECK t=${second}s state=${np.playbackState} title='${np.title}' artist='${np.artist}' source=${np.source}/${np.freshness} listened=${np.listenedSeconds}s min=${np.minimumSeconds}s history=${st.history.size} tracks=${seenTracks.size} artwork=${!np.artworkPath.isNullOrBlank()} scrobbles=${st.scrobbles.size} reconnectAttempt=${np.reconnectAttempt} error=${np.error} diag=[$diag] discovery=[${backend.discoveryDiagnostic()}] capture=[$scrobbleCounts]")
             }
+        }
+
+        // Portable backup round-trip through the real backend and the
+        // Android-compatible .rdbackup writer/reader.
+        var backupOk = !backupCheck
+        var backupSummary = "skipped"
+        if (backupCheck) {
+            val backupFile = File(dataDir, "live-check.rdbackup")
+            if (station.key !in backend.state.value.favoriteKeys) backend.toggleFavorite(station.key)
+            val exported = backend.exportBackupTo(backupFile)
+            val parsed = net.programmierecke.radiodroid2.desktop.core.PortableBackupInterchange.parse(backupFile.readBytes())
+            backend.toggleFavorite(station.key)
+            val removed = station.key !in backend.state.value.favoriteKeys
+            val imported = backend.importBackupFrom(backupFile)
+            val restored = station.key in backend.state.value.favoriteKeys
+            val historyAfter = backend.state.value.history.size
+            backupOk = backupFile.isFile && parsed.favorites.any { it.key() == station.key }
+                && parsed.source == "portable" && removed && restored && historyAfter >= maxHistory
+            backupSummary = "exported='$exported' imported='$imported' parsedSource=${parsed.source} parsedFavorites=${parsed.favorites.size} parsedHistory=${parsed.history.size} removed=$removed restored=$restored historyAfter=$historyAfter"
+            println("LIVE_BACKUP_RESULT ok=$backupOk $backupSummary")
         }
 
         val finalState = backend.state.value
@@ -275,10 +342,12 @@ fun main() {
         println("LIVE_CHECK seenTracks=$seenTracks")
         println("LIVE_CHECK capturedScrobbles=$captured")
         println("LIVE_CHECK scrobbleRecords=${finalState.scrobbles.size}")
-        val customOk = !customCheck || customObserved
+        println("LIVE_CHECK discovery=[${backend.discoveryDiagnostic()}]")
+        val customOk = !effectiveCustomCheck || customObserved
         val reconnectOk = reconnectAt <= 0 || reconnectReturnedPlaying
-        val ok = authResultOk && playingObserved && metadataObserved && maxInputBytes > 0 && customOk && reconnectOk
-        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$customCheck customObserved=$customObserved maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
+        val metadataOk = if (srmCheck) srmClean else metadataObserved
+        val ok = authResultOk && playingObserved && metadataOk && maxInputBytes > 0 && customOk && reconnectOk && backupOk
+        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} backupOk=$backupOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
         exitCode = if (ok) 0 else 1
     } catch (_: AuthOnlyDone) {
         exitCode = if (authResultOk) 0 else 1

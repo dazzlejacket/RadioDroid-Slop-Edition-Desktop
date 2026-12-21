@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Radio
@@ -135,8 +138,13 @@ private val LightScheme = lightColorScheme(
 )
 
 @Composable
+fun RadioDroidTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+}
+
+@Composable
 fun RadioDroidApp(state: UiState, actions: UiActions) {
-    MaterialTheme(colorScheme = if (state.settings.darkTheme) DarkScheme else LightScheme) {
+    RadioDroidTheme(state.settings.darkTheme) {
         Scaffold(
             topBar = { AppTopBar(state, actions) },
             bottomBar = { NowPlayingBar(state, actions) }
@@ -626,6 +634,14 @@ private fun SettingsScreen(state: UiState, actions: UiActions) {
                 )
                 Text("${state.volume}%", style = MaterialTheme.typography.labelMedium)
             }
+            if (state.platformNote.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    state.platformNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         SettingsCard("Last.fm scrobbling", Icons.Filled.LibraryMusic) {
@@ -727,7 +743,7 @@ private fun SettingsScreen(state: UiState, actions: UiActions) {
             }
         }
 
-        SettingsCard("Track matching & artwork", Icons.Filled.Album) {
+        SettingsCard("Track matching, artwork & connectors", Icons.Filled.Album) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Use Last.fm for album artwork", style = MaterialTheme.typography.titleSmall)
@@ -740,6 +756,24 @@ private fun SettingsScreen(state: UiState, actions: UiActions) {
                 Switch(
                     checked = settings.useLastFmArtwork,
                     onCheckedChange = { actions.updateSettings(settings.copy(useLastFmArtwork = it)) }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ScrobbleRadio station connectors", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Automatic mode uses the bundled 119-station catalogue (exact stream URL or " +
+                            "unambiguous homepage host) with its metadata cleaning and filter words when " +
+                            "the stream's ICY data is missing or stale. SRM_ONLY is disabled and never " +
+                            "falls back to channel metadata.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = settings.scrobbleRadioEnabled,
+                    onCheckedChange = { actions.updateSettings(settings.copy(scrobbleRadioEnabled = it)) }
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -824,9 +858,45 @@ private fun SettingsScreen(state: UiState, actions: UiActions) {
             }
         }
 
+        SettingsCard("Android and desktop migration", Icons.Filled.FileDownload) {
+            Text(
+                "Export a RadioDroid portable backup (.rdbackup): favourites and metadata source settings " +
+                    "plus desktop settings and history, readable by RadioDroid on Android. Passwords, " +
+                    "session keys and tokens are never exported; Android's encrypted credential section " +
+                    "is not imported, so sign in again on a new device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { actions.exportBackup() }) {
+                    Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export backup")
+                }
+                OutlinedButton(onClick = { actions.importBackup() }) {
+                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import backup or settings")
+                }
+            }
+            if (state.backupNote.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    state.backupNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+
         SettingsCard("Custom station metadata", Icons.Filled.Tune) {
             Text(
-                "Each station can use its stream's ICY/ID3 metadata (Automatic) or a custom JSON, XML or plain-text endpoint. Open the tune icon on a station or the Now playing panel to configure it.",
+                "Each station can use Automatic (its stream's ICY/ID3 metadata plus bundled ScrobbleRadio " +
+                    "connectors when matched), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY. " +
+                    "SRM_ONLY (Suzuki Recognition) is disabled in this desktop build and never substitutes " +
+                    "stream or channel metadata. Open the tune icon on a station or the Now playing panel " +
+                    "to configure it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1040,6 +1110,12 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                 )
                 Text("${state.volume}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(38.dp))
                 IconButton(
+                    onClick = { actions.setMiniPlayerOpen(true) },
+                    enabled = np.stationKey != null
+                ) {
+                    Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Open mini player")
+                }
+                IconButton(
                     onClick = { actions.setNowPlayingExpanded(true) },
                     enabled = np.stationKey != null
                 ) {
@@ -1051,7 +1127,7 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
 }
 
 @Composable
-private fun ArtworkBox(path: String?, size: Int, modifier: Modifier = Modifier) {
+internal fun ArtworkBox(path: String?, size: Int, modifier: Modifier = Modifier) {
     val bitmap = rememberImageFromFile(path)
     Box(
         modifier = modifier.size(size.dp).clip(RoundedCornerShape(10.dp))
@@ -1196,6 +1272,11 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                         Spacer(Modifier.width(6.dp))
                         Text("Reconnect")
                     }
+                    OutlinedButton(onClick = { actions.setMiniPlayerOpen(true) }, enabled = np.stationKey != null) {
+                        Icon(Icons.Filled.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Mini player")
+                    }
                     OutlinedButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
                         Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1245,7 +1326,10 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Automatic uses the stream's own ICY/ID3 metadata. Custom polls a JSON, XML or text endpoint (the same parser as RadioDroid). SRM_ONLY is not available on desktop and falls back to stream metadata.",
+                    "Automatic uses the stream's own ICY/ID3 metadata and, when matched exactly, a " +
+                        "bundled ScrobbleRadio station connector. CUSTOM polls a JSON, XML or text endpoint " +
+                        "(the same parser as RadioDroid). SRM_ONLY (Suzuki Recognition) is disabled in this " +
+                        "desktop build and never substitutes stream or channel metadata.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1254,10 +1338,18 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                     listOf("AUTOMATIC", "CUSTOM", "SRM_ONLY").forEach { option ->
                         FilterChip(
                             selected = mode == option,
-                            onClick = { mode = option },
-                            label = { Text(option) }
+                            onClick = { if (option != "SRM_ONLY") mode = option },
+                            enabled = option != "SRM_ONLY",
+                            label = { Text(if (option == "SRM_ONLY") "SRM_ONLY unavailable" else option) }
                         )
                     }
+                }
+                if (mode == "SRM_ONLY") {
+                    Text(
+                        "SRM_ONLY is disabled: no recognition is performed and no channel metadata is used. Choose AUTOMATIC or CUSTOM.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
                 if (mode == "CUSTOM") {
                     Text("Format", style = MaterialTheme.typography.labelMedium)
@@ -1363,7 +1455,7 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                         )
                     )
                 },
-                enabled = mode != "CUSTOM" || url.isNotBlank()
+                enabled = mode != "SRM_ONLY" && (mode != "CUSTOM" || url.isNotBlank())
             ) { Text("Save") }
         },
         dismissButton = {

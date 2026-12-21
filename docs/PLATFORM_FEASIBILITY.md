@@ -1,90 +1,79 @@
-# Platform feasibility: Windows, macOS and Linux
+# Platform feasibility and packaging: macOS first, Windows verified, Linux next
 
-## What is built and verified
+## Status summary (2026-12-20)
 
-Built and verified on this Windows 11 machine:
+| Platform | Build / package | Runtime verification | Credential vault |
+|---|---|---|---|
+| **macOS** (first target) | Configured: Compose `TargetFormat.Dmg`, `createDistributable` + `packageDmg`, bundled VLC staged into `RadioDroid.app/Contents/Resources/vlc/lib` + `plugins`; GitHub Actions workflow `.github/workflows/macos-ci.yml` (macos-13 and macos-14: tests, build `.dmg`, verify bundle, upload artifact). **Not run from this host; the workflow has not been triggered/pushed.** | **Unverified** (no macOS host in this workspace). | macOS Keychain via `/usr/bin/security`, one generic-password item, in-memory cache to avoid repeated prompts, legacy owner-only file migration, owner-only fallback if Keychain refuses. Unit-tested with a fake security-tool runner, not on a real Mac. |
+| **Windows** | Verified: `packagePortableZip` produces `RadioDroid-1.0.0-windows-x64-portable.zip` with bundled libVLC 3.0.24 + plugins. | Built and smoke-launched from an extracted copy; real playback/metadata/reconnect/scrobble/backup exercised headlessly through the same backend and bundled VLC. UI shell includes menu bar/tray/mini-player, global media keys via `RegisterHotKey`. | Windows DPAPI (current-user) in `credentials.dat`, cached in memory. Verified by unit tests and the auth-only live check. |
+| **Linux** | Same Compose code path and `TargetFormat.Deb`; system libVLC (`libvlc.so`) discovery checks flat and `lib/x86_64-linux-gnu` / `lib/aarch64-linux-gnu` layouts. **Not built or run here.** | **Unverified**. | Secret Service via `secret-tool`, same single-item/cache behaviour and owner-only fallback. Unit-tested with a fake runner, not on a real Linux desktop. |
 
-- Compose Desktop JVM application image (`:composeApp:createDistributable`)
-- Windows x64 portable zip with bundled libVLC 3.0.24 runtime
-  (`:composeApp:packagePortableZip`)
-- Extracted the portable zip to a temporary folder and launched
-  `RadioDroid.exe` from there with a non-image working directory; the window
-  opened (4.5 s) and the process loaded `libvlc.dll` / `libvlccore.dll` from
-  the extracted package's `vlc/` folder (not from the system VLC install).
-  Real audio, metadata, reconnect and directory traffic were exercised with
-  the `LiveCheck` harness against that bundled runtime (`validation/RESULTS.md`
-  § 2.2).
+## macOS details
 
-Not verified on macOS or Linux (no such hosts in this workspace). No claim of
-device/OS verification is made for them.
+### Packaging and VLC bundling
 
-## Why the prototype is portable
+- `composeApp/build.gradle` selects `TargetFormat.Dmg` on macOS hosts.
+- `prepareBundledVlcMac` copies `libvlc*.dylib` and `libvlccore*.dylib` into
+  `vlc/lib/` and `plugins/` into `vlc/plugins/`, creating canonical
+  `libvlc.dylib` / `libvlccore.dylib` copies if VLC.app only provides versioned
+  names/symlinks. The source defaults to
+  `/Applications/VLC.app/Contents/MacOS` and can be overridden with
+  `-PvlcMacSourceDir=...` or `RADIODROID_VLC_MAC_DIR`.
+- `addBundledVlcToMacApp` copies the staged `vlc/` folder and `LICENCE` into
+  `RadioDroid.app/Contents/Resources/`; `packageDmg` depends on that task.
+- `VlcAudioPlayer.findBundledVlc()` checks `compose.application.resources.dir/vlc`,
+  `Contents/Resources/vlc`, `Contents/MacOS/vlc`, `user.dir/vlc`, JAR-relative
+  `Contents/Resources/vlc`, and inside candidates also the `lib/` subfolder.
+  This matches both a Windows flat layout and the macOS `lib/` + `plugins/`
+  VLC.app layout.
+- `.github/workflows/macos-ci.yml`: installs VLC via Homebrew cask, derives
+  `RADIODROID_VLC_MAC_DIR`, runs `./gradlew :core:test :composeApp:jvmTest`,
+  then `./gradlew :composeApp:createDistributable :composeApp:packageDmg`,
+  verifies `Contents/Resources/vlc/lib/libvlc.dylib`,
+  `lib/libvlccore.dylib`, `plugins/` and `LICENCE`, computes SHA-256 and uploads
+  the `.dmg` artifact. It also prints the runner/JDK architecture and `file`
+  output so an architecture mismatch (VLC vs JVM) is visible in the log.
+- Distribution still needs Developer ID signing and notarisation; these are not
+  configured and no signed/notarised build exists. macOS runtime behaviour
+  (audio device output, Keychain prompts, menu-bar/tray, media keys) is
+  **unverified on this Windows host**.
 
-- The UI is Kotlin Multiplatform in `commonMain`, using only Compose
-  runtime/foundation/material3/ui/resources and coroutines. The only platform
-  expectations are `rememberImageFromFile` (Skia on JVM) and
-  `formatTimestamp` (Java time on JVM).
-- The reusable logic in `:core` is plain Java 17 with no Android imports and
-  only portable dependencies (OkHttp, org.json, JetBrains annotations).
-- `VlcAudioPlayer` is JVM code using VLCJ; libVLC itself exists on Windows,
-  macOS and Linux. `findBundledVlc()` already looks for `libvlc.dll`,
-  `libvlc.dylib` or `libvlc.so`, and `RADIODROID_VLC_DIR` / `VLC_HOME` /
-  `vlc/` folders can point to a bundled or installed runtime.
-- Data directories in `DesktopBuildConfig` already choose `%APPDATA%` on
-  Windows, `~/Library/Application Support` on macOS and XDG config on Linux.
+### UI/shell on macOS
 
-## What each platform still needs
+- Compose Desktop `MenuBar`, `Tray` (shown in the macOS menu bar when
+  supported) and an always-on-top mini-player `Window` are implemented.
+- Media keys are handled while a RadioDroid window has focus. Global macOS
+  media-key/Now Playing integration (MPNowPlayingInfoCenter / MPRemoteCommandCenter)
+  is not implemented in this prototype; the Settings screen states the active
+  integration honestly. No claim of macOS system media-key support is made.
 
-### macOS
+## Windows details
 
-1. **VLC runtime packaging**: build an app image on macOS with the Compose
-   plugin's macOS `targetFormats` (`Dmg`), then bundle `libvlc.dylib`,
-   `libvlccore.dylib` and `plugins` in the app resources or a sibling `vlc`
-   folder. Signing/notarisation is required for distribution; VLC plugins are
-   `.dylib` and must match the app architecture (arm64 vs x64; add the JVM
-   architecture to the macOS build).
-2. **Credential storage**: DPAPI is Windows-only. `CredentialVault` currently
-   falls back to an owner-only POSIX file (600, not encrypted). For a release,
-   implement a macOS Keychain-backed vault (Security.framework via JNA or a
-   Keychain CLI/FFI) behind the same `load/save/clear` interface.
-3. **Audio output / loopback**: libVLC handles normal output. A future
-   recognition feature would need a different loopback mechanism (see
-   `SUZUKI_RECOGNITION.md`).
-4. **Menus / dock**: Compose provides a window menu; add native menu
-   integration and standard shortcuts for polish.
+- Bundled VLC packaging: `prepareBundledVlc` copies `libvlc.dll`,
+  `libvlccore.dll`, `plugins/` and VLC licence/readme files into the app image's
+  `vlc/` folder; `packagePortableZip` writes the portable zip.
+- `VlcAudioPlayer` sets `jna.library.path` and JNA's search path before loading
+  JNA/VLCJ and skips `NativeDiscovery` when a bundled runtime is found.
+- Vault: DPAPI current-user encryption (`Crypt32Util`), unit tested and checked
+  by the auth-only live run; plaintext secret absent from the file, disconnect
+  removes it.
+- Shell: menu bar, tray icon, mini-player window, and global media keys via
+  `RegisterHotKey` on a dedicated thread. If Windows refuses hotkey
+  registration, the UI reports that global media keys are inactive and
+  window-focused key handling remains.
+- Last.fm application key/secret are read from untracked `local.properties` at
+  build time or environment/system properties at runtime. The portable zip
+  built in this workspace embeds the locally configured key resource; never
+  publish a build made with a private key if that is not intended.
 
-### Linux
+## Linux details
 
-1. **VLC runtime packaging**: Compose Desktop supports `Deb` and `Rpm`
-   packaging. Bundle or declare a dependency on `libvlc5` / `vlc-plugin-*`
-   (distribution packaging is usually preferable to bundling for system
-   codec updates). `findBundledVlc()` already accepts `libvlc.so`.
-2. **Credential storage**: same gap as macOS. Use libsecret / Secret Service
-   via a keyring binding (or the 600 file fallback for a prototype). Do not
-   store tokens in plain settings.
-3. **Display/audio**: X11/Wayland Compose output is supported by Compose
-   Desktop; libVLC audio uses PulseAudio/PipeWire/ALSA. Verify tray/menu and
-   audio device selection on the target distribution.
-4. **Packaging metadata**: `.desktop` file, icon, GPL-3.0 licence copy and
-   dependency declarations.
-
-## Windows-specific status
-
-- **VLC bundling**: `packagePortableZip` copies `libvlc.dll`,
-  `libvlccore.dll`, `plugins/` and VLC licence/readme files to
-  `<app>/vlc/`. `VlcAudioPlayer` sets `jna.library.path` and JNA's search path
-  *before* loading JNA/VLCJ and skips `NativeDiscovery` when a bundled runtime
-  exists. A system-wide VLC can still be used when no bundled runtime is
-  present.
-- **Credential vault**: DPAPI current-user encryption (`Crypt32Util`) is
-  implemented and unit-tested; the vault file contains ciphertext, not the
-  session key or token.
-- **Installer**: the Compose configuration can create an EXE/MSI image; this
-  workspace produced and verified the portable app image + zip to avoid
-  requiring a WiX installer run. `TargetFormat.Exe` is configured; MSI can be
-  added back when an installer is wanted.
-- **Last.fm key**: the application API key/secret is read from untracked
-  `local.properties` at build time or from environment/system properties at
-  runtime. The portable zip built in this workspace contains the locally
-  configured key resource; never publish a build made with a private key if
-  that is not intended.
+- Same Compose Desktop code; `TargetFormat.Deb` selected on Linux hosts.
+- System libVLC discovery accepts `libvlc.so` in the executable folder,
+  `runtime/vlc`, `VLC_HOME`/`RADIODROID_VLC_DIR`, or common system library
+  folders checked through JNA. Distribution packaging should depend on
+  `libvlc5` and the needed `vlc-plugin-*` packages rather than bundling
+  distribution binaries.
+- Vault: `secret-tool` (libsecret) single item, fallback to owner-only POSIX
+  600 file with honest description.
+- Not built or run on Linux in this workspace; no runtime claim is made.

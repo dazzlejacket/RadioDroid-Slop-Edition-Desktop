@@ -1,0 +1,63 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=25s search='Radio Paradise' match='Radio Paradise Main Mix' index=0 minScrobble=20s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-4986471454837151096
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=119
+LIVE_CHECK directory stations=52 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[1] name='Radio Paradise Mellow Mix 320k AAC' subtitle='alternative, california, eclectic À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[2] name='Radio Paradise Rock Mix FLAC' subtitle='alternative, california, eclectic À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[3] name='Radio Paradise Main Mix 128 AAC' subtitle='california, eclectic, free À The United States Of America À AAC 128 kbps' hls=false
+LIVE_CHECK station[4] name='Radio Paradise World/Etc Mix 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[5] name='Radio Paradise Mellow Mix FLAC' subtitle='alternative, california, eclectic À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[6] name='Radio Paradise Serenity - FLAC' subtitle='ambiant, concentration, electroacoustic À The United States Of America À FLAC' hls=false
+LIVE_CHECK station[7] name='Radio Paradise Main Mix 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[8] name='Radio paradise Beyond FLAC+meta' subtitle='alternative, electronic, folk À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[9] name='Radio Paradise Main Mix (EU) FLAC+meta' subtitle='california, eclectic, free À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK selected name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps'
+LIVE_CHECK srm seed 'Imported 0 favourites, 0 history entries, 1 metadata sources and 1 settings from srm-seed.json'
+LIVE_CHECK srm editorRejected=true note='Suzuki Recognition (SRM_ONLY) is not available on desktop. No stream or channel metadata is used for this station.' keyQuote="9617a958-0601-11e8-ae97-52543be04c81"
+LIVE_CHECK t=1s state=Buffering title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ listened=0s min=20s history=0 tracks=0 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=0 state=OPENING hasStats=true inputBytesRead=0 decodedAudio=0 audioBuffersPlayed=0 inputBitrate=0.0] capture=[]
+LIVE_CHECK t=5s state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ listened=2s min=20s history=0 tracks=0 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=572707 decodedAudio=357 audioBuffersPlayed=178 inputBitrate=0.036015842] capture=[]
+LIVE_CHECK t=10s state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ listened=7s min=20s history=0 tracks=0 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=779758 decodedAudio=805 audioBuffersPlayed=402 inputBitrate=0.042545453] capture=[]
+LIVE_CHECK t=15s state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ listened=13s min=20s history=0 tracks=0 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=976673 decodedAudio=1229 audioBuffersPlayed=614 inputBitrate=0.041839756] capture=[]
+LIVE_CHECK t=20s state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ listened=18s min=20s history=0 tracks=0 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1173589 decodedAudio=1647 audioBuffersPlayed=823 inputBitrate=0.038463946] capture=[]
+LIVE_CHECK t=25s state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ listened=23s min=20s history=0 tracks=0 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1370505 decodedAudio=2075 audioBuffersPlayed=1037 inputBitrate=0.0411118] capture=[]
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favourites, 0 history entries, 1 metadata sources and settings to live-check.rdbackup' imported='Imported 1 favourites, 0 history entries, 1 metadata sources and 9 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=0 removed=true restored=true historyAfter=0
+LIVE_CHECK final state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' album='' source=/ rule=
+LIVE_CHECK seenStates=[Buffering, Playing]
+LIVE_CHECK seenTracks=[]
+LIVE_CHECK capturedScrobbles=[]
+LIVE_CHECK scrobbleRecords=0
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=false tracks=0 trackChanges=false artworkObserved=true customCheck=false customObserved=false srmCheck=true srmClean=true maxHistory=0 maxListened=23 maxInputBytes=1370505 maxDecodedAudio=2075 maxBuffersPlayed=1037 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=0 backupOk=true capture=[] duration=25s
+
+BUILD SUCCESSFUL in 34s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

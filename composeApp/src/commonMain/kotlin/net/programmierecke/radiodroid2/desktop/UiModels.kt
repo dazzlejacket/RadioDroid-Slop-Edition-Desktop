@@ -79,6 +79,7 @@ data class SettingsUi(
     val lastFmEnabled: Boolean = false,
     val listenBrainzEnabled: Boolean = false,
     val useLastFmArtwork: Boolean = true,
+    val scrobbleRadioEnabled: Boolean = true,
     val minimumListeningSeconds: Int = 30
 )
 
@@ -136,7 +137,10 @@ data class UiState(
     val vlcBackend: String = "Initializing audio backend...",
     val vlcError: String? = null,
     val statusMessage: String? = null,
-    val nowPlayingExpanded: Boolean = false
+    val nowPlayingExpanded: Boolean = false,
+    val backupNote: String = "",
+    val miniPlayerOpen: Boolean = false,
+    val platformNote: String = ""
 )
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
@@ -164,5 +168,8 @@ interface UiActions {
     fun removeCustomMetadata(stationKey: String)
     fun refreshMetadata()
     fun setNowPlayingExpanded(expanded: Boolean)
+    fun setMiniPlayerOpen(open: Boolean)
+    fun exportBackup()
+    fun importBackup()
     fun clearStatus()
 }

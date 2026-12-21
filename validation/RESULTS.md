@@ -237,3 +237,184 @@ Artifact built with:
 - Other stations/protocols (HLS, exotic codecs) were not exhaustively tested;
   the live runs used Radio Paradise Main Mix (EU) 320k AAC, a real
   Radio Browser stream.
+
+---
+
+## 5. macOS-first update, vault, SRM_ONLY, ScrobbleRadio and Android backup (2026-12-20)
+
+This section records the follow-up changes on the same Windows 11 host. It
+supersedes the earlier package hash, the earlier vault-fallback statement and
+the earlier SRM_ONLY fallback statement; the earlier session logs remain above
+as history of the first prototype build.
+
+### 5.1 Unit tests (rebuilt)
+
+Command:
+
+```powershell
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' `
+  ':core:test' ':composeApp:jvmTest' ':composeApp:compileKotlinJvm' `
+  '--rerun-tasks' '--console=plain'
+```
+
+Result: **BUILD SUCCESSFUL**, log [`unit-tests-rebuild.txt`](unit-tests-rebuild.txt).
+
+- `:core:test`: **12 suites, 29 tests, 0 failures, 0 errors, 0 skipped**
+  - existing 9 suites / 19 tests
+  - `StationMetadataConfigPolicyTest` (3) — AUTOMATIC/CUSTOM/SRM_ONLY policy;
+    SRM_ONLY is unavailable and does not use stream/custom metadata.
+  - `PortableBackupInterchangeTest` (3) — Android portable backup schema,
+    settings typed entries, custom metadata array, no sensitive keys,
+    settings-only import, skipped encrypted credentials, corrupt/missing entry
+    rejection.
+  - `ScrobbleRadioServiceTest` (4) — 119 bundled connectors, exact-stream and
+    unambiguous homepage matching, JSON-path mapping/cleaning/filters/stale
+    rejection, Spinitron/KEXP/NPR parsers, audio-identity flag.
+- `:composeApp:jvmTest`: **1 suite, 3 tests, 0 failures** —
+  `CredentialVaultTest`: Windows DPAPI round-trip/ciphertext, macOS Keychain
+  single-item + cached-load fake runner, macOS/Linux native-store failure
+  fallback to owner-only file, Linux secret-tool flow.
+
+### 5.2 SRM_ONLY disabled (never substitutes channel metadata)
+
+Evidence: [`livecheck-srm.txt`](livecheck-srm.txt)
+
+Command (environment): `LIVE_SRM_CHECK=1`, `LIVE_DURATION_SECONDS=25`,
+`LIVE_SEARCH='Radio Paradise'`, `LIVE_STATION_MATCH='Radio Paradise Main Mix'`,
+`LIVE_MIN_SCROBBLE_SECONDS=20`, `LIVE_BACKUP_CHECK=1`,
+`LIVE_CAPTURE_SCROBBLE=1`.
+
+Observed:
+
+```
+LIVE_CHECK scrobbleRadioConnectors=119
+LIVE_CHECK srm seed 'Imported 0 favourites, 0 history entries, 1 metadata sources and 1 settings from srm-seed.json'
+LIVE_CHECK srm editorRejected=true note='Suzuki Recognition (SRM_ONLY) is not available on desktop. No stream or channel metadata is used for this station.'
+LIVE_CHECK t=25s state=Playing title='Radio Paradise Main Mix (EU) 320k AAC' artist='' source=/ ... history=0 tracks=0 ... scrobbles=0 ... maxInputBytes=1370505
+LIVE_CHECK_RESULT ok=true ... srmCheck=true srmClean=true ... maxHistory=0 maxListened=23 maxInputBytes=1370505 maxDecodedAudio=2075 maxBuffersPlayed=1037 ... scrobbleRecords=0 backupOk=true duration=25s
+```
+
+An imported `SRM_ONLY` station config played real audio for 25 s with no ICY,
+custom, VLC-title or discovery metadata: title stayed the station name, artist/
+source/streamTitle stayed empty, history and scrobble records stayed 0, and the
+editor rejected a direct SRM_ONLY save. Portable backup round-trip also passed.
+
+### 5.3 Real ScrobbleRadio connector discovery (Spinitron)
+
+Evidence: [`livecheck-discovery.txt`](livecheck-discovery.txt)
+
+Command (environment): `LIVE_DURATION_SECONDS=25`, `LIVE_SEARCH='Milwaukee'`,
+`LIVE_STATION_MATCH='88Nine Radio Milwaukee'`, `LIVE_MIN_SCROBBLE_SECONDS=20`,
+`LIVE_BACKUP_CHECK=1`, `LIVE_CAPTURE_SCROBBLE=1`.
+
+Observed: Radio Browser returned the real station; the exact stream URL
+(`https://wyms.streamguys1.com/live?platform=88nine`) matched bundled
+connector `scrobbleradio-88nine` (Spinitron):
+
+```
+LIVE_CHECK history+ t=1s station='WYMS 88Nine Radio Milwaukee' artist='Ásgeir' title='King And Cross' album='In The Silence' source=DISCOVERY rule='explicit_artist'
+LIVE_CHECK t=1s ... title='King And Cross' artist='Ásgeir' source=DISCOVERY/recent ... discovery=[connector=scrobbleradio-88nine fetched='Ásgeir - King And Cross']
+LIVE_CHECK scrobble+ t=21s ... status=accepted ...
+LIVE_BACKUP_RESULT ok=true ... parsedSource=portable parsedFavorites=1 parsedHistory=1 ...
+LIVE_CHECK_RESULT ok=true ... metadataObserved=true tracks=1 artworkObserved=true ... scrobbleRecords=4 backupOk=true capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1] duration=25s
+```
+
+(An earlier ad-hoc KEXP check matched connector `kexp` by exact stream, but the
+live KEXP API record was older than the 6-minute freshness window and was
+correctly rejected; the 88Nine run above is the accepted live discovery run.)
+
+### 5.4 Auth-only vault and custom metadata checks (rebuilt)
+
+- **Auth** ([`livecheck-auth.txt`](livecheck-auth.txt)): command with
+  `LIVE_AUTH_CHECK=1`, `LIVE_AUTH_ONLY=1`, `LIVE_CAPTURE_SCROBBLE=0`
+  (no pre-seeded credentials so the real auth calls run against the local
+  capture server). Result:
+
+  ```
+  LIVE_AUTH_RESULT ok=true lastFmConnected=true listenBrainzConnected=true plaintextAbsent=true vaultExists=false authTraffic=[lastfm-auth:1,listenbrainz-validate:1] disconnected=true
+  ```
+
+  Vault description was `Windows DPAPI (current user)`, the file held no
+  plaintext session key/token/password, and disconnect cleared it.
+- **Custom metadata** ([`livecheck-custom.txt`](livecheck-custom.txt)):
+  `LIVE_CUSTOM_CHECK=1`, 25 s, Radio Paradise Main Mix (EU) 320k AAC, local
+  JSON fixture. Result `ok=true customCheck=true customObserved=true`,
+  `source=CUSTOM_URL/recent`, album/artist/title from fixture, 4 accepted
+  scrobble protocol records, backup round-trip with 1 metadata source.
+
+### 5.5 Long live session (260 s, track change, reconnect, backup)
+
+Evidence: [`livecheck-rebuild.txt`](livecheck-rebuild.txt)
+
+Command (environment): `LIVE_DURATION_SECONDS=260`,
+`LIVE_SEARCH='Radio Paradise'`, `LIVE_STATION_MATCH='Radio Paradise Main Mix'`,
+`LIVE_MIN_SCROBBLE_SECONDS=30`, `LIVE_RECONNECT_AT_SECONDS=100`,
+`LIVE_BACKUP_CHECK=1`, `LIVE_CAPTURE_SCROBBLE=1`.
+
+Observed:
+
+```
+LIVE_CHECK history+ t=1s ... artist='Kent' title='Musik Non Stop' source=STREAM
+LIVE_CHECK reconnect requested t=100s state=Reconnecting...
+LIVE_CHECK reconnect returned to Playing t=102s ...
+LIVE_CHECK history+ t=130s ... artist='Rhye' title='Fatal' source=STREAM
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favourites, 2 history entries, 0 metadata sources and settings to live-check.rdbackup' imported=... parsedSource=portable parsedFavorites=1 parsedHistory=2 removed=true restored=true historyAfter=2
+LIVE_CHECK_RESULT ok=true ... tracks=2 trackChanges=true artworkObserved=true ... maxHistory=2 maxListened=130 maxInputBytes=6781136 maxDecodedAudio=13857 maxBuffersPlayed=6928 ... reconnectReturnedPlaying=true error=null scrobbleRecords=8 backupOk=true capture=[lastfm-nowplaying:2,listenbrainz-nowplaying:2,lastfm-scrobble:2,listenbrainz-single:2] duration=260s
+```
+
+### 5.6 Windows portable package (rebuilt)
+
+Command:
+
+```powershell
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' ':composeApp:packagePortableZip' '--console=plain'
+```
+
+- File: `radiodroid-desktop/composeApp/build/compose/binaries/main/RadioDroid-1.0.0-windows-x64-portable.zip`
+- Size: **170,440,335 bytes (162.5 MB)**
+- SHA-256: `F70E898C29AA1EBD41BCBAF0B1F37AED0CA9DBEE99EF391AEF08BBAB0EAD2E88`
+- Extracted to a fresh temporary folder and launched from a non-image working
+  directory: the Compose launcher stub spawned the child `RadioDroid.exe`; the
+  window titled `RadioDroid Desktop` opened (16.8 s cold start on this run) and
+  was responsive. Loaded modules were
+  `<extracted>\RadioDroid\vlc\libvlc.dll` and
+  `<extracted>\RadioDroid\vlc\libvlccore.dll` from the extracted package, not
+  the system VLC installation.
+- Screenshot (captured with `PrintWindow` to avoid desktop overlap):
+  [`desktop-browse-rebuild.png`](desktop-browse-rebuild.png) — Material 3 dark
+  Slop Edition UI, native menu bar (`File`, `Playback`, `View`) and real Radio
+  Browser top-clicked stations.
+- The package embeds the Last.fm application key from untracked
+  `local.properties` as in the previous build; keys are never committed.
+
+### 5.7 macOS packaging and CI (not run here)
+
+- Added macOS `.dmg` target, VLC.app staging (`lib/libvlc.dylib`,
+  `lib/libvlccore.dylib`, `plugins/`), `.app/Contents/Resources/vlc` bundling,
+  `LICENCE` copy and `packageDmg` dependency in `composeApp/build.gradle`.
+- Added `.github/workflows/macos-ci.yml` (macos-13 and macos-14): JDK 17,
+  VLC cask, tests, `createDistributable` + `packageDmg`, bundle verification
+  and DMG artifact upload.
+- **Not executed**: workflow is local and unpushed; no macOS host was used, so
+  the macOS build, DMG and runtime are unverified on this host.
+
+### 5.8 Honest limits of this update
+
+- No real Last.fm or ListenBrainz user account was contacted; all scrobble
+  traffic went to a local capture server. Real-account verification still
+  needs user credentials/authorization.
+- Android was not run or modified and ADB was not used. The exported
+  `.rdbackup` schema matches Android's `PortableBackupFormat` /
+  `SettingsBackupHelper` / `DataRadioStation` shapes (unit tested), and desktop
+  round-trip was exercised live, but reading a desktop export inside the Android
+  app was not tested on a device.
+- GUI interaction is still not automated: the packaged window was opened and
+  captured, but mini-player, tray/menu actions, settings toggles, file dialogs
+  and Android backup import/export dialogs were not click-through tested.
+  Windows global media-key registration compiled and ran at startup without
+  crashing, but was not exercised with physical media keys; macOS/Linux
+  media-key and menu-bar behaviour is unverified.
+- macOS and Linux builds/runtime are unverified on this Windows host; macOS
+  Keychain/Secret Service flows were tested with fake command runners only.
+- SRM_ONLY remains unimplemented and disabled; no recognition is claimed.
+

@@ -1,0 +1,77 @@
+name: Desktop macOS CI
+
+on:
+  push:
+    branches: [main, master, "desktop/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-build-and-test:
+    name: macOS (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-14]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install VLC (bundled runtime source)
+        run: |
+          brew install --cask vlc
+          LIB=$(find /Applications/VLC.app -name libvlc.dylib -type f | head -n 1)
+          if [ -z "$LIB" ]; then
+            echo "libvlc.dylib not found in /Applications/VLC.app" >&2
+            find /Applications/VLC.app -maxdepth 5 -type f | head -n 80
+            exit 1
+          fi
+          VLC_LIB_DIR=$(dirname "$LIB")
+          VLC_SRC=$(dirname "$VLC_LIB_DIR")
+          echo "RADIODROID_VLC_MAC_DIR=$VLC_SRC" >> "$GITHUB_ENV"
+          echo "Runner architecture: $(uname -m); JDK architecture: $(java -XshowSettings:properties -version 2>&1 | grep 'os.arch' || true)"
+          file "$LIB"
+          ls -la "$VLC_SRC" "$VLC_LIB_DIR" | head -n 60
+
+      - name: Unit tests
+        run: ./gradlew :core:test :composeApp:jvmTest --console=plain
+
+      - name: Build .app and .dmg with bundled libVLC
+        run: ./gradlew :composeApp:createDistributable :composeApp:packageDmg --console=plain
+
+      - name: Verify bundled VLC in the .app
+        run: |
+          APP=$(find composeApp/build/compose/binaries/main/app -maxdepth 2 -name '*.app' -type d | head -n 1)
+          test -n "$APP"
+          test -f "$APP/Contents/Resources/vlc/lib/libvlc.dylib"
+          test -f "$APP/Contents/Resources/vlc/lib/libvlccore.dylib"
+          test -d "$APP/Contents/Resources/vlc/plugins"
+          test -f "$APP/Contents/Resources/LICENCE"
+          echo "Verified $APP"
+          file "$APP/Contents/Resources/vlc/lib/libvlc.dylib"
+          find composeApp/build/compose/binaries/main/dmg -maxdepth 1 -type f -print
+          DMG=$(find composeApp/build/compose/binaries/main/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          test -n "$DMG"
+          shasum -a 256 "$DMG" | tee SHA256SUMS-macos.txt
+          mkdir -p macos-artifacts
+          cp "$DMG" macos-artifacts/
+          cp SHA256SUMS-macos.txt macos-artifacts/
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RadioDroid-macOS-${{ matrix.os }}
+          path: macos-artifacts/*
+          if-no-files-found: error

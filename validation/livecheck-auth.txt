@@ -1,7 +1,39 @@
-﻿LIVE_CHECK start duration=120s search='' match='' index=0 minScrobble=30s capture=false
-LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-6708179809788910726
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=5s search='' match='' index=0 minScrobble=30s capture=false
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-2813091991585473991
 LIVE_CHECK lastFmKeyConfigured=true
-LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (bundled: C:\Users\grego\Documents\Codex Projects\RadioDroid\radiodroid-desktop\composeApp\build\compose\binaries\main\app\RadioDroid\vlc)' error=null
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=119
 LIVE_CHECK auth lastFmConnected=true vault='Windows DPAPI (current user)' note='Connected. Last.fm scrobbling is enabled.'
 LIVE_CHECK auth listenBrainzConnected=true note='Token validated. ListenBrainz submitting is enabled.'
 LIVE_AUTH_RESULT ok=true lastFmConnected=true listenBrainzConnected=true plaintextAbsent=true vaultExists=false authTraffic=[lastfm-auth:1,listenbrainz-validate:1] disconnected=true
+
+BUILD SUCCESSFUL in 4s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

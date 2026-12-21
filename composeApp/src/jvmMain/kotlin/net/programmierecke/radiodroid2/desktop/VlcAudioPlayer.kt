@@ -65,6 +65,15 @@ class VlcAudioPlayer(private val listener: Listener) {
         if (factory != null) return true
         return try {
             val bundled = findBundledVlc()
+            if (bundled != null) {
+                // Make sure the plugin directory can be found next to the
+                // bundled library even when the app is launched from Finder
+                // with an arbitrary working directory: libvlccore resolves
+                // "plugins" relative to the library path (Windows/Linux) or
+                // "../plugins" (VLC.app lib/ + plugins/ layout on macOS).
+                val bundledHome = bundled.parentFile ?: bundled
+                System.setProperty("VLC_HOME", bundledHome.absolutePath)
+            }
             val args = mutableListOf(
                 "--no-video",
                 "--no-video-title-show",
@@ -134,29 +143,51 @@ class VlcAudioPlayer(private val listener: Listener) {
         candidates.add(File(appDir, "vlc"))
         candidates.add(File(appDir, "runtime/vlc"))
         // Compose desktop image layout: <app>/app/RadioDroid and <app>/runtime/...
+        // Windows portable image; macOS .app bundle uses Contents/Resources.
         candidates.add(File(appDir.parentFile ?: appDir, "vlc"))
         candidates.add(File(appDir.parentFile ?: appDir, "runtime/vlc"))
-        // <image>/app/resources -> <image>/vlc
         System.getProperty("compose.application.resources.dir")?.takeIf { it.isNotBlank() }?.let { resources ->
-            val imageDir = File(resources).parentFile?.parentFile
-            if (imageDir != null) candidates.add(File(imageDir, "vlc"))
+            val res = File(resources)
+            // macOS: RadioDroid.app/Contents/Resources/vlc[/lib]
+            candidates.add(File(res, "vlc"))
+            val contents = res.parentFile
+            if (contents != null) {
+                candidates.add(File(contents, "vlc"))
+                candidates.add(File(contents, "MacOS/vlc"))
+                candidates.add(File(contents, "Resources/vlc"))
+                val imageDir = contents.parentFile
+                if (imageDir != null) candidates.add(File(imageDir, "vlc"))
+            }
         }
         try {
             val location = VlcAudioPlayer::class.java.protectionDomain?.codeSource?.location
             if (location != null) {
                 val jar = File(location.toURI())
                 var dir: File? = jar.parentFile
-                repeat(4) {
+                repeat(5) {
                     if (dir != null) {
                         candidates.add(File(dir, "vlc"))
+                        candidates.add(File(dir, "Contents/Resources/vlc"))
                         dir = dir.parentFile
                     }
                 }
             }
         } catch (_: Throwable) {
         }
-        val libraryName = if (isWindows()) "libvlc.dll" else if (isMac()) "libvlc.dylib" else "libvlc.so"
-        return candidates.firstOrNull { File(it, libraryName).isFile }
+        val libraryName = when {
+            isWindows() -> "libvlc.dll"
+            isMac() -> "libvlc.dylib"
+            else -> "libvlc.so"
+        }
+        // Layouts: flat vlc/<library> + vlc/plugins (Windows/Linux) or
+        // vlc/lib/<library> + ../plugins (VLC.app layout on macOS).
+        for (candidate in candidates) {
+            for (dir in listOf(candidate, File(candidate, "lib"), File(candidate, "lib/x86_64-linux-gnu"),
+                File(candidate, "lib/aarch64-linux-gnu"))) {
+                if (File(dir, libraryName).isFile) return dir
+            }
+        }
+        return null
     }
 
     private fun isWindows(): Boolean = System.getProperty("os.name", "").lowercase().contains("win")

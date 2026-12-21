@@ -6,6 +6,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+def osName = System.getProperty("os.name", "").toLowerCase()
+def isWindowsHost = osName.contains("win")
+def isMacHost = osName.contains("mac") || osName.contains("darwin")
+def isLinuxHost = osName.contains("linux")
+def desktopTargetFormats = isMacHost ? [TargetFormat.Dmg] : (isWindowsHost ? [TargetFormat.Exe] : [TargetFormat.Deb])
+
 kotlin {
     jvmToolchain(17)
     jvm()
@@ -52,15 +58,24 @@ compose.desktop {
     application {
         mainClass = "net.programmierecke.radiodroid2.desktop.MainKt"
         nativeDistributions {
-            targetFormats(TargetFormat.Exe)
+            // macOS is the first-class release target; Windows remains the
+            // verified host and Linux uses the same JVM/VLCJ code path.
+            targetFormats(*desktopTargetFormats)
             packageName = "RadioDroid"
             packageVersion = "1.0.0"
             description = "RadioDroid Desktop - live internet radio"
             vendor = "RadioDroid contributors (GPL-3.0)"
+            modules("java.desktop", "java.logging", "java.xml", "java.naming", "jdk.unsupported")
+            macOS {
+                bundleID = "net.programmierecke.radiodroid2.desktop"
+            }
             windows {
                 menuGroup = "RadioDroid"
                 shortcut = true
                 upgradeUuid = "4f607991-8a15-49b7-9a39-957281102b59"
+            }
+            linux {
+                menuGroup = "AudioVideo;Audio;Player"
             }
         }
     }
@@ -83,6 +98,7 @@ tasks.register("prepareBundledVlc", Copy) {
 
 tasks.register("addBundledVlcToImage", Copy) {
     dependsOn("createDistributable", "prepareBundledVlc")
+    onlyIf { isWindowsHost }
     from(bundledVlcStage) {
         into("vlc")
     }
@@ -103,3 +119,107 @@ tasks.register("packagePortableZip", Zip) {
         into("RadioDroid")
     }
 }
+
+// ---- macOS: .app + .dmg with bundled libVLC (VLC.app layout) ----
+def vlcMacSource = providers.gradleProperty("vlcMacSourceDir")
+        .orElse(providers.environmentVariable("RADIODROID_VLC_MAC_DIR"))
+        .orElse("/Applications/VLC.app/Contents/MacOS")
+def bundledVlcMacStage = layout.buildDirectory.dir("bundled-vlc-mac/vlc")
+
+tasks.register("prepareBundledVlcMac") {
+    onlyIf { isMacHost }
+    doLast {
+        def src = file(vlcMacSource.get())
+        if (!src.isDirectory()) {
+            throw new GradleException("VLC for macOS was not found at ${src}. Set -PvlcMacSourceDir=/Applications/VLC.app/Contents/MacOS")
+        }
+        def stage = bundledVlcMacStage.get().asFile
+        if (stage.exists()) stage.deleteDir()
+        def libDir = File(stage, "lib")
+        libDir.mkdirs()
+
+        def libSrc = [new File(src, "lib"), src].find {
+            new File(it, "libvlccore.dylib").isFile() || new File(it, "libvlccore.5.dylib").isFile() ||
+                    new File(it, "libvlccore.9.dylib").isFile()
+        }
+        if (libSrc == null) {
+            throw new GradleException("No libvlccore.dylib found below ${src}; expected VLC.app/Contents/MacOS/lib")
+        }
+        copy {
+            from(libSrc) {
+                include("libvlc*.dylib", "libvlccore*.dylib")
+                include("COPYING*", "AUTHORS*", "README*", "THANKS*")
+            }
+            into(libDir)
+        }
+        // VLC.app ships versioned dylibs plus symlinks; make sure the
+        // canonical JNA names exist even if a copy followed or skipped a link.
+        [["libvlc.dylib", "libvlc"], ["libvlccore.dylib", "libvlccore"]].each { names ->
+            def canonical = new File(libDir, names[0])
+            if (!canonical.exists()) {
+                def versioned = libDir.listFiles()?.find {
+                    it.name.startsWith(names[1] + ".") && it.name.endsWith(".dylib")
+                }
+                if (versioned != null) {
+                    canonical.bytes = versioned.bytes
+                }
+            }
+            if (!canonical.exists()) {
+                throw new GradleException("Missing ${names[0]} in VLC.app lib directory ${libSrc}")
+            }
+        }
+        def pluginsSrc = [new File(src, "plugins"), new File(src.parentFile, "plugins")].find {
+            it.isDirectory() && ((it.listFiles()?.length ?: 0) > 0)
+        }
+        if (pluginsSrc == null) {
+            throw new GradleException("No VLC plugins directory found below ${src}")
+        }
+        copy {
+            from(pluginsSrc)
+            into(new File(stage, "plugins"))
+        }
+        // Keep VLC's licence notice next to the bundled runtime.
+        def licenceSrc = [new File(libSrc, "COPYING.txt"), new File(libSrc, "COPYING"),
+                          new File(src, "COPYING.txt"), new File(src.parentFile, "COPYING.txt")].find { it.isFile() }
+        if (licenceSrc != null) {
+            copy {
+                from(licenceSrc)
+                into(stage)
+            }
+        }
+        logger.lifecycle("Staged bundled VLC for macOS at ${stage}")
+    }
+}
+
+tasks.register("addBundledVlcToMacApp") {
+    dependsOn("createDistributable", "prepareBundledVlcMac")
+    onlyIf { isMacHost }
+    doLast {
+        def root = appImageRoot.get().asFile
+        def app = new File(root, "RadioDroid.app")
+        if (!app.isDirectory()) {
+            def found = root.listFiles()?.find { it.isDirectory() && it.name.endsWith(".app") }
+            if (found != null) app = found
+        }
+        if (!app.isDirectory()) {
+            throw new GradleException("Compose macOS app bundle was not found below ${root}")
+        }
+        def resources = new File(app, "Contents/Resources")
+        resources.mkdirs()
+        copy {
+            from(bundledVlcMacStage)
+            into(new File(resources, "vlc"))
+        }
+        copy {
+            from(project.rootProject.file("LICENCE"))
+            into(resources)
+        }
+        def arch = System.getProperty("os.arch", "unknown")
+        logger.lifecycle("Added bundled VLC to ${app} (JVM architecture ${arch}); VLC layout ${new File(resources, "vlc").absolutePath}")
+    }
+}
+
+tasks.matching { it.name.equalsIgnoreCase("packageDmg") || it.name.equalsIgnoreCase("packageReleaseDmg") }
+        .configureEach {
+            dependsOn("addBundledVlcToMacApp")
+        }

@@ -1,7 +1,35 @@
-﻿LIVE_CHECK start duration=25s search='Radio Paradise' match='Radio Paradise Main Mix' index=0 minScrobble=30s capture=false
-LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-14123146778775436294
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=25s search='Radio Paradise' match='Radio Paradise Main Mix' index=0 minScrobble=20s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-17845828530867577620
 LIVE_CHECK lastFmKeyConfigured=true
-LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (bundled: C:\Users\grego\Documents\Codex Projects\RadioDroid\radiodroid-desktop\composeApp\build\compose\binaries\main\app\RadioDroid\vlc)' error=null
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=119
 LIVE_CHECK directory stations=52 mirror=all.api.radio-browser.info cached=false error=null
 LIVE_CHECK station[0] name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
 LIVE_CHECK station[1] name='Radio Paradise Mellow Mix 320k AAC' subtitle='alternative, california, eclectic À The United States Of America À AAC 320 kbps' hls=false
@@ -14,17 +42,28 @@ LIVE_CHECK station[7] name='Radio Paradise Main Mix 320k AAC' subtitle='californ
 LIVE_CHECK station[8] name='Radio paradise Beyond FLAC+meta' subtitle='alternative, electronic, folk À The United States Of America À OGG 1441 kbps' hls=false
 LIVE_CHECK station[9] name='Radio Paradise Main Mix (EU) FLAC+meta' subtitle='california, eclectic, free À The United States Of America À OGG 1441 kbps' hls=false
 LIVE_CHECK selected name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps'
-LIVE_CHECK custom endpoint configured='http://127.0.0.1:52156/nowplaying' configuredState=true
+LIVE_CHECK custom endpoint configured='http://127.0.0.1:64049/nowplaying' configuredState=true
 LIVE_CHECK custom metadata observed t=1s source=CUSTOM_URL/recent rule=explicit_artist
 LIVE_CHECK history+ t=1s station='Radio Paradise Main Mix (EU) 320k AAC' artist='Local Metadata Artist' title='Local Metadata Title' album='Local Album' source=CUSTOM_URL rule='explicit_artist'
-LIVE_CHECK t=1s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=0s min=30s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=218053 decodedAudio=1 audioBuffersPlayed=0 inputBitrate=0.0] capture=[]
-LIVE_CHECK t=5s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=4s min=30s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=578514 decodedAudio=487 audioBuffersPlayed=243 inputBitrate=0.036198147] capture=[]
-LIVE_CHECK t=10s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=9s min=30s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=788461 decodedAudio=935 audioBuffersPlayed=467 inputBitrate=0.036704544] capture=[]
-LIVE_CHECK t=15s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=14s min=30s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=986825 decodedAudio=1357 audioBuffersPlayed=678 inputBitrate=0.03959617] capture=[]
-LIVE_CHECK t=20s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=19s min=30s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1179397 decodedAudio=1781 audioBuffersPlayed=890 inputBitrate=0.035447463] capture=[]
-LIVE_CHECK t=25s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=24s min=30s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1376312 decodedAudio=2207 audioBuffersPlayed=1103 inputBitrate=0.04274762] capture=[]
+LIVE_CHECK scrobble+ t=1s service='Last.fm' action='Now playing' artist='Local Metadata Artist' title='Local Metadata Title' status=accepted detail='Now playing accepted'
+LIVE_CHECK scrobble+ t=1s service='ListenBrainz' action='Now playing' artist='Local Metadata Artist' title='Local Metadata Title' status=accepted detail='Now playing accepted'
+LIVE_CHECK t=1s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=0s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=423572 decodedAudio=19 audioBuffersPlayed=9 inputBitrate=0.0] discovery=[not-started] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=5s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=4s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=587186 decodedAudio=487 audioBuffersPlayed=243 inputBitrate=0.036833335] discovery=[not-started] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=10s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=9s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=779758 decodedAudio=909 audioBuffersPlayed=454 inputBitrate=0.045086704] discovery=[not-started] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=15s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=14s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=986809 decodedAudio=1357 audioBuffersPlayed=678 inputBitrate=0.041532148] discovery=[not-started] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=20s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=19s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1183725 decodedAudio=1783 audioBuffersPlayed=891 inputBitrate=0.041055765] discovery=[not-started] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK scrobble+ t=21s service='Last.fm' action='Scrobble' artist='Local Metadata Artist' title='Local Metadata Title' status=accepted detail='Scrobble accepted'
+LIVE_CHECK scrobble+ t=21s service='ListenBrainz' action='Scrobble' artist='Local Metadata Artist' title='Local Metadata Title' status=accepted detail='Listen accepted'
+LIVE_CHECK t=25s state=Playing title='Local Metadata Title' artist='Local Metadata Artist' source=CUSTOM_URL/recent listened=24s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1384984 decodedAudio=2205 audioBuffersPlayed=1102 inputBitrate=0.034627102] discovery=[not-started] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favourites, 1 history entries, 1 metadata sources and settings to live-check.rdbackup' imported='Imported 1 favourites, 0 history entries, 1 metadata sources and 9 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=1 removed=true restored=true historyAfter=1
 LIVE_CHECK final state=Playing title='Local Metadata Title' artist='Local Metadata Artist' album='Local Album' source=CUSTOM_URL/recent rule=explicit_artist
 LIVE_CHECK seenStates=[Playing]
 LIVE_CHECK seenTracks=[Local Metadata Artist - Local Metadata Title]
-LIVE_CHECK scrobbleRecords=0
-LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=true customCheck=true customObserved=true maxHistory=1 maxListened=24 maxInputBytes=1376312 maxDecodedAudio=2207 maxBuffersPlayed=1103 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=0 capture=[] duration=25s
+LIVE_CHECK capturedScrobbles=[lastfm-nowplaying host=127.0.0.1:64043 query=album=Local%20Album&api_key=[redacted]&artist=Local%20Metadata%20Artist&format=json&method=track.updateNowPlaying&sk=[redacted]&timestamp=1797822970&track=Local%20Metadata%20Title&api_sig=[redacted] body=, listenbrainz-nowplaying host=127.0.0.1:64043 query= body={"payload":[{"track_metadata":{"release_name":"Local Album","artist_name":"Local Metadata Artist","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Local Metadata Title"}}],"listen_type":"playing_now"}, lastfm-scrobble host=127.0.0.1:64043 query=album=Local%20Album&api_key=[redacted]&artist=Local%20Metadata%20Artist&format=json&method=track.scrobble&sk=[redacted]&timestamp=1797822970&track=Local%20Metadata%20Title&api_sig=[redacted] body=, listenbrainz-single host=127.0.0.1:64043 query= body={"payload":[{"listened_at":1797822970,"track_metadata":{"release_name":"Local Album","artist_name":"Local Metadata Artist","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Local Metadata Title"}}],"listen_type":"single"}]
+LIVE_CHECK scrobbleRecords=4
+LIVE_CHECK discovery=[not-started]
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=true customCheck=true customObserved=true srmCheck=false srmClean=false maxHistory=1 maxListened=24 maxInputBytes=1384984 maxDecodedAudio=2205 maxBuffersPlayed=1102 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=4 backupOk=true capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1] duration=25s
+
+BUILD SUCCESSFUL in 31s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

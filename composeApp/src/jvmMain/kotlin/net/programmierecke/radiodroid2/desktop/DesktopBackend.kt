@@ -23,8 +23,10 @@ import net.programmierecke.radiodroid2.desktop.core.DesktopStation
 import net.programmierecke.radiodroid2.desktop.core.HistoryEntry
 import net.programmierecke.radiodroid2.desktop.core.IcyMetadataReader
 import net.programmierecke.radiodroid2.desktop.core.MetadataPipeline
+import net.programmierecke.radiodroid2.desktop.core.PortableBackupInterchange
 import net.programmierecke.radiodroid2.desktop.core.RadioBrowserClient
 import net.programmierecke.radiodroid2.desktop.core.ScrobbleEngine
+import net.programmierecke.radiodroid2.desktop.core.ScrobbleRadioService
 import net.programmierecke.radiodroid2.desktop.core.ScrobbleRecord
 import net.programmierecke.radiodroid2.players.exoplayer.ReconnectController
 import net.programmierecke.radiodroid2.players.exoplayer.RetryPolicy
@@ -33,15 +35,19 @@ import net.programmierecke.radiodroid2.station.live.metadata.TrackFreshness
 import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataNormalizer
 import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataSearcher
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry
 import net.programmierecke.radiodroid2.station.live.metadata.lastfm.LfmApiClient
 import net.programmierecke.radiodroid2.station.live.metadata.listenbrainz.ListenBrainzApiClient
 import okhttp3.OkHttpClient
 import java.io.File
 import java.net.NetworkInterface
+import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 
 /**
  * The desktop backend: owns playback, metadata, persistence, scrobbling and
@@ -70,6 +76,7 @@ class DesktopBackend : UiActions {
     private val artwork = ArtworkService(http, store.artworkCacheDir)
     private val pipeline = MetadataPipeline()
     private val icy = IcyMetadataReader()
+    private val scrobbleRadio = ScrobbleRadioService(http)
     private val searcher = TrackMetadataSearcher(http)
     private val vault = CredentialVault(store.dataDir)
 
@@ -184,6 +191,13 @@ class DesktopBackend : UiActions {
     private var searchJob: Job? = null
     private var reconnectJob: Job? = null
     private var customJob: Job? = null
+    private var discoveryJob: Job? = null
+    @Volatile
+    private var discoveryActiveUntil = 0L
+    @Volatile
+    private var discoveryEntryId = ""
+    @Volatile
+    private var discoveryDiagnostic = "not-started"
     @Volatile
     private var shutDown = false
 
@@ -247,6 +261,10 @@ class DesktopBackend : UiActions {
         reconnectController.onPlaybackStarted()
 
         val config = configs[key]
+        val initialNote = when {
+            config?.isRecognitionOnly() == true -> StationMetadataConfig.desktopUnavailableNote()
+            else -> ""
+        }
         update {
             it.copy(
                 nowPlaying = NowPlayingUi(
@@ -255,9 +273,8 @@ class DesktopBackend : UiActions {
                     title = station.name,
                     playbackState = "Connecting",
                     minimumSeconds = settings.minimumListeningSeconds,
-                    customActive = config?.mode == StationMetadataConfig.Mode.CUSTOM,
-                    metadataNote = if (config?.mode == StationMetadataConfig.Mode.SRM_ONLY)
-                        "SRM_ONLY is not available on desktop; using stream metadata." else ""
+                    customActive = config?.usesCustomEndpoint() == true,
+                    metadataNote = initialNote
                 ),
                 statusMessage = "Connecting to ${station.name}"
             )
@@ -271,6 +288,10 @@ class DesktopBackend : UiActions {
         reconnectJob = null
         customJob?.cancel()
         customJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        discoveryActiveUntil = 0L
+        discoveryEntryId = ""
         icy.stop()
         vlc.stop()
         activeGeneration = generationCounter.incrementAndGet()
@@ -301,13 +322,43 @@ class DesktopBackend : UiActions {
         lastIcyActivityAt = 0L
         icyUnavailable = false
 
-        val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
-        if (mode != StationMetadataConfig.Mode.CUSTOM) {
-            icy.start(station.playbackUrl, icyListenerFor(station, generation))
-        } else {
+        val config = configs[station.key()]
+        val mode = config?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+        if (mode == StationMetadataConfig.Mode.SRM_ONLY) {
+            // SRM_ONLY is disabled on desktop. It must never fall back to
+            // channel/stream metadata, so no metadata source is started.
             icy.stop()
+            customJob?.cancel()
+            customJob = null
+            discoveryJob?.cancel()
+            discoveryJob = null
+            discoveryActiveUntil = 0L
+            discoveryEntryId = ""
+            update { s ->
+                if (s.nowPlaying.stationKey != station.key()) s
+                else s.copy(nowPlaying = s.nowPlaying.copy(
+                    metadataNote = StationMetadataConfig.desktopUnavailableNote(),
+                    customActive = false,
+                    streamTitle = "",
+                    source = "",
+                    freshness = "",
+                    rule = "",
+                    artist = "",
+                    album = "",
+                    title = station.name,
+                    artworkPath = null,
+                    artworkNote = ""
+                ))
+            }
+        } else {
+            if (mode == StationMetadataConfig.Mode.AUTOMATIC) {
+                icy.start(station.playbackUrl, icyListenerFor(station, generation))
+                startDiscoveryPoller(station)
+            } else {
+                icy.stop()
+            }
+            startCustomPoller(station, mode)
         }
-        startCustomPoller(station, mode)
 
         val started = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
         if (!started) {
@@ -323,23 +374,16 @@ class DesktopBackend : UiActions {
         override fun onStreamInfo(icyName: String, icyBitrate: String) {
             if (generation != activeGeneration) return
             lastIcyActivityAt = System.currentTimeMillis()
-            if (icyName.isNotBlank()) {
-                update { s ->
-                    s.copy(nowPlaying = s.nowPlaying.copy(
-                        metadataNote = if (configs[station.key()]?.mode == StationMetadataConfig.Mode.SRM_ONLY)
-                            "Stream reports: $icyName" else s.nowPlaying.metadataNote
-                    ))
-                }
-            }
         }
 
         override fun onStreamTitle(streamTitle: String, streamUrl: String) {
             if (generation != activeGeneration) return
             if (currentStation?.key() != station.key()) return
+            val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+            if (mode != StationMetadataConfig.Mode.AUTOMATIC) return
             lastIcyActivityAt = System.currentTimeMillis()
             update { s -> s.copy(nowPlaying = s.nowPlaying.copy(streamTitle = streamTitle)) }
-            val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
-            if (mode == StationMetadataConfig.Mode.CUSTOM) return
+            if (System.currentTimeMillis() < discoveryActiveUntil) return
             if (streamTitle == lastFedRawTitle) return
             lastFedRawTitle = streamTitle
             feedStreamTitle(station, streamTitle)
@@ -368,7 +412,8 @@ class DesktopBackend : UiActions {
 
     private fun feedStreamTitle(station: DesktopStation, rawTitle: String) {
         val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
-        if (mode == StationMetadataConfig.Mode.CUSTOM) return
+        if (mode != StationMetadataConfig.Mode.AUTOMATIC) return
+        if (System.currentTimeMillis() < discoveryActiveUntil) return
         if (isGenericStreamTitle(rawTitle, station)) return
         val now = System.currentTimeMillis()
         val result = pipeline.process(
@@ -382,8 +427,9 @@ class DesktopBackend : UiActions {
         customJob?.cancel()
         customJob = null
         if (!desiredPlaying) return
+        if (mode != StationMetadataConfig.Mode.CUSTOM) return
         val config = configs[station.key()] ?: return
-        if (mode != StationMetadataConfig.Mode.CUSTOM || config.url.isBlank()) return
+        if (config.url.isBlank() || !config.usesCustomEndpoint()) return
         val generation = activeGeneration
         customJob = scope.launch {
             var failures = 0
@@ -424,13 +470,83 @@ class DesktopBackend : UiActions {
         }
     }
 
-    private fun acceptMetadata(station: DesktopStation, result: MetadataPipeline.Result, artworkHint: String?) {
+    /**
+     * Polls the bundled ScrobbleRadio connector catalogue for an exact
+     * stream/homepage match in Automatic mode. While a fresh connector track
+     * is active it takes precedence over the stream's own ICY/ID3 title, as
+     * in RadioDroid; when no connector matches or the endpoint is unreachable
+     * the stream metadata remains in use.
+     */
+    private fun startDiscoveryPoller(station: DesktopStation) {
+        discoveryJob?.cancel()
+        discoveryJob = null
+        discoveryActiveUntil = 0L
+        discoveryEntryId = ""
+        discoveryDiagnostic = "no connector for selected station"
+        if (!settings.scrobbleRadioEnabled || shutDown) {
+            discoveryDiagnostic = "disabled"
+            return
+        }
+        val entry: DiscoveryRegistry.Entry = try {
+            scrobbleRadio.find(station)
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        discoveryDiagnostic = "connector=${entry.id} kind=${entry.kind} awaiting-fetch"
+        if (!desiredPlaying || userPaused || activeGeneration == 0L) return
+        val generation = activeGeneration
+        discoveryJob = scope.launch {
+            var failures = 0
+            while (isActive && desiredPlaying && activeGeneration == generation
+                && currentStation?.key() == station.key() && !userPaused
+            ) {
+                val config = configs[station.key()]
+                if (config != null && !config.usesStreamMetadata()) break
+                val now = System.currentTimeMillis()
+                val track = try {
+                    withContext(Dispatchers.IO) { scrobbleRadio.fetch(entry, station, now) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                }
+                if (!isActive || activeGeneration != generation || currentStation?.key() != station.key()) break
+                if (track != null) {
+                    failures = 0
+                    discoveryDiagnostic = "connector=${entry.id} fetched='${track.artist} - ${track.title}'"
+                    discoveryActiveUntil = System.currentTimeMillis() + 90_000L
+                    discoveryEntryId = entry.id
+                    val eventAt = System.currentTimeMillis()
+                    val result = pipeline.process(
+                        station.key(), station.name, track.title, track.artist, track.album,
+                        MetadataSource.DISCOVERY, eventAt, track.stamp, TrackFreshness.RECENT
+                    )
+                    acceptMetadata(station, result, track.artworkUrl.ifBlank { null },
+                        "ScrobbleRadio connector: ${entry.id}")
+                    delay(20_000L)
+                } else {
+                    failures = minOf(failures + 1, 3)
+                    discoveryDiagnostic = "connector=${entry.id} fetch=unavailable/stale/filtered"
+                    delay(if (failures >= 2) 60_000L else 25_000L)
+                }
+            }
+        }
+    }
+
+    private fun acceptMetadata(
+        station: DesktopStation,
+        result: MetadataPipeline.Result,
+        artworkHint: String?,
+        noteOverride: String? = null
+    ) {
+        val config = configs[station.key()]
+        // SRM_ONLY is disabled on desktop: nothing, especially channel/stream
+        // metadata, may be substituted for it.
+        if (config?.isRecognitionOnly() == true) return
         val metadata = result.metadata
         val hasSong = metadata.hasSong()
         val now = System.currentTimeMillis()
-        val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
-        val modeNote = if (mode == StationMetadataConfig.Mode.SRM_ONLY)
-            "SRM_ONLY is not available on desktop; using stream metadata." else ""
+        val modeNote = noteOverride ?: ""
         val newEvent = result.newEvent
 
         update { s ->
@@ -446,7 +562,7 @@ class DesktopBackend : UiActions {
                 freshness = if (hasSong) metadata.getFreshness().getShortName() else "unknown",
                 rule = metadata.getRuleDescription(),
                 metadataNote = modeNote,
-                customActive = mode == StationMetadataConfig.Mode.CUSTOM,
+                customActive = config?.usesCustomEndpoint() == true,
                 artworkPath = if (clearArtwork) null else s.nowPlaying.artworkPath,
                 artworkNote = if (clearArtwork) "Looking up artwork..." else s.nowPlaying.artworkNote
             ))
@@ -643,7 +759,7 @@ class DesktopBackend : UiActions {
                         }
                         scrobbleEngine.tick(now)
                         val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
-                        if (mode != StationMetadataConfig.Mode.CUSTOM) {
+                        if (mode == StationMetadataConfig.Mode.AUTOMATIC && now >= discoveryActiveUntil) {
                             // libVLC's own meta title is only a fallback for
                             // streams without ICY metadata. On many stations it
                             // reports the URL basename ("stream"), which must
@@ -722,6 +838,10 @@ class DesktopBackend : UiActions {
         reconnectJob = null
         customJob?.cancel()
         customJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        discoveryActiveUntil = 0L
+        discoveryEntryId = ""
         icy.stop()
         vlc.stop()
         activeGeneration = generationCounter.incrementAndGet()
@@ -753,6 +873,10 @@ class DesktopBackend : UiActions {
         reconnectJob = null
         customJob?.cancel()
         customJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        discoveryActiveUntil = 0L
+        discoveryEntryId = ""
         icy.stop()
         vlc.stop()
         userPaused = false
@@ -888,13 +1012,22 @@ class DesktopBackend : UiActions {
 
     override fun updateSettings(settingsUi: SettingsUi) {
         val s = settings
+        val discoveryChanged = s.scrobbleRadioEnabled != settingsUi.scrobbleRadioEnabled
         s.darkTheme = settingsUi.darkTheme
         s.lastFmEnabled = settingsUi.lastFmEnabled
         s.listenBrainzEnabled = settingsUi.listenBrainzEnabled
         s.useLastFmArtwork = settingsUi.useLastFmArtwork
+        s.scrobbleRadioEnabled = settingsUi.scrobbleRadioEnabled
         s.minimumListeningSeconds = settingsUi.minimumListeningSeconds.coerceIn(1, 3600)
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
         reconfigureScrobble()
+        if (discoveryChanged) {
+            val station = currentStation
+            if (station != null && desiredPlaying && !userPaused) {
+                val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+                if (mode == StationMetadataConfig.Mode.AUTOMATIC) reconfigureMetadataSource(station)
+            }
+        }
         val listened = scrobbleEngine.getListenedSeconds()
         update {
             it.copy(
@@ -1120,6 +1253,15 @@ class DesktopBackend : UiActions {
             update { it.copy(customMetadata = metadata.copy(note = "Unknown mode")) }
             return
         }
+        if (!StationMetadataConfig.desktopAvailable(mode)) {
+            update {
+                it.copy(customMetadata = metadata.copy(
+                    mode = mode.name,
+                    note = StationMetadataConfig.desktopUnavailableNote()
+                ))
+            }
+            return
+        }
         val format = try {
             StationMetadataConfig.Format.valueOf(metadata.format.trim().uppercase())
         } catch (_: Throwable) {
@@ -1150,16 +1292,7 @@ class DesktopBackend : UiActions {
         }
         val station = currentStation
         if (station != null && station.key() == metadata.stationKey) {
-            update { s ->
-                s.copy(nowPlaying = s.nowPlaying.copy(
-                    customActive = mode == StationMetadataConfig.Mode.CUSTOM,
-                    metadataNote = if (mode == StationMetadataConfig.Mode.SRM_ONLY)
-                        "SRM_ONLY is not available on desktop; using stream metadata." else ""
-                ))
-            }
-            customJob?.cancel()
-            customJob = null
-            startCustomPoller(station, mode)
+            reconfigureMetadataSource(station)
         }
     }
 
@@ -1174,44 +1307,297 @@ class DesktopBackend : UiActions {
         }
         val station = currentStation
         if (station != null && station.key() == stationKey) {
-            customJob?.cancel()
-            customJob = null
-            update { s ->
-                s.copy(nowPlaying = s.nowPlaying.copy(customActive = false, metadataNote = ""))
-            }
+            reconfigureMetadataSource(station)
         }
     }
 
     override fun refreshMetadata() {
         val station = currentStation ?: return
-        lastFedRawTitle = ""
-        val generation = activeGeneration
         val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+        if (!StationMetadataConfig.desktopAvailable(mode)) {
+            update {
+                it.copy(
+                    nowPlaying = it.nowPlaying.copy(
+                        metadataNote = StationMetadataConfig.desktopUnavailableNote()
+                    ),
+                    statusMessage = "Suzuki Recognition is not available on this desktop build"
+                )
+            }
+            return
+        }
+        lastFedRawTitle = ""
         if (mode == StationMetadataConfig.Mode.CUSTOM) {
             startCustomPoller(station, mode)
-        } else if (generation != 0L) {
-            icy.stop()
-            icy.start(station.playbackUrl, icyListenerFor(station, generation))
-        }
-        val vlcTitle = try {
-            vlc.readVlcTitle()
-        } catch (_: Throwable) {
-            ""
-        }
-        if (vlcTitle.isNotBlank() && mode != StationMetadataConfig.Mode.CUSTOM) {
-            lastFedRawTitle = vlcTitle
-            feedStreamTitle(station, vlcTitle)
+        } else {
+            reconfigureMetadataSource(station)
+            val vlcTitle = try {
+                vlc.readVlcTitle()
+            } catch (_: Throwable) {
+                ""
+            }
+            if (vlcTitle.isNotBlank() && mode == StationMetadataConfig.Mode.AUTOMATIC) {
+                lastFedRawTitle = vlcTitle
+                feedStreamTitle(station, vlcTitle)
+            }
         }
         update { it.copy(statusMessage = "Refreshing metadata...") }
+    }
+
+    /**
+     * Restarts only the metadata sources of the current station (ICY reader,
+     * custom endpoint poller, ScrobbleRadio discovery poller) without
+     * touching libVLC playback. SRM_ONLY starts nothing and clears any
+     * channel/stream metadata.
+     */
+    private fun reconfigureMetadataSource(station: DesktopStation) {
+        customJob?.cancel()
+        customJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        discoveryActiveUntil = 0L
+        discoveryEntryId = ""
+        icy.stop()
+        lastFedRawTitle = ""
+        val config = configs[station.key()]
+        val mode = config?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+        val usesStream = config == null || config.usesStreamMetadata()
+        val usesCustom = config?.usesCustomEndpoint() == true
+        val recognitionOnly = config?.isRecognitionOnly() == true
+        val generation = activeGeneration
+        if (desiredPlaying && !userPaused && generation != 0L) {
+            if (usesStream) {
+                icy.start(station.playbackUrl, icyListenerFor(station, generation))
+                startDiscoveryPoller(station)
+            } else if (usesCustom) {
+                startCustomPoller(station, mode)
+            }
+        }
+        val note = if (recognitionOnly) StationMetadataConfig.desktopUnavailableNote() else ""
+        update { s ->
+            if (s.nowPlaying.stationKey != station.key()) s
+            else s.copy(nowPlaying = s.nowPlaying.copy(
+                metadataNote = note,
+                customActive = usesCustom,
+                streamTitle = if (usesStream) s.nowPlaying.streamTitle else "",
+                source = if (recognitionOnly) "" else s.nowPlaying.source,
+                freshness = if (recognitionOnly) "" else s.nowPlaying.freshness,
+                rule = if (recognitionOnly) "" else s.nowPlaying.rule,
+                artist = if (recognitionOnly) "" else s.nowPlaying.artist,
+                album = if (recognitionOnly) "" else s.nowPlaying.album,
+                title = if (recognitionOnly) station.name else s.nowPlaying.title
+            ))
+        }
     }
 
     override fun setNowPlayingExpanded(expanded: Boolean) {
         update { it.copy(nowPlayingExpanded = expanded) }
     }
 
+    override fun setMiniPlayerOpen(open: Boolean) {
+        update { it.copy(miniPlayerOpen = open) }
+    }
+
+    /** Called by the JVM shell after tray / global media-key setup. */
+    fun setPlatformIntegration(note: String) {
+        update { it.copy(platformNote = note) }
+    }
+
+    /** Next/previous favourite for media keys and menu actions. */
+    fun playRelativeFavorite(offset: Int) {
+        val favorites = synchronized(favoriteKeys) {
+            favoriteKeys.mapNotNull { catalog[it] }
+        }
+        if (favorites.isEmpty()) return
+        val index = favorites.indexOfFirst { it.key() == currentStation?.key() }
+        val target = when {
+            index < 0 -> favorites[if (offset >= 0) 0 else favorites.size - 1]
+            else -> favorites[Math.floorMod(index + offset, favorites.size)]
+        }
+        selectStation(target.key())
+    }
+
     override fun clearStatus() {
         update { it.copy(statusMessage = null) }
     }
+
+    // ------------------------------------------------- backup interchange
+
+    override fun exportBackup() {
+        val chooser = JFileChooser()
+        chooser.dialogTitle = "Export RadioDroid backup"
+        chooser.fileFilter = FileNameExtensionFilter("RadioDroid portable backup (*.rdbackup, *.json)", "rdbackup", "json")
+        chooser.selectedFile = File("RadioDroid-backup.rdbackup")
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return
+        var target = chooser.selectedFile ?: return
+        if (!target.name.contains('.')) {
+            target = target.parentFile?.let { File(it, target.name + ".rdbackup") } ?: File(target.name + ".rdbackup")
+        }
+        try {
+            val message = exportBackupTo(target)
+            update { it.copy(backupNote = message, statusMessage = message) }
+        } catch (failure: Throwable) {
+            val message = "Backup export failed: ${failure.message ?: failure.javaClass.simpleName}"
+            update { it.copy(backupNote = message, statusMessage = message) }
+        }
+    }
+
+    override fun importBackup() {
+        val chooser = JFileChooser()
+        chooser.dialogTitle = "Import RadioDroid backup or settings"
+        chooser.fileFilter = FileNameExtensionFilter("RadioDroid backup or settings (*.rdbackup, *.json)", "rdbackup", "json")
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
+        val source = chooser.selectedFile ?: return
+        try {
+            val message = importBackupFrom(source)
+            update { it.copy(backupNote = message, statusMessage = "Backup imported from ${source.name}") }
+        } catch (failure: Throwable) {
+            val message = "Backup import failed: ${failure.message ?: failure.javaClass.simpleName}"
+            update { it.copy(backupNote = message, statusMessage = message) }
+        }
+    }
+
+    /** Writes an Android-compatible portable backup; testable without a file dialog. */
+    fun exportBackupTo(file: File): String {
+        val favoriteSnapshot = synchronized(favoriteKeys) {
+            favoriteKeys.mapNotNull { catalog[it] }
+        }
+        val historySnapshot = synchronized(dataLock) { ArrayList(history) }
+        val configSnapshot = synchronized(configs) { LinkedHashMap(configs) }
+        val settingsSnapshot = DesktopSettings.fromJson(settings.toJson())
+        val bytes = PortableBackupInterchange.exportBackupZip(
+            PortableBackupInterchange.ExportContent(favoriteSnapshot, historySnapshot, configSnapshot, settingsSnapshot)
+        )
+        file.absoluteFile.parentFile?.mkdirs()
+        Files.write(file.toPath(), bytes)
+        return "Exported ${favoriteSnapshot.size} favourites, ${historySnapshot.size} history entries, " +
+            "${configSnapshot.size} metadata sources and settings to ${file.name}"
+    }
+
+    /** Imports a `.rdbackup` zip, raw backup.json or settings-only JSON; testable without a dialog. */
+    fun importBackupFrom(file: File): String {
+        val result = PortableBackupInterchange.parse(Files.readAllBytes(file.toPath()))
+        return applyImportedBackup(result, file.name)
+    }
+
+    private fun applyImportedBackup(result: PortableBackupInterchange.ImportResult, fileName: String): String {
+        var addedFavorites = 0
+        var addedHistory = 0
+        var addedConfigs = 0
+        synchronized(favoriteKeys) {
+            val existingKeys = favoriteKeys.map { it.lowercase() }.toMutableSet()
+            val existingStreams = favoriteKeys.mapNotNull {
+                catalog[it]?.getPlaybackUrl()?.trim()?.lowercase()
+            }.toMutableSet()
+            for (station in result.favorites) {
+                val key = station.key()
+                val lower = key.lowercase()
+                val stream = station.getPlaybackUrl().trim().lowercase()
+                if (lower.isBlank() || lower in existingKeys) continue
+                if (stream.isNotBlank() && stream in existingStreams) continue
+                catalog[key] = station
+                favoriteKeys.add(key)
+                existingKeys.add(lower)
+                if (stream.isNotBlank()) existingStreams.add(stream)
+                addedFavorites++
+            }
+            if (addedFavorites > 0) {
+                store.saveFavorites(favoriteKeys.mapNotNull { catalog[it] })
+            }
+        }
+        synchronized(dataLock) {
+            val existing = HashSet<String>()
+            for (entry in history) existing.add(historyIdentity(entry))
+            for (entry in result.history) {
+                if (entry.title.isBlank() && entry.artist.isBlank()) continue
+                if (existing.add(historyIdentity(entry))) {
+                    history.add(entry)
+                    addedHistory++
+                }
+            }
+            while (history.size > 500) history.removeAt(0)
+            if (addedHistory > 0) store.saveHistory(history)
+        }
+        synchronized(configs) {
+            for ((key, config) in result.customConfigs) {
+                if (key.isBlank()) continue
+                configs[key] = config
+                addedConfigs++
+            }
+            if (addedConfigs > 0) store.saveCustomConfigs(configs)
+        }
+
+        val patch = result.settings
+        val s = settings
+        var triedEnableWithoutAccount = false
+        patch.darkTheme?.let { s.darkTheme = it }
+        patch.useLastFmArtwork?.let { s.useLastFmArtwork = it }
+        patch.scrobbleRadioEnabled?.let { s.scrobbleRadioEnabled = it }
+        patch.minimumListeningSeconds?.let { s.minimumListeningSeconds = it.coerceIn(1, 3600) }
+        patch.volume?.let {
+            s.volume = it.coerceIn(0, 100)
+            vlc.setVolume(s.volume)
+        }
+        patch.muted?.let {
+            s.muted = it
+            vlc.setMuted(s.muted)
+        }
+        patch.lastFmEnabled?.let { wanted ->
+            if (wanted && credentials.lastFmSessionKey.isBlank()) triedEnableWithoutAccount = true
+            s.lastFmEnabled = wanted && credentials.lastFmSessionKey.isNotBlank()
+        }
+        patch.listenBrainzEnabled?.let { wanted ->
+            if (wanted && credentials.listenBrainzToken.isBlank()) triedEnableWithoutAccount = true
+            s.listenBrainzEnabled = wanted && credentials.listenBrainzToken.isNotBlank()
+        }
+        if (result.settingsImported > 0) {
+            store.saveSettings(s)
+            reconfigureScrobble()
+        }
+
+        val current = currentStation
+        if (current != null && result.customConfigs.containsKey(current.key()) && desiredPlaying && !userPaused) {
+            reconfigureMetadataSource(current)
+        }
+
+        val notes = ArrayList<String>()
+        if (triedEnableWithoutAccount) {
+            notes.add("Scrobbling stayed off because no account is connected on this device.")
+        }
+        for (note in result.notes) if (note.isNotBlank() && !notes.contains(note)) notes.add(note)
+        val summary = buildString {
+            append("Imported $addedFavorites favourites, $addedHistory history entries, ")
+            append("$addedConfigs metadata sources and ${result.settingsImported} settings from $fileName")
+            if (notes.isNotEmpty()) {
+                append(". ")
+                append(notes.joinToString(" "))
+            }
+        }
+        update {
+            it.copy(
+                favorites = favoriteStationsUi(),
+                favoriteKeys = synchronized(favoriteKeys) { favoriteKeys.toSet() },
+                history = historyUi(),
+                settings = settingsUi(),
+                volume = settings.volume,
+                muted = settings.muted,
+                nowPlaying = it.nowPlaying.copy(
+                    minimumSeconds = settings.minimumListeningSeconds,
+                    listenedSeconds = scrobbleEngine.getListenedSeconds()
+                ),
+                backupNote = summary
+            )
+        }
+        return summary
+    }
+
+    private fun historyIdentity(entry: HistoryEntry): String =
+        entry.stationId + "\u001f" + entry.artist + "\u001f" + entry.title + "\u001f" + entry.startedAtMillis
+
+    /** Number of validated bundled ScrobbleRadio connectors (diagnostics). */
+    fun scrobbleRadioConnectorCount(): Int = scrobbleRadio.connectorCount()
+
+    /** Last ScrobbleRadio connector decision (diagnostics; no secrets/URLs). */
+    fun discoveryDiagnostic(): String = discoveryDiagnostic
 
     // ------------------------------------------------------------------ helpers
 
@@ -1239,6 +1625,7 @@ class DesktopBackend : UiActions {
         lastFmEnabled = settings.lastFmEnabled,
         listenBrainzEnabled = settings.listenBrainzEnabled,
         useLastFmArtwork = settings.useLastFmArtwork,
+        scrobbleRadioEnabled = settings.scrobbleRadioEnabled,
         minimumListeningSeconds = settings.minimumListeningSeconds
     )
 
@@ -1298,6 +1685,7 @@ class DesktopBackend : UiActions {
         searchJob?.cancel()
         reconnectJob?.cancel()
         customJob?.cancel()
+        discoveryJob?.cancel()
         try {
             icy.stop()
         } catch (_: Throwable) {

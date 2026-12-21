@@ -28,6 +28,34 @@ public final class StationMetadataConfig {
     public final String album, artwork, timestamp;
     public final int refreshSeconds, maxAgeSeconds;
 
+    /**
+     * True only for the mode that reads the stream's own ICY/ID3 tags (and
+     * optional external discovery). Never true for SRM_ONLY.
+     */
+    public boolean usesStreamMetadata() {
+        return mode == Mode.AUTOMATIC;
+    }
+
+    /** True only for the explicit custom endpoint mode. */
+    public boolean usesCustomEndpoint() {
+        return mode == Mode.CUSTOM;
+    }
+
+    /** True when this mode asks for Suzuki Recognition. */
+    public boolean isRecognitionOnly() {
+        return mode == Mode.SRM_ONLY;
+    }
+
+    /** Suzuki Recognition is not available in the desktop build. */
+    public static boolean desktopAvailable(Mode mode) {
+        return mode != Mode.SRM_ONLY;
+    }
+
+    /** The note shown for SRM_ONLY; it is disabled and never falls back. */
+    public static String desktopUnavailableNote() {
+        return "Suzuki Recognition (SRM_ONLY) is not available on desktop. No stream or channel metadata is used for this station.";
+    }
+
     public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title) {
         this(mode, format, url, artist, title, "", "", "", DEFAULT_REFRESH_SECONDS,
                 DEFAULT_MAX_AGE_SECONDS);

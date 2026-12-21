@@ -1,24 +1,205 @@
 package net.programmierecke.radiodroid2.desktop
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.MenuBar
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 
+@OptIn(ExperimentalComposeUiApi::class)
 fun main() = application {
     val backend = remember { DesktopBackend() }
     val state by backend.state.collectAsState()
+    var mainVisible by remember { mutableStateOf(true) }
+    val traySupported = try { java.awt.SystemTray.isSupported() } catch (_: Throwable) { false }
+    val icon = rememberVectorPainter(Icons.Filled.Radio)
+    val trayState = rememberTrayState()
+
+    fun quit() {
+        backend.shutdown()
+        exitApplication()
+    }
+
+    DisposableEffect(Unit) {
+        val mediaKeys = MediaKeyBridge.start(backend)
+        val os = System.getProperty("os.name", "").lowercase()
+        val trayLabel = if (traySupported) "tray/menu-bar active" else "tray not supported"
+        val note = when {
+            mediaKeys != null ->
+                "Global media keys: play/pause, stop, next/previous favourite active (Windows). Menu bar: $trayLabel."
+            os.contains("mac") ->
+                "macOS: menu bar via Compose MenuBar/Tray is active; media keys work while a RadioDroid window has focus. " +
+                    "Global OS media-key / Now Playing integration is not wired in this prototype."
+            else ->
+                "Media keys work while a RadioDroid window has focus; menu bar: $trayLabel."
+        }
+        backend.setPlatformIntegration(note)
+        onDispose { mediaKeys?.close() }
+    }
+
+    val keyHandler: (KeyEvent) -> Boolean = { handleMediaKey(it, backend) }
+
+    if (traySupported) {
+        Tray(
+            icon = icon,
+            state = trayState,
+            tooltip = "RadioDroid Desktop",
+            onAction = { mainVisible = true },
+            menu = {
+                Item("Show RadioDroid", onClick = {
+                    mainVisible = true
+                    backend.setMiniPlayerOpen(false)
+                })
+                Separator()
+                Item(
+                    if (state.nowPlaying.isPlaying) "Pause" else "Play",
+                    enabled = state.nowPlaying.stationKey != null,
+                    onClick = { backend.togglePlayPause() }
+                )
+                Item("Stop", enabled = state.nowPlaying.stationKey != null, onClick = { backend.stopPlayback() })
+                Item("Reconnect", enabled = state.nowPlaying.stationKey != null, onClick = { backend.reconnect() })
+                Item("Next favourite", onClick = { backend.playRelativeFavorite(1) })
+                Item("Previous favourite", onClick = { backend.playRelativeFavorite(-1) })
+                Separator()
+                Item(
+                    if (state.miniPlayerOpen) "Close mini player" else "Open mini player",
+                    onClick = { backend.setMiniPlayerOpen(!state.miniPlayerOpen) }
+                )
+                Separator()
+                Item("Quit RadioDroid", onClick = { quit() })
+            }
+        )
+    }
+
     Window(
         onCloseRequest = {
-            backend.shutdown()
-            exitApplication()
+            if (traySupported) {
+                mainVisible = false
+            } else {
+                quit()
+            }
         },
+        state = rememberWindowState(width = 1280.dp, height = 820.dp),
+        visible = mainVisible,
         title = "RadioDroid Desktop",
-        state = rememberWindowState(width = 1280.dp, height = 820.dp)
+        icon = icon,
+        onPreviewKeyEvent = keyHandler
     ) {
+        MenuBar {
+            Menu("File") {
+                Item("Export backup...", onClick = { backend.exportBackup() })
+                Item("Import backup or settings...", onClick = { backend.importBackup() })
+                Separator()
+                Item("Quit", shortcut = KeyShortcut(Key.Q, ctrl = true), onClick = { quit() })
+            }
+            Menu("Playback") {
+                Item(
+                    if (state.nowPlaying.isPlaying) "Pause" else "Play",
+                    enabled = state.nowPlaying.stationKey != null,
+                    shortcut = KeyShortcut(Key.Spacebar, ctrl = true),
+                    onClick = { backend.togglePlayPause() }
+                )
+                Item(
+                    "Stop",
+                    enabled = state.nowPlaying.stationKey != null,
+                    onClick = { backend.stopPlayback() }
+                )
+                Item(
+                    "Reconnect",
+                    enabled = state.nowPlaying.stationKey != null,
+                    onClick = { backend.reconnect() }
+                )
+                Separator()
+                Item("Next favourite", onClick = { backend.playRelativeFavorite(1) })
+                Item("Previous favourite", onClick = { backend.playRelativeFavorite(-1) })
+            }
+            Menu("View") {
+                Menu("Section") {
+                    Item("Browse", shortcut = KeyShortcut(Key.One, ctrl = true), onClick = { backend.selectTab(AppTab.BROWSE) })
+                    Item("Favourites", shortcut = KeyShortcut(Key.Two, ctrl = true), onClick = { backend.selectTab(AppTab.FAVORITES) })
+                    Item("History", shortcut = KeyShortcut(Key.Three, ctrl = true), onClick = { backend.selectTab(AppTab.HISTORY) })
+                    Item("Settings", shortcut = KeyShortcut(Key.Four, ctrl = true), onClick = { backend.selectTab(AppTab.SETTINGS) })
+                }
+                Item(
+                    if (state.miniPlayerOpen) "Close mini player" else "Open mini player",
+                    shortcut = KeyShortcut(Key.M, ctrl = true),
+                    onClick = { backend.setMiniPlayerOpen(!state.miniPlayerOpen) }
+                )
+                Item(
+                    "Now playing details",
+                    enabled = state.nowPlaying.stationKey != null,
+                    shortcut = KeyShortcut(Key.I, ctrl = true),
+                    onClick = { backend.setNowPlayingExpanded(true) }
+                )
+                Item("Refresh metadata", enabled = state.nowPlaying.stationKey != null, onClick = { backend.refreshMetadata() })
+            }
+        }
         RadioDroidApp(state, backend)
+    }
+
+    if (state.miniPlayerOpen) {
+        val miniState = rememberWindowState(
+            width = 460.dp,
+            height = 168.dp,
+            position = WindowPosition(Alignment.BottomEnd)
+        )
+        Window(
+            onCloseRequest = { backend.setMiniPlayerOpen(false) },
+            state = miniState,
+            title = "RadioDroid Mini Player",
+            icon = icon,
+            resizable = false,
+            alwaysOnTop = true,
+            onPreviewKeyEvent = keyHandler
+        ) {
+            MiniPlayerContent(state, backend)
+        }
+    }
+}
+
+private fun handleMediaKey(event: KeyEvent, backend: DesktopBackend): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    return when (event.key) {
+        Key.MediaPlayPause, Key.MediaPlay -> {
+            backend.togglePlayPause()
+            true
+        }
+        Key.MediaPause -> {
+            if (backend.state.value.nowPlaying.isPlaying) backend.togglePlayPause()
+            true
+        }
+        Key.MediaStop -> {
+            backend.stopPlayback()
+            true
+        }
+        Key.MediaNext, Key.MediaFastForward -> {
+            backend.playRelativeFavorite(1)
+            true
+        }
+        Key.MediaPrevious, Key.MediaRewind -> {
+            backend.playRelativeFavorite(-1)
+            true
+        }
+        else -> false
     }
 }

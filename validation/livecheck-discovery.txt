@@ -1,0 +1,67 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=25s search='Milwaukee' match='88Nine Radio Milwaukee' index=0 minScrobble=20s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-14407436292036461221
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=119
+LIVE_CHECK directory stations=15 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='WYMS 88.9 "Radio Milwaukee", WI' subtitle='adult album alternative, community radio, milwaukee À The United States Of America À AAC+ 96 kbps' hls=false
+LIVE_CHECK station[1] name='WUWM 89.7 Milwaukee's NPR' subtitle='news, npr, talk À The United States Of America À AAC 48 kbps' hls=false
+LIVE_CHECK station[2] name='WRXS Pure Oldies 106.9 FM - Milwaukee, WI' subtitle='oldies, oldies 50's/60's, oldies but goldies À The United States Of America À MP3 256 kbps' hls=false
+LIVE_CHECK station[3] name='Hot 102 Milwaukee, WI' subtitle='classic dance, classic hip hop, rhythm & blues À The United States Of America À MP3 128 kbps' hls=false
+LIVE_CHECK station[4] name='WVCY-FM Milwaukee' subtitle='The United States Of America À MP3 128 kbps' hls=false
+LIVE_CHECK station[5] name='WYMS 88Nine Radio Milwaukee' subtitle='The United States Of America À AAC+ 96 kbps' hls=false
+LIVE_CHECK station[6] name='WILR 90.1 "Lighthouse Christian Radio" Milwaukee, Wisconsin' subtitle='christian hymns, christian preaching, gospel music À The United States Of America À AAC+ 128 kbps' hls=false
+LIVE_CHECK station[7] name='Radio Zelengrad - Milwaukee - USA' subtitle='Serbia À MP3 128 kbps' hls=false
+LIVE_CHECK station[8] name='Smooth Jazz & More WJTI Milwaukee 102.5' subtitle='jazz, united states, usa À The United States Of America À MP3 128 kbps' hls=false
+LIVE_CHECK station[9] name='WVCY TV 30 - Milwaukee, Wisconsin' subtitle='children tv, christian preaching, christian teaching À The United States Of America À AAC 5020 kbps' hls=true
+LIVE_CHECK selected name='WYMS 88Nine Radio Milwaukee' subtitle='The United States Of America À AAC+ 96 kbps'
+LIVE_CHECK history+ t=1s station='WYMS 88Nine Radio Milwaukee' artist='┴sgeir' title='King And Cross' album='In The Silence' source=DISCOVERY rule='explicit_artist'
+LIVE_CHECK scrobble+ t=1s service='ListenBrainz' action='Now playing' artist='┴sgeir' title='King And Cross' status=accepted detail='Now playing accepted'
+LIVE_CHECK scrobble+ t=1s service='Last.fm' action='Now playing' artist='┴sgeir' title='King And Cross' status=accepted detail='Now playing accepted'
+LIVE_CHECK t=1s state=Playing title='King And Cross' artist='┴sgeir' source=DISCOVERY/recent listened=0s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=12288 decodedAudio=1 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross'] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=5s state=Playing title='King And Cross' artist='┴sgeir' source=DISCOVERY/recent listened=4s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=299994 decodedAudio=257 audioBuffersPlayed=128 inputBitrate=0.019650541] discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross'] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=10s state=Playing title='King And Cross' artist='┴sgeir' source=DISCOVERY/recent listened=9s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=357918 decodedAudio=493 audioBuffersPlayed=246 inputBitrate=0.012548037] discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross'] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=15s state=Playing title='King And Cross' artist='┴sgeir' source=DISCOVERY/recent listened=14s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=415416 decodedAudio=717 audioBuffersPlayed=358 inputBitrate=0.011779717] discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross'] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=20s state=Playing title='King And Cross' artist='┴sgeir' source=DISCOVERY/recent listened=19s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=477681 decodedAudio=959 audioBuffersPlayed=479 inputBitrate=0.012097397] discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross'] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK scrobble+ t=21s service='Last.fm' action='Scrobble' artist='┴sgeir' title='King And Cross' status=accepted detail='Scrobble accepted'
+LIVE_CHECK scrobble+ t=21s service='ListenBrainz' action='Scrobble' artist='┴sgeir' title='King And Cross' status=accepted detail='Listen accepted'
+LIVE_CHECK t=25s state=Playing title='King And Cross' artist='┴sgeir' source=DISCOVERY/recent listened=24s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=534996 decodedAudio=1185 audioBuffersPlayed=592 inputBitrate=0.011920767] discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross'] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favourites, 1 history entries, 0 metadata sources and settings to live-check.rdbackup' imported='Imported 1 favourites, 0 history entries, 0 metadata sources and 8 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=1 removed=true restored=true historyAfter=1
+LIVE_CHECK final state=Playing title='King And Cross' artist='┴sgeir' album='In The Silence' source=DISCOVERY/recent rule=explicit_artist
+LIVE_CHECK seenStates=[Playing]
+LIVE_CHECK seenTracks=[┴sgeir - King And Cross]
+LIVE_CHECK capturedScrobbles=[lastfm-nowplaying host=127.0.0.1:54915 query=album=In%20The%20Silence&api_key=[redacted]&artist=%C3%81sgeir&format=json&method=track.updateNowPlaying&sk=[redacted]&timestamp=1797822872&track=King%20And%20Cross&api_sig=[redacted] body=, listenbrainz-nowplaying host=127.0.0.1:54915 query= body={"payload":[{"track_metadata":{"release_name":"In The Silence","artist_name":"┴sgeir","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"King And Cross"}}],"listen_type":"playing_now"}, lastfm-scrobble host=127.0.0.1:54915 query=album=In%20The%20Silence&api_key=[redacted]&artist=%C3%81sgeir&format=json&method=track.scrobble&sk=[redacted]&timestamp=1797822872&track=King%20And%20Cross&api_sig=[redacted] body=, listenbrainz-single host=127.0.0.1:54915 query= body={"payload":[{"listened_at":1797822872,"track_metadata":{"release_name":"In The Silence","artist_name":"┴sgeir","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"King And Cross"}}],"listen_type":"single"}]
+LIVE_CHECK scrobbleRecords=4
+LIVE_CHECK discovery=[connector=scrobbleradio-88nine fetched='┴sgeir - King And Cross']
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=true customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=1 maxListened=24 maxInputBytes=534996 maxDecodedAudio=1185 maxBuffersPlayed=592 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=4 backupOk=true capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1] duration=25s
+
+BUILD SUCCESSFUL in 32s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html
