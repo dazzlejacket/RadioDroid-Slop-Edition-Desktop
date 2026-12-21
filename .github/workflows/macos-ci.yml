@@ -32,7 +32,9 @@ jobs:
       - name: Install VLC (bundled runtime source)
         run: |
           brew install --cask vlc
-          LIB=$(find /Applications/VLC.app -name libvlc.dylib -type f | head -n 1)
+          # VLC.app ships versioned dylibs and may keep libvlc.dylib as a symlink,
+          # so locate a real file by the libvlccore* pattern.
+          LIB=$(find /Applications/VLC.app -name 'libvlccore*.dylib' -type f | head -n 1)
           if [ -z "$LIB" ]; then
             echo "libvlc.dylib not found in /Applications/VLC.app" >&2
             find /Applications/VLC.app -maxdepth 5 -type f | head -n 80

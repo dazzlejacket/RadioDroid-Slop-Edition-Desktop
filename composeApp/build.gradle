@@ -138,12 +138,17 @@ tasks.register("prepareBundledVlcMac") {
         def libDir = File(stage, "lib")
         libDir.mkdirs()
 
-        def libSrc = [new File(src, "lib"), src].find {
-            new File(it, "libvlccore.dylib").isFile() || new File(it, "libvlccore.5.dylib").isFile() ||
-                    new File(it, "libvlccore.9.dylib").isFile()
+        def hasVlcLib = { File dir ->
+            dir != null && dir.isDirectory() && (dir.listFiles()?.any {
+                it.name.startsWith("libvlccore") && it.name.endsWith(".dylib")
+            } ?: false)
         }
+        def libSrc = [
+            new File(src, "lib"), src, new File(src, "MacOS/lib"), new File(src, "MacOS"),
+            new File(src, "Resources/lib")
+        ].find { hasVlcLib(it) }
         if (libSrc == null) {
-            throw new GradleException("No libvlccore.dylib found below ${src}; expected VLC.app/Contents/MacOS/lib")
+            throw new GradleException("No libvlccore dylib found below ${src}; expected VLC.app/Contents/MacOS/lib or MacOS")
         }
         copy {
             from(libSrc) {
@@ -168,9 +173,10 @@ tasks.register("prepareBundledVlcMac") {
                 throw new GradleException("Missing ${names[0]} in VLC.app lib directory ${libSrc}")
             }
         }
-        def pluginsSrc = [new File(src, "plugins"), new File(src.parentFile, "plugins")].find {
-            it.isDirectory() && ((it.listFiles()?.length ?: 0) > 0)
-        }
+        def pluginsSrc = [
+            new File(src, "plugins"), new File(src.parentFile, "plugins"),
+            new File(src, "MacOS/plugins"), new File(src, "Resources/plugins")
+        ].find { it.isDirectory() && ((it.listFiles()?.length ?: 0) > 0) }
         if (pluginsSrc == null) {
             throw new GradleException("No VLC plugins directory found below ${src}")
         }
