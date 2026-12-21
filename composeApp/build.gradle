@@ -1,0 +1,105 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    id("org.jetbrains.kotlin.multiplatform")
+    id("org.jetbrains.compose")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+kotlin {
+    jvmToolchain(17)
+    jvm()
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.ui)
+            implementation(compose.components.resources)
+            implementation(compose.materialIconsExtended)
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+        }
+        jvmMain.dependencies {
+            implementation(project(":core"))
+            implementation(compose.desktop.currentOs)
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
+            implementation("uk.co.caprica:vlcj:4.12.1")
+            implementation("net.java.dev.jna:jna-platform:5.16.0")
+        }
+        jvmTest.dependencies {
+            implementation(kotlin("test-junit5"))
+            implementation("org.junit.jupiter:junit-jupiter:5.13.3")
+            runtimeOnly("org.junit.platform:junit-platform-launcher")
+        }
+    }
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+// Headless live verification harness against real Radio Browser / libVLC.
+tasks.register("liveCheck", JavaExec) {
+    dependsOn("jvmMainClasses")
+    classpath = files(layout.buildDirectory.dir("classes/kotlin/jvm/main")) + configurations.jvmRuntimeClasspath
+    mainClass = "net.programmierecke.radiodroid2.desktop.LiveCheckKt"
+    workingDir = projectDir
+    jvmArgs = ["-Dfile.encoding=UTF-8"]
+}
+
+compose.desktop {
+    application {
+        mainClass = "net.programmierecke.radiodroid2.desktop.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Exe)
+            packageName = "RadioDroid"
+            packageVersion = "1.0.0"
+            description = "RadioDroid Desktop - live internet radio"
+            vendor = "RadioDroid contributors (GPL-3.0)"
+            windows {
+                menuGroup = "RadioDroid"
+                shortcut = true
+                upgradeUuid = "4f607991-8a15-49b7-9a39-957281102b59"
+            }
+        }
+    }
+}
+
+// ---- Windows portable package: Compose app image + bundled libVLC runtime ----
+def vlcSource = providers.gradleProperty("vlcSourceDir")
+        .orElse("C:/Program Files/VideoLAN/VLC")
+def bundledVlcStage = layout.buildDirectory.dir("bundled-vlc/vlc")
+def appImageRoot = layout.buildDirectory.dir("compose/binaries/main/app")
+def appImageDir = layout.buildDirectory.dir("compose/binaries/main/app/RadioDroid")
+
+tasks.register("prepareBundledVlc", Copy) {
+    from(vlcSource) {
+        include("libvlc.dll", "libvlccore.dll", "COPYING.txt", "AUTHORS.txt", "README.txt", "THANKS.txt")
+        include("plugins/**")
+    }
+    into(bundledVlcStage)
+}
+
+tasks.register("addBundledVlcToImage", Copy) {
+    dependsOn("createDistributable", "prepareBundledVlc")
+    from(bundledVlcStage) {
+        into("vlc")
+    }
+    into(appImageDir)
+}
+
+tasks.register("packagePortableZip", Zip) {
+    dependsOn("addBundledVlcToImage")
+    archiveFileName = "RadioDroid-1.0.0-windows-x64-portable.zip"
+    destinationDirectory = layout.buildDirectory.dir("compose/binaries/main")
+    from(appImageRoot) {
+        include("RadioDroid/**")
+    }
+    from(project.file("portable-README.txt")) {
+        into("RadioDroid")
+    }
+    from(project.rootProject.file("LICENCE")) {
+        into("RadioDroid")
+    }
+}

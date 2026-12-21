@@ -1,0 +1,239 @@
+# RadioDroid Desktop — validation results
+
+**Date:** 2026-12-20
+**Host:** Microsoft Windows 11 Home (10.0.26300, 64-bit)
+**Toolchain:** JDK 17.0.20.1 (Temurin), Gradle wrapper 9.7.1, Kotlin 2.4.21,
+Compose Multiplatform 1.13.0, VLC 3.0.24 (libVLC 3.0.24, 64-bit)
+**Product:** `radiodroid-desktop/` (separate local Git repository;
+`radiodroid-modern/`, the top-level `app/` baseline and RadioVentana were not
+changed and no Android/ADB tooling was used)
+
+All commands below were run from the workspace root with:
+
+```powershell
+$env:JAVA_HOME = 'C:\Users\grego\.pipecast-tools\jdk\jdk-17.0.20.1+1'
+```
+
+## 1. Unit tests and compilation
+
+Command:
+
+```powershell
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' `
+  ':core:test' ':composeApp:jvmTest' ':composeApp:compileKotlinJvm' '--console=plain'
+```
+
+Result: **BUILD SUCCESSFUL**
+
+- `:core:test` — 9 suites, **19 tests, 0 failures, 0 errors, 0 skipped**
+  - `AppStoreTest` (2)
+  - `ArtworkServiceTest` (1) — local HTTP artwork cache; rejects HTML/error/file URLs
+  - `CustomMetadataServiceTest` (2) — local HTTP JSON mapping, freshness and URL validation
+  - `IcyMetadataReaderTest` (1)
+  - `Id3MetadataParserTest` (2)
+  - `MetadataPipelineTest` (3)
+  - `RadioBrowserClientTest` (2)
+  - `ScrobbleEngineTest` (2) — ported policy + Last.fm/ListenBrainz clients against local HTTP
+  - `ReconnectControllerTest` (4) — ported retry budget/backoff/pause/periodic decisions
+- `:composeApp:jvmTest` — 1 suite, **1 test, 0 failures**
+  - `CredentialVaultTest` — DPAPI round-trip and ciphertext (no plaintext secret) check on Windows
+- `:composeApp:compileKotlinJvm` — successful
+
+## 2. Live verification harness
+
+The harness (`composeApp/src/jvmMain/.../LiveCheck.kt`, Gradle task
+`:composeApp:liveCheck`) creates a temporary data directory, browses the real
+Radio Browser directory, plays a real station with real libVLC, reads real ICY
+metadata, and runs the real metadata/scrobble/reconnect pipeline. Last.fm and
+ListenBrainz calls are pointed at a local HTTP capture server for protocol
+verification; no real user account was contacted, and only counts/statuses are
+recorded (keys, session keys, tokens and signatures are redacted).
+
+### 2.1 Extended real live session with track change, reconnect and scrobble (360 s)
+
+Evidence: [`livecheck-extended.txt`](livecheck-extended.txt)
+
+Command (abridged; all values were environment variables):
+
+```powershell
+$env:LIVE_DURATION_SECONDS = '360'
+$env:LIVE_SEARCH = 'Radio Paradise'
+$env:LIVE_STATION_MATCH = 'Radio Paradise Main Mix'
+$env:LIVE_MIN_SCROBBLE_SECONDS = '30'
+$env:LIVE_RECONNECT_AT_SECONDS = '150'
+$env:LIVE_CUSTOM_CHECK = '0'
+$env:LIVE_AUTH_CHECK = '0'
+$env:LIVE_CAPTURE_SCROBBLE = '1'
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' ':composeApp:liveCheck' '--console=plain'
+```
+
+Observed result (from `LIVE_CHECK_RESULT` and the log):
+
+```
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true
+tracks=2 trackChanges=true artworkObserved=true customCheck=false customObserved=false
+maxHistory=2 maxListened=202 maxInputBytes=8783697 maxDecodedAudio=18167
+maxBuffersPlayed=9083 reconnectAttempted=true reconnectObserved=false
+reconnectReturnedPlaying=true error=null scrobbleRecords=8
+capture=[lastfm-nowplaying:2,listenbrainz-nowplaying:2,lastfm-scrobble:2,listenbrainz-single:2]
+duration=360s
+```
+
+Key log lines:
+
+- Directory: `LIVE_CHECK directory stations=52 mirror=all.api.radio-browser.info cached=false error=null`
+- Station: `Radio Paradise Main Mix (EU) 320k AAC`
+- Real track 1: `Ladytron - Kingdom Undersea` (history at t=1s, now-playing
+  accepted, scrobble accepted at t=32s after the 30 s minimum)
+- Manual reconnect requested at t=150s:
+  `LIVE_CHECK reconnect requested t=150s state=Reconnecting...`
+  and `LIVE_CHECK reconnect returned to Playing t=152s`
+- Real track change at t=204s:
+  `Elvis Costello - This Year's Girl` (new now-playing at t=204s, scrobble
+  accepted at t=234s)
+- Audio stats grew throughout; final `inputBytesRead=8783697`,
+  `decodedAudio=18167`, `audioBuffersPlayed=9083`, state `PLAYING`
+- `scrobbleRecords=8` = 2 now-playing + 2 scrobbles for each of Last.fm and
+  ListenBrainz, all accepted by the local capture server. The reconnect did
+  **not** produce a duplicate scrobble for the continuing track.
+
+### 2.2 Playback through the bundled VLC runtime from the portable package (45 s)
+
+Evidence: [`livecheck-bundled.txt`](livecheck-bundled.txt)
+
+The portable zip was extracted to a temporary folder and the harness was
+pointed at the bundled `vlc/` directory:
+
+```powershell
+$env:RADIODROID_VLC_DIR = '<extracted>\RadioDroid\vlc'
+$env:LIVE_DURATION_SECONDS = '45'
+$env:LIVE_SEARCH = 'Radio Paradise'
+$env:LIVE_STATION_MATCH = 'Radio Paradise Main Mix'
+$env:LIVE_MIN_SCROBBLE_SECONDS = '20'
+$env:LIVE_RECONNECT_AT_SECONDS = '15'
+$env:LIVE_CAPTURE_SCROBBLE = '1'
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' ':composeApp:liveCheck' '--console=plain'
+```
+
+Observed result:
+
+```
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (bundled: ...\RadioDroid\vlc)' error=null
+LIVE_CHECK history+ t=1s artist='Pet Shop Boys' title='West End Girls' source=STREAM rule='artist_track_separator'
+LIVE_CHECK reconnect requested t=15s state=Reconnecting...
+LIVE_CHECK reconnect returned to Playing t=17s
+LIVE_CHECK_RESULT ok=true playingObserved=true metadataObserved=true tracks=1
+trackChanges=false artworkObserved=true maxHistory=1 maxListened=44
+maxInputBytes=1581900 maxDecodedAudio=2661 maxBuffersPlayed=1330
+reconnectAttempted=true reconnectObserved=false reconnectReturnedPlaying=true
+error=null scrobbleRecords=4
+capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+duration=45s
+```
+
+### 2.3 Credential flows and vault (local capture server)
+
+Evidence: [`livecheck-auth.txt`](livecheck-auth.txt)
+
+Command:
+
+```powershell
+$env:RADIODROID_VLC_DIR = '<extracted>\RadioDroid\vlc'
+$env:LIVE_AUTH_CHECK = '1'
+$env:LIVE_AUTH_ONLY = '1'
+$env:LIVE_CAPTURE_SCROBBLE = '0'
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' ':composeApp:liveCheck' '--console=plain'
+```
+
+Observed result:
+
+```
+LIVE_CHECK auth lastFmConnected=true vault='Windows DPAPI (current user)' note='Connected. Last.fm scrobbling is enabled.'
+LIVE_CHECK auth listenBrainzConnected=true note='Token validated. ListenBrainz submitting is enabled.'
+LIVE_AUTH_RESULT ok=true lastFmConnected=true listenBrainzConnected=true plaintextAbsent=true vaultExists=false authTraffic=[lastfm-auth:1,listenbrainz-validate:1] disconnected=true
+```
+
+The real `LfmApiClient.getMobileSession`, `ListenBrainzApiClient.validateToken`
+and `CredentialVault` (DPAPI current user) paths ran against local stub
+responses. The vault file was verified to contain no plaintext password,
+session key or token, and disconnect removed the stored credentials.
+
+### 2.4 Custom station metadata endpoint (local HTTP fixture)
+
+Evidence: [`livecheck-custom.txt`](livecheck-custom.txt)
+
+Command:
+
+```powershell
+$env:RADIODROID_VLC_DIR = '<extracted>\RadioDroid\vlc'
+$env:LIVE_CUSTOM_CHECK = '1'
+$env:LIVE_DURATION_SECONDS = '25'
+$env:LIVE_SEARCH = 'Radio Paradise'
+$env:LIVE_STATION_MATCH = 'Radio Paradise Main Mix'
+$env:LIVE_CAPTURE_SCROBBLE = '0'
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' ':composeApp:liveCheck' '--console=plain'
+```
+
+Observed result: the harness served a local JSON endpoint
+(`http://127.0.0.1:<port>/nowplaying`) configured as the station's CUSTOM
+metadata source with dot-path mappings. While real station audio played:
+
+```
+LIVE_CHECK custom metadata observed t=1s source=CUSTOM_URL/recent rule=explicit_artist
+LIVE_CHECK final state=Playing title='Local Metadata Title' artist='Local Metadata Artist'
+  album='Local Album' source=CUSTOM_URL/recent rule=explicit_artist
+LIVE_CHECK_RESULT ok=true ... customCheck=true customObserved=true maxHistory=1
+maxListened=24 maxInputBytes=1376312 ... scrobbleRecords=0
+```
+
+The titles come from the local test fixture (not a real station's metadata);
+the audio, playback backend and poll/freshness pipeline are real.
+
+## 3. Portable Windows package
+
+Artifact built with:
+
+```powershell
+& '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-desktop' ':composeApp:packagePortableZip' '--console=plain'
+```
+
+- File:
+  `radiodroid-desktop/composeApp/build/compose/binaries/main/RadioDroid-1.0.0-windows-x64-portable.zip`
+- Size: **162.1 MB**
+- SHA-256: `2020E5A030EF42A0D0069760CA11063FDA2C6C996E55603C14EEE3109679A579`
+- Contents verified: `RadioDroid/RadioDroid.exe`, Compose JVM runtime,
+  bundled `vlc/libvlc.dll`, `vlc/libvlccore.dll`, `vlc/plugins/**`,
+  `vlc/COPYING.txt`, `portable-README.txt`, `LICENCE`.
+- Smoke launch from an extracted copy in a different temporary directory (with
+  a non-image working directory): window titled `RadioDroid Desktop` opened
+  after 4.5 s, process responsive, and the loaded modules were
+  `<extracted>\RadioDroid\vlc\libvlc.dll` and
+  `<extracted>\RadioDroid\vlc\libvlccore.dll` (the bundled runtime, not the
+  system VLC install).
+- UI screenshot: [`desktop-browse.png`](desktop-browse.png) — Material 3 dark
+  theme, real Radio Browser top-clicked station list and now-playing bar.
+- Note: the package built in this workspace embeds the Last.fm application API
+  key from the untracked `radiodroid-desktop/local.properties`. The key/secret
+  are not committed; rebuild with your own key if publishing a package.
+
+## 4. Honest limits
+
+- **No real Last.fm or ListenBrainz account was used.** Sign-in, token
+  validation, now-playing and scrobble HTTP requests were verified against a
+  local capture server and in unit tests. Real user-account scrobbles were not
+  verified because no user credentials were available or entered.
+- **No automated click-through of the packaged window.** The packaged window
+  was launched and inspected, and the same backend/VLC runtime was exercised
+  headlessly by `LiveCheck` with real audio, metadata, reconnect and scrobble
+  capture. UI dialogs (auth forms, metadata editor, favourites, history,
+  settings) were compiled and wired but not driven by UI automation.
+- **macOS and Linux were not built or run.** Feasibility notes and gaps are in
+  [`../docs/PLATFORM_FEASIBILITY.md`](../docs/PLATFORM_FEASIBILITY.md); on
+  non-Windows platforms the credential vault currently falls back to an
+  unencrypted owner-only file.
+- **Suzuki/SongRec recognition is not implemented** and is intentionally
+  separate; `SRM_ONLY` reports unavailable and falls back to stream metadata.
+  See [`../docs/SUZUKI_RECOGNITION.md`](../docs/SUZUKI_RECOGNITION.md).
+- Other stations/protocols (HLS, exotic codecs) were not exhaustively tested;
+  the live runs used Radio Paradise Main Mix (EU) 320k AAC, a real
+  Radio Browser stream.

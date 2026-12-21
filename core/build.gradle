@@ -1,0 +1,55 @@
+import java.util.Properties
+
+plugins {
+    id("java-library")
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    }
+}
+
+def generatedResources = layout.buildDirectory.dir("generated/build-config-resources")
+
+def generateBuildConfigResources = tasks.register("generateBuildConfigResources") {
+    def localPropsFile = rootProject.file("local.properties")
+    def outDir = generatedResources
+    inputs.files(localPropsFile)
+    outputs.dir(outDir)
+    doLast {
+        def props = new Properties()
+        if (localPropsFile.exists()) {
+            localPropsFile.withInputStream { props.load(it) }
+        }
+        def out = outDir.get().file("radiodroid-build.properties").asFile
+        out.parentFile.mkdirs()
+        props.stringPropertyNames().findAll { it.startsWith("lastfm.") }.sort().each { key ->
+            def value = props.getProperty(key, "").replace("\\", "\\\\").replace("\n", "\\n")
+            out.append("${key}=${value}\n", "UTF-8")
+        }
+    }
+}
+
+sourceSets {
+    main {
+        resources.srcDir(generatedResources)
+    }
+}
+
+tasks.named("processResources") {
+    dependsOn(generateBuildConfigResources)
+}
+
+dependencies {
+    api("com.squareup.okhttp3:okhttp:4.12.0")
+    api("org.json:json:20250107")
+    api("org.jetbrains:annotations:26.0.2")
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.13.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}

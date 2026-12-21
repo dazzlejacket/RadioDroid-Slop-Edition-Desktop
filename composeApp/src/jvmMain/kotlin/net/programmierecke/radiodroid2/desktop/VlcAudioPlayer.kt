@@ -1,0 +1,288 @@
+package net.programmierecke.radiodroid2.desktop
+
+import uk.co.caprica.vlcj.factory.MediaPlayerFactory
+import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import uk.co.caprica.vlcj.player.base.MediaPlayer
+import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import java.io.File
+
+/**
+ * Real audio playback through VLCJ / libVLC.
+ *
+ * The desktop app deliberately uses libVLC's native network/audio stack
+ * instead of a hand-written demuxer. Stream recovery is still owned by one
+ * place (the backend's ported ReconnectController), not by VLC's retry loop.
+ */
+class VlcAudioPlayer(private val listener: Listener) {
+
+    interface Listener {
+        fun onVlcState(generation: Long, state: VlcState)
+        fun onVlcError(generation: Long, message: String)
+        fun onVlcTime(generation: Long, positionMs: Long)
+    }
+
+    enum class VlcState { CONNECTING, BUFFERING, PLAYING, PAUSED, STOPPED, ENDED, ERROR }
+
+    private var factory: MediaPlayerFactory? = null
+    private var player: MediaPlayer? = null
+    private val currentGeneration = java.util.concurrent.atomic.AtomicLong(0)
+
+    var available: Boolean = false
+        private set
+    var initializationError: String? = null
+        private set
+    var backendDescription: String = "VLCJ / libVLC"
+        private set
+
+    private val eventListener = object : MediaPlayerEventAdapter() {
+        override fun opening(mediaPlayer: MediaPlayer) = emitState(VlcState.CONNECTING)
+        override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) = emitState(VlcState.BUFFERING)
+        override fun playing(mediaPlayer: MediaPlayer) = emitState(VlcState.PLAYING)
+        override fun paused(mediaPlayer: MediaPlayer) = emitState(VlcState.PAUSED)
+        override fun stopped(mediaPlayer: MediaPlayer) = emitState(VlcState.STOPPED)
+        override fun finished(mediaPlayer: MediaPlayer) = emitState(VlcState.ENDED)
+        override fun error(mediaPlayer: MediaPlayer) {
+            val gen = currentGeneration.get()
+            if (gen != 0L) {
+                listener.onVlcError(gen, "VLC reported a playback error")
+            }
+        }
+        override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
+            val gen = currentGeneration.get()
+            if (gen != 0L && newTime >= 0) listener.onVlcTime(gen, newTime)
+        }
+        override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
+            // Live radio normally reports 0; nothing to display as a duration.
+        }
+    }
+
+    private fun emitState(state: VlcState) {
+        val gen = currentGeneration.get()
+        if (gen != 0L) listener.onVlcState(gen, state)
+    }
+
+    fun initialize(): Boolean {
+        if (factory != null) return true
+        return try {
+            val bundled = findBundledVlc()
+            val args = mutableListOf(
+                "--no-video",
+                "--no-video-title-show",
+                "--no-osd",
+                "--quiet",
+                "--intf=dummy"
+            )
+            var discovered = false
+            var discovery: NativeDiscovery? = null
+            if (bundled != null) {
+                // Configure bundled libVLC before ANY JNA/VLCJ class loads the
+                // native library. NativeDiscovery itself calls libvlc_new(), so
+                // it must not run when a bundled runtime is present (otherwise
+                // a system VLC would be loaded first and win).
+                val libraryDir = bundled.absolutePath
+                val previous = System.getProperty("jna.library.path", "")
+                val combined = if (previous.isNullOrBlank()) libraryDir else libraryDir + File.pathSeparator + previous
+                System.setProperty("jna.library.path", combined)
+                try {
+                    com.sun.jna.NativeLibrary.addSearchPath(
+                        uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil.getLibVlcLibraryName(),
+                        libraryDir
+                    )
+                } catch (_: Throwable) {
+                }
+                // libVLC 3 locates the "plugins" directory next to
+                // libvlccore.dll automatically; the old --plugin-path option
+                // was removed and only prints a warning.
+            } else {
+                val nativeDiscovery = NativeDiscovery()
+                discovery = nativeDiscovery
+                discovered = nativeDiscovery.discover()
+                if (!discovered) {
+                    initializationError = "VLC was not found. Install VLC 64-bit or use the packaged app with bundled VLC."
+                    available = false
+                    return false
+                }
+            }
+            val createdFactory = MediaPlayerFactory(discovery, *args.toTypedArray())
+            val createdPlayer = createdFactory.mediaPlayers().newMediaPlayer()
+            createdPlayer.events().addMediaPlayerEventListener(eventListener)
+            factory = createdFactory
+            player = createdPlayer
+            available = true
+            initializationError = null
+            backendDescription = if (bundled != null) {
+                "VLCJ / libVLC (bundled: ${bundled.absolutePath})"
+            } else if (discovered) {
+                "VLCJ / libVLC (${discovery?.discoveredPath() ?: "system"})"
+            } else {
+                "VLCJ / libVLC"
+            }
+            true
+        } catch (failure: Throwable) {
+            initializationError = "VLC could not be initialized: ${failure.javaClass.simpleName}"
+            available = false
+            false
+        }
+    }
+
+    private fun findBundledVlc(): File? {
+        val candidates = mutableListOf<File>()
+        System.getProperty("radiodroid.vlc.path")?.takeIf { it.isNotBlank() }?.let { candidates.add(File(it)) }
+        System.getenv("VLC_HOME")?.takeIf { it.isNotBlank() }?.let { candidates.add(File(it)) }
+        System.getenv("RADIODROID_VLC_DIR")?.takeIf { it.isNotBlank() }?.let { candidates.add(File(it)) }
+        val appDir = File(System.getProperty("user.dir", "."))
+        candidates.add(File(appDir, "vlc"))
+        candidates.add(File(appDir, "runtime/vlc"))
+        // Compose desktop image layout: <app>/app/RadioDroid and <app>/runtime/...
+        candidates.add(File(appDir.parentFile ?: appDir, "vlc"))
+        candidates.add(File(appDir.parentFile ?: appDir, "runtime/vlc"))
+        // <image>/app/resources -> <image>/vlc
+        System.getProperty("compose.application.resources.dir")?.takeIf { it.isNotBlank() }?.let { resources ->
+            val imageDir = File(resources).parentFile?.parentFile
+            if (imageDir != null) candidates.add(File(imageDir, "vlc"))
+        }
+        try {
+            val location = VlcAudioPlayer::class.java.protectionDomain?.codeSource?.location
+            if (location != null) {
+                val jar = File(location.toURI())
+                var dir: File? = jar.parentFile
+                repeat(4) {
+                    if (dir != null) {
+                        candidates.add(File(dir, "vlc"))
+                        dir = dir.parentFile
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        val libraryName = if (isWindows()) "libvlc.dll" else if (isMac()) "libvlc.dylib" else "libvlc.so"
+        return candidates.firstOrNull { File(it, libraryName).isFile }
+    }
+
+    private fun isWindows(): Boolean = System.getProperty("os.name", "").lowercase().contains("win")
+    private fun isMac(): Boolean = System.getProperty("os.name", "").lowercase().contains("mac")
+
+    fun play(url: String, generation: Long, volume: Int, muted: Boolean): Boolean {
+        val p = player ?: return false
+        if (!available) return false
+        return try {
+            currentGeneration.set(generation)
+            p.audio().setVolume(volume.coerceIn(0, 100))
+            p.audio().setMute(muted)
+            val started = p.media().play(
+                url,
+                ":network-caching=1500",
+                ":live-caching=1500",
+                ":http-reconnect=true",
+                ":no-video"
+            )
+            if (!started) {
+                currentGeneration.set(0)
+                listener.onVlcError(generation, "VLC rejected the stream address")
+            }
+            started
+        } catch (failure: Throwable) {
+            currentGeneration.set(0)
+            listener.onVlcError(generation, "VLC could not start playback")
+            false
+        }
+    }
+
+    fun setPaused(paused: Boolean) {
+        try {
+            player?.controls()?.setPause(paused)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun stop() {
+        currentGeneration.set(0)
+        try {
+            player?.controls()?.stop()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun setVolume(volume: Int) {
+        try {
+            player?.audio()?.setVolume(volume.coerceIn(0, 100))
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun setMuted(muted: Boolean) {
+        try {
+            player?.audio()?.setMute(muted)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Queries libVLC's actual media state. VLC can emit a `buffering` event
+     * after `playing` on live HTTP streams, so the backend reconciles against
+     * this observed state instead of trusting the last event alone.
+     */
+    fun observedState(): VlcState? {
+        val p = player ?: return null
+        return try {
+            when (p.media().info().state()) {
+                uk.co.caprica.vlcj.player.base.State.PLAYING -> VlcState.PLAYING
+                uk.co.caprica.vlcj.player.base.State.BUFFERING -> VlcState.BUFFERING
+                uk.co.caprica.vlcj.player.base.State.PAUSED -> VlcState.PAUSED
+                uk.co.caprica.vlcj.player.base.State.STOPPED -> VlcState.STOPPED
+                uk.co.caprica.vlcj.player.base.State.ENDED -> VlcState.ENDED
+                uk.co.caprica.vlcj.player.base.State.ERROR -> VlcState.ERROR
+                uk.co.caprica.vlcj.player.base.State.OPENING -> VlcState.CONNECTING
+                else -> null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Audio pipeline statistics used by the live verification harness. */
+    fun diagnostic(): String {
+        val p = player ?: return "no-player"
+        return try {
+            val info = p.media().info()
+            val tracks = info.audioTracks()
+            val stats = uk.co.caprica.vlcj.media.MediaStatistics()
+            val hasStats = info.statistics(stats)
+            "audioTracks=${tracks?.size ?: 0} state=${info.state()} hasStats=$hasStats " +
+                "inputBytesRead=${stats.inputBytesRead()} decodedAudio=${stats.decodedAudio()} " +
+                "audioBuffersPlayed=${stats.audioBuffersPlayed()} inputBitrate=${stats.inputBitrate()}"
+        } catch (failure: Throwable) {
+            "diag-error=${failure.javaClass.simpleName}"
+        }
+    }
+
+    /** Reads any title tag libVLC exposes for the current stream. */
+    fun readVlcTitle(): String {
+        return try {
+            val media = player?.media() ?: return ""
+            val meta = media.meta()
+            val nowPlaying = meta.get(uk.co.caprica.vlcj.media.Meta.NOW_PLAYING)
+            if (!nowPlaying.isNullOrBlank()) return nowPlaying.trim()
+            val title = meta.get(uk.co.caprica.vlcj.media.Meta.TITLE)
+            if (!title.isNullOrBlank()) return title.trim()
+            ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    fun release() {
+        stop()
+        try {
+            player?.release()
+        } catch (_: Throwable) {
+        }
+        try {
+            factory?.release()
+        } catch (_: Throwable) {
+        }
+        player = null
+        factory = null
+        available = false
+    }
+}

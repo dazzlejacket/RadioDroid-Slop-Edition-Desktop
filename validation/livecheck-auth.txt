@@ -1,0 +1,7 @@
+﻿LIVE_CHECK start duration=120s search='' match='' index=0 minScrobble=30s capture=false
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-6708179809788910726
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (bundled: C:\Users\grego\Documents\Codex Projects\RadioDroid\radiodroid-desktop\composeApp\build\compose\binaries\main\app\RadioDroid\vlc)' error=null
+LIVE_CHECK auth lastFmConnected=true vault='Windows DPAPI (current user)' note='Connected. Last.fm scrobbling is enabled.'
+LIVE_CHECK auth listenBrainzConnected=true note='Token validated. ListenBrainz submitting is enabled.'
+LIVE_AUTH_RESULT ok=true lastFmConnected=true listenBrainzConnected=true plaintextAbsent=true vaultExists=false authTraffic=[lastfm-auth:1,listenbrainz-validate:1] disconnected=true
