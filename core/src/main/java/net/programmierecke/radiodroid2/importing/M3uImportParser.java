@@ -405,7 +405,7 @@ public final class M3uImportParser {
     /**
      * Whether the address points at an HLS playlist.
      */
-    static boolean isHlsUrl(@NotNull String url) {
+    public static boolean isHlsUrl(@NotNull String url) {
         String lower = url.toLowerCase(Locale.US);
         return lower.contains(".m3u8") || lower.contains("/hls/") || lower.contains("/playlist.m3u");
     }

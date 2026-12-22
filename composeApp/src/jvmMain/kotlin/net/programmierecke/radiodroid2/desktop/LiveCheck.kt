@@ -52,6 +52,13 @@ fun main() {
     val recordingStart = System.getenv("LIVE_RECORDING_START_SECONDS")?.toIntOrNull() ?: 3
     val recordingStop = System.getenv("LIVE_RECORDING_STOP_SECONDS")?.toIntOrNull() ?: 30
     val keepData = System.getenv("LIVE_KEEP_DATA") == "1"
+    val stationUrl = System.getenv("LIVE_STATION_URL").orEmpty().trim()
+    val kexpCheck = System.getenv("LIVE_KEXP_CHECK") == "1"
+    val hlsRecordCheck = System.getenv("LIVE_HLS_RECORD_CHECK") == "1"
+    val rewindCheck = System.getenv("LIVE_REWIND_CHECK") == "1"
+    val headlessCheck = System.getenv("LIVE_HEADLESS_CHECK") == "1"
+    val xtreamCheck = System.getenv("LIVE_XTREAM_CHECK") == "1"
+    val equalizerCheck = System.getenv("LIVE_EQUALIZER_CHECK") == "1"
     if (srmCheck) {
         // SRM_ONLY now runs the real recognition engine when it is available:
         // the invariants are "no stream/channel metadata" and "only SRM-sourced
@@ -170,8 +177,19 @@ fun main() {
             println("LIVE_CHECK station[$index] name='${station.name}' subtitle='${station.subtitle}' hls=${station.hls}")
         }
 
-        val station = chooseStation(directoryState, stationMatch, stationIndex)
-        if (station == null) {
+        var chosen: StationUi? = chooseStation(directoryState, stationMatch, stationIndex)
+        if (stationUrl.isNotEmpty()) {
+            // An explicit station URL (the Melodía and HLS verifications):
+            // add it as a station and use it for the whole run.
+            backend.addStation("Live Check Station", stationUrl, "")
+            chosen = backend.state.value.importedStations.firstOrNull { it.name == "Live Check Station" }
+            if (chosen == null) {
+                println("LIVE_CHECK_RESULT ok=false reason=could-not-add-station-url")
+                return
+            }
+            println("LIVE_CHECK stationUrl added key='${chosen!!.key}' hls=${chosen!!.hls}")
+        }
+        val station = chosen ?: run {
             println("LIVE_CHECK_RESULT ok=false reason=no-matching-station")
             return
         }
@@ -256,12 +274,31 @@ fun main() {
         var maxBuffersPlayed = 0
         var printedHistory = 0
         var printedScrobbles = 0
+        var kexpTitleOrder = ArrayList<String>()
+        var kexpJumping = false
+        var equalizerBytesAtApply = 0L
+        var equalizerDecodedAtApply = 0L
+        var equalizerStillPlaying = false
         val startedAt = System.currentTimeMillis()
 
         for (second in 1..durationSeconds) {
             Thread.sleep(1000)
             val st = backend.state.value
             val np = st.nowPlaying
+            if (kexpCheck && np.source == "DISCOVERY" && np.artist.isNotBlank() && np.title.isNotBlank()) {
+                val pair = "${np.artist} - ${np.title}"
+                if (kexpTitleOrder.isEmpty() || kexpTitleOrder.last() != pair) {
+                    kexpTitleOrder.add(pair)
+                    println("LIVE_CHECK kexp title+ t=${second}s '$pair'")
+                    // A title that comes back after a different one is a jump
+                    // backwards; the synchronizer must never allow it.
+                    val firstIndex = kexpTitleOrder.indexOf(pair)
+                    if (firstIndex < kexpTitleOrder.size - 1) {
+                        kexpJumping = true
+                        println("LIVE_CHECK kexp JUMPING VIOLATION '$pair' repeated at t=${second}s")
+                    }
+                }
+            }
             seenStates.add(np.playbackState)
             if (srmCheck) {
                 val allowedSource = np.source.isBlank() || np.source == "SRM"
@@ -280,6 +317,50 @@ fun main() {
                     }
                     srmClean = false
                 }
+            }
+            if (rewindCheck && second == 18) {
+                val before = backend.state.value.nowPlaying
+                backend.rewindOrGoLive()
+                waitUntil(8_000) { backend.state.value.nowPlaying.behindLive }
+                val behind = backend.state.value.nowPlaying.behindLive
+                println("LIVE_CHECK rewind t=${second}s behindLive=$behind state='${backend.state.value.nowPlaying.playbackState}' before='${before.playbackState}'")
+            }
+            if (rewindCheck && second == 28) {
+                backend.rewindOrGoLive()
+                waitUntil(10_000) {
+                    val now = backend.state.value.nowPlaying
+                    !now.behindLive && (now.isPlaying || now.playbackState == "Connecting")
+                }
+                println("LIVE_CHECK rewind back-to-live t=${second}s behindLive=${backend.state.value.nowPlaying.behindLive} state='${backend.state.value.nowPlaying.playbackState}'")
+            }
+            if (equalizerCheck && second == 12) {
+                val diagNow = backend.audioDiagnostics()
+                equalizerBytesAtApply = Regex("inputBytesRead=(\\d+)").find(diagNow)
+                    ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                equalizerDecodedAtApply = Regex("decodedAudio=(\\d+)").find(diagNow)
+                    ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                backend.updateSettings(backend.state.value.settings.copy(
+                    equalizerEnabled = true, equalizerPreamp = 200,
+                    equalizerLevels = "0,600,0,0,0,400,0,0,0,-300"
+                ))
+                println("LIVE_CHECK equalizer applied t=${second}s enabled=${backend.state.value.settings.equalizerEnabled} bytesAtApply=$equalizerBytesAtApply decodedAtApply=$equalizerDecodedAtApply")
+            }
+            if (hlsRecordCheck && second == 12) {
+                backend.startRecording("LiveCheck Hls Programme")
+                println("LIVE_CHECK hls recording start t=${second}s note='${backend.state.value.recordingNote}'")
+            }
+            if (hlsRecordCheck && second == 42) {
+                backend.stopRecording()
+                println("LIVE_CHECK hls recording stop t=${second}s bytes=${backend.state.value.recordingBytes}")
+            }
+            if (rewindCheck && second == 45) {
+                val beforeCount = backend.state.value.recordings.size
+                backend.saveTimeshiftClip(0)
+                println("LIVE_CHECK timeshift clip t=${second}s note='${backend.state.value.recordingNote}' recordings=${backend.state.value.recordings.size} before=$beforeCount buffered=${backend.state.value.timeshiftBufferedMillis}ms")
+            }
+            if (equalizerCheck && second == 20) {
+                equalizerStillPlaying = backend.state.value.nowPlaying.isPlaying
+                println("LIVE_CHECK equalizer stillPlaying t=${second}s playing=$equalizerStillPlaying")
             }
             if (np.playbackState == "Playing") playingObserved = true
             if (np.playbackState.startsWith("Reconnecting")) reconnectObserved = true
@@ -461,6 +542,160 @@ fun main() {
             println("LIVE_SCHEDULE_RESULT ok=$scheduleOk saved=${saved != null} ran=$ran inProgress=$inProgressSeen finished=$finishedOk")
         }
 
+        // ---- the equalizer kept the pipeline running -------------------------
+        var equalizerOk = !equalizerCheck
+        if (equalizerCheck) {
+            val diag = backend.audioDiagnostics()
+            val bytes = Regex("inputBytesRead=(\\d+)").find(diag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val decoded = Regex("decodedAudio=(\\d+)").find(diag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            // The still-playing witness is taken during the loop, because a
+            // later check (the HLS recording playback) may stop playback.
+            equalizerOk = (bytes > equalizerBytesAtApply || decoded > equalizerDecodedAtApply) &&
+                equalizerStillPlaying
+            println("LIVE_EQUALIZER_RESULT ok=$equalizerOk stillPlayingWitness=$equalizerStillPlaying bytes=$bytes bytesAtApply=$equalizerBytesAtApply decoded=$decoded decodedAtApply=$equalizerDecodedAtApply")
+        }
+
+        // ---- the HLS recording of the playing station ----------------------
+        var hlsRecordOk = !hlsRecordCheck
+        var hlsRecordPlayOk = !hlsRecordCheck
+        if (hlsRecordCheck) {
+            waitUntil(20_000) { !backend.state.value.recordingActive }
+            val rec = backend.state.value.recordings.firstOrNull { it.title.contains("LiveCheck Hls") }
+            val recDir = File(dataDir, "recordings")
+            val audioFile = rec?.let { File(recDir, it.fileName) }
+            hlsRecordOk = rec != null && rec.status == "RECORDED" && rec.exists
+                && audioFile != null && audioFile.isFile && audioFile.length() > 100_000L
+                && rec.container.isNotBlank()
+            if (hlsRecordOk && rec != null) {
+                backend.playRecording(rec.id)
+                waitUntil(15_000) {
+                    val np = backend.state.value.nowPlaying
+                    np.recordingPlayback && np.playbackState == "Playing"
+                }
+                Thread.sleep(2500)
+                val diag = backend.audioDiagnostics()
+                val bytes = Regex("inputBytesRead=(\\d+)").find(diag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                hlsRecordPlayOk = backend.state.value.nowPlaying.recordingPlayback
+                    && backend.state.value.nowPlaying.playbackState == "Playing" && bytes > 0L
+                println("LIVE_HLS_PLAYBACK ok=$hlsRecordPlayOk state=${backend.state.value.nowPlaying.playbackState} diag=[$diag]")
+                backend.stopPlayback()
+            }
+            val file = audioFile
+            println("LIVE_HLS_RECORD_RESULT ok=$hlsRecordOk file='${file?.name}' bytes=${file?.length() ?: 0} container=${rec?.container} timeline=${rec?.timeline?.size ?: 0} status=${rec?.status}")
+        }
+
+        // ---- the KEXP 5-play timeline --------------------------------------
+        var kexpOk = !kexpCheck
+        if (kexpCheck) {
+            kexpOk = !kexpJumping && kexpTitleOrder.isNotEmpty()
+            println("LIVE_KEXP_RESULT ok=$kexpOk titles=${kexpTitleOrder.size} jumping=$kexpJumping order=${kexpTitleOrder.joinToString(" | ")}")
+        }
+
+        // ---- rewind / time shift ---------------------------------------------
+        var rewindOk = !rewindCheck
+        if (rewindCheck) {
+            val finalNp = backend.state.value.nowPlaying
+            rewindOk = !finalNp.behindLive
+            println("LIVE_REWIND_RESULT ok=$rewindOk behindLive=${finalNp.behindLive} bufferedMs=${backend.state.value.timeshiftBufferedMillis} clipSaved=${backend.state.value.recordings.any { it.detail == "Saved from the time shift buffer" }}")
+        }
+
+        // ---- the headless capture process of an OS task ---------------------
+        var headlessOk = !headlessCheck
+        if (headlessCheck) {
+            val headlessDir = Files.createTempDirectory("radiodroid-headless-").toFile()
+            val previousDataDir = System.getProperty("radiodroid.dataDir")
+            try {
+                System.setProperty("radiodroid.dataDir", headlessDir.absolutePath)
+                val headlessStore = AppStore.defaultStore()
+                val zone = java.util.TimeZone.getDefault()
+                val now = System.currentTimeMillis()
+                val calendar = java.util.Calendar.getInstance()
+                calendar.timeInMillis = now + 60_000L
+                val minuteOfDay = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+                    calendar.get(java.util.Calendar.MINUTE)
+                val realSchedule = net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording()
+                realSchedule.uid = 1
+                realSchedule.stationUuid = station.key
+                realSchedule.stationName = station.name
+                // The stream URL is taken from the catalogue record; it never
+                // goes into the log.
+                realSchedule.streamUrl = backend.streamUrlOf(station.key)
+                realSchedule.title = "Headless Live Check"
+                realSchedule.setKind(net.programmierecke.radiodroid2.recording.schedule.ScheduleKind.ONE_TIME)
+                realSchedule.durationMinutes = 1
+                realSchedule.startMinuteOfDay = minuteOfDay
+                realSchedule.oneTimeAt = net.programmierecke.radiodroid2.recording.schedule.ScheduleOccurrence
+                    .nextTimeOfDay(minuteOfDay, now, zone)
+                realSchedule.enabled = true
+                headlessStore.saveSchedules(listOf(realSchedule))
+                val exit = HeadlessRecorder.run(1)
+                val schedulesAfter = headlessStore.loadSchedules()
+                val recordingsAfter = headlessStore.loadRecordings()
+                val files = headlessStore.getRecordingsDir().listFiles()
+                    ?.filter { it.isFile && !it.name.endsWith(".part") } ?: emptyList()
+                val scheduleResult = schedulesAfter.firstOrNull()?.getLastResult()
+                headlessOk = exit == 0 && recordingsAfter.isNotEmpty() &&
+                    recordingsAfter.any { it.status == "RECORDED" || it.status == "INCOMPLETE" } &&
+                    (scheduleResult == net.programmierecke.radiodroid2.recording.schedule.ScheduleResult.RECORDED ||
+                        scheduleResult == net.programmierecke.radiodroid2.recording.schedule.ScheduleResult.INCOMPLETE) &&
+                    files.isNotEmpty()
+                println("LIVE_HEADLESS_RESULT ok=$headlessOk exit=$exit recordings=${recordingsAfter.size} " +
+                    "files=${files.joinToString { it.name + "(" + it.length() + "B)" }} " +
+                    "scheduleResult=${scheduleResult?.name} " +
+                    "cue=${headlessStore.getRecordingsDir().listFiles()?.any { it.name.endsWith(".cue.txt") }}")
+            } finally {
+                if (previousDataDir != null) System.setProperty("radiodroid.dataDir", previousDataDir)
+                headlessDir.deleteRecursively()
+            }
+        }
+
+        // ---- the Xtream import against a local mock account -----------------
+        var xtreamOk = !xtreamCheck
+        if (xtreamCheck) {
+            val xtreamServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            try {
+                val port = xtreamServer.address.port
+                xtreamServer.createContext("/player_api.php") { exchange ->
+                    val query = exchange.getRequestURI().getQuery()
+                    val response = when {
+                        query.contains("action=get_live_categories") ->
+                            "[{\"category_id\":\"7\",\"category_name\":\"Radio\"}]"
+                        query.contains("action=get_live_streams") ->
+                            "[{\"stream_id\":\"42\",\"name\":\"LiveCheck Xtream One\",\"category_id\":\"7\"," +
+                                "\"container_extension\":\"ts\",\"bitrate\":128}," +
+                                "{\"stream_id\":\"43\",\"name\":\"LiveCheck Xtream Two\",\"category_id\":\"7\"," +
+                                "\"container_extension\":\"m3u8\"}]"
+                        else ->
+                            "{\"user_info\":{\"auth\":1,\"status\":\"Active\"," +
+                                "\"allowed_output_formats\":[\"ts\",\"m3u8\"]}}"
+                    }
+                    val bytes = response.toByteArray(StandardCharsets.UTF_8)
+                    exchange.responseHeaders.add("Content-Type", "application/json")
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+                xtreamServer.start()
+                backend.importFromXtream("http://127.0.0.1:$port/get.php", "alice", "s3cret")
+                waitUntil(10_000) {
+                    val note = backend.state.value.importNote
+                    note.startsWith("Imported") || note.startsWith("The Xtream") ||
+                        note.startsWith("Could not reach") || note.startsWith("The server")
+                }
+                val note = backend.state.value.importNote
+                val importedOne = backend.state.value.importedStations.firstOrNull { it.name == "LiveCheck Xtream One" }
+                val folders = backend.state.value.folders
+                val importedPlaylists = folders.firstOrNull { it.name == "Imported Playlists" }
+                val radioFolder = folders.firstOrNull { it.name == "Radio" }
+                val assignment = importedOne?.let { backend.state.value.folderAssignments[it.key] }
+                xtreamOk = importedOne != null && importedPlaylists != null && radioFolder != null &&
+                    assignment == radioFolder.id && note.startsWith("Imported")
+                println("LIVE_XTREAM_RESULT ok=$xtreamOk note='$note' imported=${backend.state.value.importedStations.count { it.name.startsWith("LiveCheck Xtream") }} " +
+                    "folder=${radioFolder?.path} assigned=${assignment != null}")
+            } finally {
+                xtreamServer.stop(0)
+            }
+        }
+
         // Portable backup round-trip through the real backend and the
         // Android-compatible .rdbackup writer/reader.
         var backupOk = !backupCheck
@@ -491,10 +726,18 @@ fun main() {
         println("LIVE_CHECK discovery=[${backend.discoveryDiagnostic()}]")
         val customOk = !effectiveCustomCheck || customObserved
         val reconnectOk = reconnectAt <= 0 || reconnectReturnedPlaying
-        val metadataOk = if (srmCheck) srmClean else metadataObserved
+        // A URL-played station (Melodía, HLS) may legitimately have no track
+        // metadata at all: the instant.audio record runs ahead of the audio
+        // and the freshness rule refuses it. The run then asserts playback
+        // and recording, never a made-up title.
+        val metadataOk = if (stationUrl.isNotEmpty()) {
+            println("LIVE_CHECK metadata: url-run station, track titles are not required (title='${finalState.nowPlaying.title}')")
+            playingObserved
+        } else if (srmCheck) srmClean else metadataObserved
         val ok = authResultOk && playingObserved && metadataOk && maxInputBytes > 0 && customOk && reconnectOk &&
-            backupOk && recordingOk && recordingPlayOk && parityOk && scheduleOk
-        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} backupOk=$backupOk recordingCheck=$recordingCheck recordingOk=$recordingOk recordingPlayOk=$recordingPlayOk parityCheck=$parityCheck parityOk=$parityOk scheduleCheck=$scheduleCheck scheduleOk=$scheduleOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
+            backupOk && recordingOk && recordingPlayOk && parityOk && scheduleOk &&
+            hlsRecordOk && hlsRecordPlayOk && kexpOk && rewindOk && equalizerOk && headlessOk && xtreamOk
+        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} backupOk=$backupOk recordingCheck=$recordingCheck recordingOk=$recordingOk recordingPlayOk=$recordingPlayOk parityCheck=$parityCheck parityOk=$parityOk scheduleCheck=$scheduleCheck scheduleOk=$scheduleOk hlsRecordCheck=$hlsRecordCheck hlsRecordOk=$hlsRecordOk hlsRecordPlayOk=$hlsRecordPlayOk kexpCheck=$kexpCheck kexpOk=$kexpOk rewindCheck=$rewindCheck rewindOk=$rewindOk equalizerCheck=$equalizerCheck equalizerOk=$equalizerOk headlessCheck=$headlessCheck headlessOk=$headlessOk xtreamCheck=$xtreamCheck xtreamOk=$xtreamOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
         exitCode = if (ok) 0 else 1
     } catch (_: AuthOnlyDone) {
         exitCode = if (authResultOk) 0 else 1

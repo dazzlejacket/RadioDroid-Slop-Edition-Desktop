@@ -16,7 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-13, macos-14]
+        # Current GitHub macOS runners (December 2026): macos-15 and
+        # macos-26 are arm64. The retired macos-13/14 labels are gone.
+        os: [macos-15, macos-26]
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +30,11 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Rust (the SongRec fingerprint engine)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Install VLC (bundled runtime source)
         run: |
@@ -47,13 +54,19 @@ jobs:
           file "$LIB"
           ls -la "$VLC_SRC" "$VLC_LIB_DIR" | head -n 60
 
+      - name: Build the SongRec fingerprint library (GPL-3.0+)
+        run: |
+          cargo build --release --target aarch64-apple-darwin --manifest-path vendor/srm-songrecfp/Cargo.toml
+          cp vendor/srm-songrecfp/target/aarch64-apple-darwin/release/libsongrecfp.dylib core/src/main/resources/srm/libsongrecfp.dylib
+          shasum -a 256 vendor/srm-songrecfp/target/aarch64-apple-darwin/release/libsongrecfp.dylib
+
       - name: Unit tests
         run: ./gradlew :core:test :composeApp:jvmTest --console=plain
 
       - name: Build .app and .dmg with bundled libVLC
         run: ./gradlew :composeApp:createDistributable :composeApp:packageDmg --console=plain
 
-      - name: Verify bundled VLC in the .app
+      - name: Verify bundled VLC and SRM engine in the .app
         run: |
           APP=$(find composeApp/build/compose/binaries/main/app -maxdepth 2 -name '*.app' -type d | head -n 1)
           test -n "$APP"

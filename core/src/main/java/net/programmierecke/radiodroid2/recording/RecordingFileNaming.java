@@ -203,7 +203,10 @@ public final class RecordingFileNaming {
         }
         String stamp = new SimpleDateFormat("yyyy-MM-dd - HH-mm", Locale.US)
                 .format(new Date(timestamp));
-        return trimToLimit(stationPart + " - " + stamp + " - " + formatClipLength(lengthMillis));
+        String raw = stationPart + " - " + stamp + " - " + formatClipLength(lengthMillis);
+        // The length carries a colon in RadioDroid's "M:SS" shape, which the
+        // file system of the desktop refuses; clean() takes it out.
+        return trimToLimit(clean(raw));
     }
 
     /**
@@ -217,7 +220,7 @@ public final class RecordingFileNaming {
         if (minutes > 0L && seconds % 60L == 0L) {
             return minutes + " min";
         }
-        return minutes + ":" + String.format(Locale.US, "%02d", seconds % 60L);
+        return minutes + "." + String.format(Locale.US, "%02d", seconds % 60L);
     }
 
     /**

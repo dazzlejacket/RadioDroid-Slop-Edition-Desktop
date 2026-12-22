@@ -2632,6 +2632,9 @@ class DesktopBackend : UiActions {
     /** Number of validated bundled ScrobbleRadio connectors (diagnostics). */
     fun scrobbleRadioConnectorCount(): Int = scrobbleRadio.connectorCount()
 
+    /** The stream URL of a station in the catalogue (harness use; never logged). */
+    fun streamUrlOf(key: String): String = catalog[key]?.playbackUrl ?: ""
+
     /** Last ScrobbleRadio connector decision (diagnostics; no secrets/URLs). */
     fun discoveryDiagnostic(): String = discoveryDiagnostic
 
@@ -3842,6 +3845,7 @@ class DesktopBackend : UiActions {
             return
         }
         val stream = parsed.toString()
+        val hls = net.programmierecke.radiodroid2.importing.M3uImportParser.isHlsUrl(stream)
         val uuid = UUID.nameUUIDFromBytes("radiodroid-import:$stream".toByteArray(Charsets.UTF_8)).toString()
         synchronized(dataLock) {
             if (importedStations.any { it.playbackUrl.equals(stream, ignoreCase = true) || it.key() == uuid }) {
@@ -3855,6 +3859,7 @@ class DesktopBackend : UiActions {
                 .put("url_resolved", stream)
                 .put("homepage", homepage.trim())
                 .put("favicon", "")
+                .put("hls", if (hls) 1 else 0)
                 .put("lastcheckok", 1))
             importedStations.add(station)
             importedKeys.add(station.key())
@@ -4054,13 +4059,27 @@ class DesktopBackend : UiActions {
         if (title.equals(station.name.trim(), ignoreCase = true)) return true
         val lower = title.lowercase()
         if (lower in setOf("stream", "live", "unknown", "unknown - unknown", "radio", "no title")) return true
-        // VLC falls back to the last path segment of the stream URL.
-        val path = try {
-            java.net.URI(station.getPlaybackUrl()).path.orEmpty().trim('/').lowercase()
+        // VLC falls back to the tail of the stream URL - the path, and for a
+        // playlist URL also the query string. Neither is a song.
+        try {
+            val uri = java.net.URI(station.getPlaybackUrl())
+            val path = (uri.path ?: "").trim('/').lowercase()
+            if (path.isNotEmpty() && lower == path) return true
+            val raw = station.getPlaybackUrl().lowercase()
+            val afterLastSlash = raw.substringAfterLast('/')
+            val afterLastQuestion = raw.substringAfter('?')
+            if (afterLastSlash.isNotEmpty() && lower == afterLastSlash) return true
+            if (afterLastQuestion.isNotEmpty() && lower == afterLastQuestion) return true
+            if (lower.startsWith("?") && raw.contains(lower)) return true
         } catch (_: Throwable) {
-            ""
+            val path = try {
+                java.net.URI(station.getPlaybackUrl()).path.orEmpty().trim('/').lowercase()
+            } catch (_: Throwable) {
+                ""
+            }
+            return path.isNotEmpty() && lower == path
         }
-        return path.isNotEmpty() && lower == path
+        return false
     }
 
     private fun settingsUi(): SettingsUi = SettingsUi(
