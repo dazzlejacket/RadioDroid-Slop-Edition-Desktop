@@ -13,6 +13,8 @@ import java.util.TimeZone;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryParsers;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryTrack;
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlaySynchronizer;
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlayTimeline;
 
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -110,12 +112,21 @@ class ScrobbleRadioServiceTest {
 
         String kexpBody = "{\"results\":[{\"play_type\":\"trackplay\",\"artist\":\"KEXP Artist\"," +
                 "\"song\":\"KEXP Song\",\"album\":\"KEXP Album\",\"airdate\":\"2026-12-20T13:10:00Z\"}]}";
-        DiscoveryTrack kexp = DiscoveryParsers.parse("kexp", "application/json", kexpBody,
-                stream, "kexp", now, null);
-        assertNotNull(kexp);
-        assertEquals("KEXP Artist", kexp.artist);
-        assertEquals("KEXP Song", kexp.title);
-        assertEquals("KEXP Album", kexp.album);
+        // The old single-entry kexp parser is retired: KEXP goes through the
+        // 5-play timeline, which selects the play at the buffered playhead.
+        java.util.List<KexpPlayTimeline.Play> kexpPlays = KexpPlayTimeline.parsePlays(kexpBody);
+        KexpPlaySynchronizer kexpSync = new KexpPlaySynchronizer(15_000L);
+        // 18 minutes after the single logged play: past the 12-minute lease -> stale.
+        KexpPlayTimeline.Selection kexpSelection = kexpSync.ingest(kexpPlays,
+                iso.parse("2026-12-20T13:15:00Z").getTime() + 13 * 60_000L, 0L);
+        assertEquals(KexpPlayTimeline.Status.STALE, kexpSelection.status);
+        KexpPlayTimeline.Selection kexpLive = kexpSync.ingest(kexpPlays,
+                DiscoveryParsers.timestamp("2026-12-20T13:10:00Z") + 20_000L, 0L);
+        assertEquals(KexpPlayTimeline.Status.TRACK, kexpLive.status);
+        assertNotNull(kexpLive.track);
+        assertEquals("KEXP Artist", kexpLive.track.artist);
+        assertEquals("KEXP Song", kexpLive.track.title);
+        assertEquals("KEXP Album", kexpLive.track.album);
 
         String nprBody = "{\"songs\":[{\"song\":{" +
                 "\"start\":{\"utc\":\"2026-12-20T13:05:00Z\"}," +

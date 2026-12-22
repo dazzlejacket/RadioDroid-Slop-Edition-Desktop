@@ -46,6 +46,7 @@ import net.programmierecke.radiodroid2.recording.CueSheetReader
 import net.programmierecke.radiodroid2.recording.RecordingFileNaming
 import net.programmierecke.radiodroid2.recording.RecordingSideCar
 import net.programmierecke.radiodroid2.recording.RecordingTimeline
+import net.programmierecke.radiodroid2.recording.hls.HlsStreamRecorder
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleKind
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleOccurrence
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleResult
@@ -57,8 +58,12 @@ import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataNormal
 import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataSearcher
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlaySynchronizer
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlayTimeline
 import net.programmierecke.radiodroid2.station.live.metadata.lastfm.LfmApiClient
 import net.programmierecke.radiodroid2.station.live.metadata.listenbrainz.ListenBrainzApiClient
+import net.programmierecke.radiodroid2.station.live.metadata.srm.SrmConfirmation
+import net.programmierecke.radiodroid2.station.live.metadata.srm.SrmProvider
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -86,6 +91,9 @@ import javax.swing.filechooser.FileNameExtensionFilter
  * directory access, custom metadata parser, Last.fm/ListenBrainz clients).
  */
 class DesktopBackend : UiActions {
+
+    /** Mono PCM rate the recognition listener requests from libVLC. */
+    private val srmSampleRate = 16_000
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -142,19 +150,39 @@ class DesktopBackend : UiActions {
     @Volatile
     private var recordingPlaybackFile: File? = null
 
+    // ------------------------------------------------------------- SRM state
+    private var srmExecutor: java.util.concurrent.ExecutorService? = null
+    private var srmProvider: SrmProvider? = null
+    private var srmConfirmation = SrmConfirmation()
+    private var srmGeneration = 0L
+    private var srmWindowId = 0L
+    private var nextSrmWindow = 0L
+    private var srmFailures = 0
+    @Volatile
+    private var srmLastResult = "not-started"
+
     private class RecordingSession(
         val record: RecordingRecord,
         val timeline: RecordingTimeline,
         val station: DesktopStation,
         val scheduleUid: Int = -1,
         val programTitle: String = "",
-        val stopAtMillis: Long = 0L
+        val stopAtMillis: Long = 0L,
+        /** True when the session runs its own metadata reader (scheduled captures). */
+        val ownMetadataReader: Boolean = false
     ) {
         @Volatile
-        var handle: StreamRecorder.Handle? = null
+        var controls: RecorderControls? = null
         var icy: IcyMetadataReader? = null
         var icyGeneration: Long = 0L
     }
+
+    /** Stop/progress controls for either recorder (progressive or HLS). */
+    private class RecorderControls(
+        val stop: () -> Unit,
+        val bytes: () -> Long,
+        val isFinished: () -> Boolean
+    )
 
     private val reconnectController = ReconnectController(RetryPolicy())
 
@@ -319,7 +347,8 @@ class DesktopBackend : UiActions {
             auth = authUi(),
             vlcAvailable = vlcOk && vlc.available,
             vlcBackend = vlc.backendDescription,
-            vlcError = vlc.initializationError
+            vlcError = vlc.initializationError,
+            srmEngineAvailable = vlc.srmEngineAvailable
         )
 
         startTicker()
@@ -343,7 +372,13 @@ class DesktopBackend : UiActions {
 
         val config = configs[key]
         val initialNote = when {
-            config?.isRecognitionOnly() == true -> StationMetadataConfig.desktopUnavailableNote()
+            config?.isRecognitionOnly() == true && vlc.srmEngineAvailable && settings.srmEnabled ->
+                StationMetadataConfig.desktopRecognitionNote()
+            config?.isRecognitionOnly() == true && vlc.srmEngineAvailable ->
+                StationMetadataConfig.desktopRecognitionNote() +
+                    " Enable Suzuki Recognition in Settings > Metadata to run it."
+            config?.isRecognitionOnly() == true ->
+                StationMetadataConfig.desktopUnavailableNote()
             else -> ""
         }
         update {
@@ -376,6 +411,7 @@ class DesktopBackend : UiActions {
         discoveryEntryId = ""
         icy.stop()
         vlc.stop()
+        resetSrm(clearMetadata = false)
         activeGeneration = generationCounter.incrementAndGet()
         failureHandledGeneration = -1L
     }
@@ -407,8 +443,10 @@ class DesktopBackend : UiActions {
         val config = configs[station.key()]
         val mode = config?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
         if (mode == StationMetadataConfig.Mode.SRM_ONLY) {
-            // SRM_ONLY is disabled on desktop. It must never fall back to
-            // channel/stream metadata, so no metadata source is started.
+            // Recognition Only: no ICY reader, no custom poller, no discovery
+            // poller - stream and channel metadata are never substituted. The
+            // recognition listener is started by the SRM ticker when the
+            // setting is on and the engine is available.
             icy.stop()
             customJob?.cancel()
             customJob = null
@@ -416,10 +454,18 @@ class DesktopBackend : UiActions {
             discoveryJob = null
             discoveryActiveUntil = 0L
             discoveryEntryId = ""
+            val note = when {
+                vlc.srmEngineAvailable && settings.srmEnabled ->
+                    StationMetadataConfig.desktopRecognitionNote()
+                vlc.srmEngineAvailable ->
+                    StationMetadataConfig.desktopRecognitionNote() +
+                        " Enable Suzuki Recognition in Settings > Metadata to run it."
+                else -> StationMetadataConfig.desktopUnavailableNote()
+            }
             update { s ->
                 if (s.nowPlaying.stationKey != station.key()) s
                 else s.copy(nowPlaying = s.nowPlaying.copy(
-                    metadataNote = StationMetadataConfig.desktopUnavailableNote(),
+                    metadataNote = note,
                     customActive = false,
                     streamTitle = "",
                     source = "",
@@ -577,6 +623,10 @@ class DesktopBackend : UiActions {
         discoveryDiagnostic = "connector=${entry.id} kind=${entry.kind} awaiting-fetch"
         if (!desiredPlaying || userPaused || activeGeneration == 0L) return
         val generation = activeGeneration
+        if (entry.kind == "kexp") {
+            startKexpDiscoveryPoller(station, entry, generation)
+            return
+        }
         discoveryJob = scope.launch {
             var failures = 0
             while (isActive && desiredPlaying && activeGeneration == generation
@@ -615,16 +665,249 @@ class DesktopBackend : UiActions {
         }
     }
 
+    /**
+     * KEXP discovery poller. Evaluates the station's 5-play timeline at the
+     * listener's buffered audio playhead through the ported KexpPlaySynchronizer,
+     * so titles do not jump ahead of the audio, never regress backwards on
+     * buffer jitter, and airbreaks clear the track without a failure backoff.
+     *
+     * <p>libVLC keeps a much smaller live buffer than Android's ring buffer
+     * (network caching is about 1.5 s), so the player buffer contribution is
+     * reported as 0 and the 15 s stream latency constant covers the transport
+     * delay behind KEXP's studio log.</p>
+     */
+    private fun startKexpDiscoveryPoller(station: DesktopStation, entry: DiscoveryRegistry.Entry,
+                                         generation: Long) {
+        discoveryJob = scope.launch {
+            val synchronizer = KexpPlaySynchronizer()
+            var failures = 0
+            var airbreakActive = false
+            while (isActive && desiredPlaying && activeGeneration == generation
+                && currentStation?.key() == station.key() && !userPaused
+            ) {
+                val config = configs[station.key()]
+                if (config != null && !config.usesStreamMetadata()) break
+                val now = System.currentTimeMillis()
+                val body = try {
+                    withContext(Dispatchers.IO) { scrobbleRadio.fetchBody(entry) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                }
+                if (!isActive || activeGeneration != generation || currentStation?.key() != station.key()) break
+                var selection: KexpPlayTimeline.Selection? = null
+                if (body != null) {
+                    selection = try {
+                        val plays = withContext(Dispatchers.IO) { KexpPlayTimeline.parsePlays(body) }
+                        synchronizer.ingest(plays, now, 0L)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+                if (!isActive || activeGeneration != generation || currentStation?.key() != station.key()) break
+                if (selection != null) {
+                    failures = 0
+                    when (selection.status) {
+                        KexpPlayTimeline.Status.TRACK -> {
+                            val track = selection.track ?: continue
+                            airbreakActive = false
+                            discoveryDiagnostic =
+                                "connector=kexp timeline=track airdate=${track.stamp} fetched='${track.artist} - ${track.title}'"
+                            discoveryActiveUntil = System.currentTimeMillis() + 90_000L
+                            discoveryEntryId = entry.id
+                            val eventAt = System.currentTimeMillis()
+                            val result = pipeline.process(
+                                station.key(), station.name, track.title, track.artist, track.album,
+                                MetadataSource.DISCOVERY, eventAt, track.stamp, track.freshnessAt(eventAt)
+                            )
+                            acceptMetadata(station, result, track.artworkUrl.ifBlank { null },
+                                "ScrobbleRadio connector: kexp (buffer-synchronized)")
+                        }
+                        KexpPlayTimeline.Status.AIRBREAK -> {
+                            airbreakActive = true
+                            discoveryDiagnostic = "connector=kexp timeline=airbreak"
+                            discoveryActiveUntil = System.currentTimeMillis() + 120_000L
+                            discoveryEntryId = entry.id
+                            // An airbreak is a valid answer, not a failure: the
+                            // shown track is cleared and the tracker is reset so
+                            // the next track publishes again.
+                            pipeline.reset()
+                            update { s ->
+                                if (s.nowPlaying.stationKey != station.key()) s
+                                else s.copy(nowPlaying = s.nowPlaying.copy(
+                                    title = station.name,
+                                    artist = "",
+                                    album = "",
+                                    source = "",
+                                    freshness = "",
+                                    rule = "",
+                                    streamTitle = "",
+                                    metadataNote = "On air break"
+                                ))
+                            }
+                        }
+                        KexpPlayTimeline.Status.WAITING_FOR_AUDIO -> {
+                            discoveryDiagnostic = "connector=kexp timeline=waiting-for-audio"
+                        }
+                        KexpPlayTimeline.Status.STALE -> {
+                            discoveryDiagnostic = "connector=kexp timeline=stale"
+                        }
+                    }
+                    delay(synchronizer.nextCheckDelayMillis(selection, System.currentTimeMillis()))
+                } else {
+                    failures = minOf(failures + 1, 3)
+                    discoveryDiagnostic = "connector=kexp fetch=unavailable/invalid"
+                    if (airbreakActive) {
+                        // Keep the cleared state when the API is briefly unreachable.
+                        discoveryActiveUntil = System.currentTimeMillis() + 60_000L
+                    }
+                    delay(if (failures >= 2) 60_000L else 25_000L)
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- SRM
+
+    /** Engine availability for the editor and the settings screen. */
+    fun srmEngineAvailable(): Boolean = vlc.srmEngineAvailable
+
+    /** Last SRM window outcome (diagnostics; no secrets). */
+    fun srmDiagnostic(): String = srmLastResult
+
+    private fun srmActive(): Boolean =
+        srmExecutor != null || nextSrmWindow != 0L || vlc.srmListenerRunning()
+
+    /**
+     * Resets the recognition state: cancels the in-flight request, forgets the
+     * candidate, stops the silent listener and (optionally) clears metadata
+     * that came from SRM. Mirrors Android's resetSrm().
+     */
+    private fun resetSrm(clearMetadata: Boolean) {
+        srmGeneration++
+        try {
+            srmProvider?.cancel()
+        } catch (_: Throwable) {
+        }
+        srmProvider = null
+        srmConfirmation = SrmConfirmation()
+        nextSrmWindow = 0L
+        srmFailures = 0
+        vlc.stopSrmListener()
+        if (clearMetadata) {
+            val station = currentStation
+            if (station != null && _state.value.nowPlaying.stationKey == station.key()
+                && _state.value.nowPlaying.source == MetadataSource.SRM.name
+            ) {
+                update { s ->
+                    s.copy(nowPlaying = s.nowPlaying.copy(
+                        title = station.name,
+                        artist = "",
+                        album = "",
+                        source = "",
+                        freshness = "",
+                        rule = ""
+                    ))
+                }
+            }
+        }
+    }
+
+    /**
+     * One SRM poll tick, mirroring Android's pollSrm(): runs only for
+     * SRM_ONLY stations while the setting is on and audio is audible; takes
+     * a finished 12 s window, arms the next and sends the fingerprint on a
+     * single-thread executor; failures back off exponentially and honour
+     * Retry-After; two confirmed windows publish the track.
+     */
+    private fun tickSrm(now: Long) {
+        val station = currentStation
+        if (shutDown) return
+        if (station == null || !desiredPlaying || userPaused) {
+            if (srmActive()) resetSrm(clearMetadata = false)
+            return
+        }
+        val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+        if (mode != StationMetadataConfig.Mode.SRM_ONLY || !settings.srmEnabled
+            || !vlc.available || !vlc.srmEngineAvailable
+        ) {
+            if (srmActive()) resetSrm(clearMetadata = true)
+            return
+        }
+        if (!_state.value.nowPlaying.isPlaying || settings.muted || settings.volume <= 0) {
+            resetSrm(clearMetadata = false)
+            return
+        }
+        if (!vlc.srmListenerRunning()) {
+            if (!vlc.startSrmListener(station.playbackUrl, srmSampleRate)) {
+                srmLastResult = "listener-failed"
+                return
+            }
+            srmLastResult = "listener-started"
+        }
+        if (srmProvider != null || now < nextSrmWindow) return
+        val window = vlc.srmTap.take() ?: return
+        vlc.srmTap.arm(srmSampleRate)
+        srmLastResult = "window=ready samples=${window.pcm.size} rate=${window.rate}"
+        val executor = srmExecutor ?: java.util.concurrent.Executors
+            .newSingleThreadExecutor().also { srmExecutor = it }
+        val provider = SrmProvider(http)
+        srmProvider = provider
+        val generation = srmGeneration
+        val id = ++srmWindowId
+        executor.execute {
+            var answer: SrmConfirmation.Match? = null
+            var failed = false
+            try {
+                answer = provider.recognize(window)
+            } catch (_: Throwable) {
+                failed = true
+            }
+            if (generation != srmGeneration) return@execute
+            srmProvider = null
+            srmFailures = if (failed) minOf(4, srmFailures + 1) else 0
+            nextSrmWindow = System.currentTimeMillis() +
+                maxOf(10_000L shl srmFailures, provider.retryAfterMs)
+            srmLastResult = when {
+                failed -> "provider_error id=$id"
+                answer != null -> "match id=$id"
+                else -> "no_match id=$id"
+            }
+            if (!failed) {
+                val confirmed = srmConfirmation.observe(id, window.start, window.end, answer)
+                if (confirmed != null) {
+                    srmLastResult = "confirmed id=$id"
+                    publishSrmMatch(station, confirmed)
+                } else if (answer != null) {
+                    srmLastResult = "candidate_waiting id=$id"
+                }
+            }
+        }
+    }
+
+    /** A twice-confirmed recognition result is published like Android does. */
+    private fun publishSrmMatch(station: DesktopStation, confirmed: SrmConfirmation.Match) {
+        val now = System.currentTimeMillis()
+        val result = pipeline.process(
+            station.key(), station.name, confirmed.title, confirmed.artist, "",
+            MetadataSource.SRM, now, now, TrackFreshness.VERIFIED
+        )
+        acceptMetadata(station, result, null, "Audio verified · 2 independent matches")
+    }
+
     private fun acceptMetadata(
         station: DesktopStation,
         result: MetadataPipeline.Result,
         artworkHint: String?,
         noteOverride: String? = null
     ) {
+        // SRM_ONLY stations receive only their recognition results: the ICY
+        // reader, the custom poller and the discovery poller are never started
+        // for them, so nothing but publishSrmMatch() can arrive here.
         val config = configs[station.key()]
-        // SRM_ONLY is disabled on desktop: nothing, especially channel/stream
-        // metadata, may be substituted for it.
-        if (config?.isRecognitionOnly() == true) return
         val metadata = result.metadata
         val hasSong = metadata.hasSong()
         val now = System.currentTimeMillis()
@@ -658,7 +941,7 @@ class DesktopBackend : UiActions {
 
         recordingSession?.let { session ->
             if (session.record.stationKey == station.key() && hasSong
-                && artist.isNotBlank() && title.isNotBlank()
+                && artist.isNotBlank() && title.isNotBlank() && !session.ownMetadataReader
             ) {
                 synchronized(session.timeline) {
                     session.timeline.add(now - session.record.startedAtMillis, artist, title)
@@ -1173,14 +1456,40 @@ class DesktopBackend : UiActions {
     override fun updateSettings(settingsUi: SettingsUi) {
         val s = settings
         val discoveryChanged = s.scrobbleRadioEnabled != settingsUi.scrobbleRadioEnabled
+        val srmChanged = s.srmEnabled != settingsUi.srmEnabled
         s.darkTheme = settingsUi.darkTheme
         s.lastFmEnabled = settingsUi.lastFmEnabled
         s.listenBrainzEnabled = settingsUi.listenBrainzEnabled
         s.useLastFmArtwork = settingsUi.useLastFmArtwork
         s.scrobbleRadioEnabled = settingsUi.scrobbleRadioEnabled
+        s.srmEnabled = settingsUi.srmEnabled
         s.minimumListeningSeconds = settingsUi.minimumListeningSeconds.coerceIn(1, 3600)
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
         reconfigureScrobble()
+        if (srmChanged) {
+            // The SRM ticker starts or stops the recognition listener on its
+            // next tick; a disabled setting also clears SRM metadata.
+            if (!settingsUi.srmEnabled) resetSrm(clearMetadata = true)
+            val station = currentStation
+            if (station != null) {
+                val note = when {
+                    configs[station.key()]?.isRecognitionOnly() != true -> ""
+                    vlc.srmEngineAvailable && settingsUi.srmEnabled ->
+                        StationMetadataConfig.desktopRecognitionNote()
+                    vlc.srmEngineAvailable ->
+                        StationMetadataConfig.desktopRecognitionNote() +
+                            " Enable Suzuki Recognition in Settings > Metadata to run it."
+                    else -> StationMetadataConfig.desktopUnavailableNote()
+                }
+                if (note.isNotBlank()) {
+                    update { st ->
+                        if (st.nowPlaying.stationKey == station.key()) {
+                            st.copy(nowPlaying = st.nowPlaying.copy(metadataNote = note))
+                        } else st
+                    }
+                }
+            }
+        }
         if (discoveryChanged) {
             val station = currentStation
             if (station != null && desiredPlaying && !userPaused) {
@@ -1413,7 +1722,7 @@ class DesktopBackend : UiActions {
             update { it.copy(customMetadata = metadata.copy(note = "Unknown mode")) }
             return
         }
-        if (!StationMetadataConfig.desktopAvailable(mode)) {
+        if (!StationMetadataConfig.desktopAvailable(mode, vlc.srmEngineAvailable)) {
             update {
                 it.copy(customMetadata = metadata.copy(
                     mode = mode.name,
@@ -1474,7 +1783,7 @@ class DesktopBackend : UiActions {
     override fun refreshMetadata() {
         val station = currentStation ?: return
         val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
-        if (!StationMetadataConfig.desktopAvailable(mode)) {
+        if (!StationMetadataConfig.desktopAvailable(mode, vlc.srmEngineAvailable)) {
             update {
                 it.copy(
                     nowPlaying = it.nowPlaying.copy(
@@ -1532,7 +1841,15 @@ class DesktopBackend : UiActions {
                 startCustomPoller(station, mode)
             }
         }
-        val note = if (recognitionOnly) StationMetadataConfig.desktopUnavailableNote() else ""
+        val note = when {
+            recognitionOnly && vlc.srmEngineAvailable && settings.srmEnabled ->
+                StationMetadataConfig.desktopRecognitionNote()
+            recognitionOnly && vlc.srmEngineAvailable ->
+                StationMetadataConfig.desktopRecognitionNote() +
+                    " Enable Suzuki Recognition in Settings > Metadata to run it."
+            recognitionOnly -> StationMetadataConfig.desktopUnavailableNote()
+            else -> ""
+        }
         update { s ->
             if (s.nowPlaying.stationKey != station.key()) s
             else s.copy(nowPlaying = s.nowPlaying.copy(
@@ -2001,10 +2318,6 @@ class DesktopBackend : UiActions {
             update { it.copy(statusMessage = "A recording is already running", recordingNote = "A recording is already running") }
             return false
         }
-        if (station.isHls) {
-            update { it.copy(statusMessage = "Recording HLS stations is not supported on desktop", recordingNote = "HLS recording is not supported") }
-            return false
-        }
         val now = System.currentTimeMillis()
         val np = _state.value.nowPlaying
         val artist = if (np.stationKey == station.key()) np.artist else ""
@@ -2028,7 +2341,8 @@ class DesktopBackend : UiActions {
         if (manual && artist.isNotBlank() && song.isNotBlank()) {
             timeline.add(0L, artist, song)
         }
-        val session = RecordingSession(record, timeline, station, scheduleUid, programTitle, stopAtMillis)
+        val session = RecordingSession(record, timeline, station, scheduleUid, programTitle, stopAtMillis,
+            ownMetadataReader = !manual)
         synchronized(dataLock) { recordings.add(record) }
         recordingSession = session
         mappingSaveRecordings()
@@ -2045,43 +2359,136 @@ class DesktopBackend : UiActions {
                 statusMessage = "Recording ${station.name}"
             )
         }
-        if (!manual) startRecordingMetadataReader(session)
-        val listener = object : StreamRecorder.Listener {
-            override fun onTarget(audioFile: File, container: AudioContainer, contentType: String) {
-                synchronized(dataLock) {
-                    record.fileName = audioFile.name
-                    record.sidecarName = RecordingSideCar.fileNameFor(audioFile.name)
-                    record.container = container.extension
-                    if (scheduleUid >= 0) {
-                        schedules.firstOrNull { it.uid == scheduleUid }?.let {
-                            it.lastRecordingName = audioFile.name
-                            store.saveSchedules(schedules)
-                        }
+        val onTarget: (File, AudioContainer, String) -> Unit = { audioFile, container, _ ->
+            synchronized(dataLock) {
+                record.fileName = audioFile.name
+                record.sidecarName = RecordingSideCar.fileNameFor(audioFile.name)
+                record.container = container.extension
+                if (scheduleUid >= 0) {
+                    schedules.firstOrNull { it.uid == scheduleUid }?.let {
+                        it.lastRecordingName = audioFile.name
+                        store.saveSchedules(schedules)
                     }
-                    store.saveRecordings(recordings)
                 }
-                update {
-                    it.copy(
-                        recordingTitle = audioFile.name,
-                        recordingNote = "Recording ${container.extension.uppercase(Locale.ROOT)}...",
-                        recordings = recordingsUi()
-                    )
-                }
+                store.saveRecordings(recordings)
             }
-
-            override fun onProgress(bytesWritten: Long) {
-                if (recordingSession === session) {
-                    update { it.copy(recordingBytes = bytesWritten) }
-                }
-            }
-
-            override fun onFinished(complete: Boolean, bytes: Long, message: String) {
-                finishRecording(session, complete, bytes, message)
+            update {
+                it.copy(
+                    recordingTitle = audioFile.name,
+                    recordingNote = "Recording ${container.extension.uppercase(Locale.ROOT)}...",
+                    recordings = recordingsUi()
+                )
             }
         }
-        session.handle = StreamRecorder.start(http, station.playbackUrl, store.getRecordingsDir(),
-            baseName, station.codec, listener)
+        val onProgress: (Long) -> Unit = { bytesWritten ->
+            if (recordingSession === session) {
+                update { it.copy(recordingBytes = bytesWritten) }
+            }
+        }
+        val onFinished: (Boolean, Long, String) -> Unit = { complete, bytes, message ->
+            finishRecording(session, complete, bytes, message)
+        }
+        if (station.isHls) {
+            // HLS: follow the media playlist and concatenate the segments.
+            val listener = object : HlsStreamRecorder.Listener {
+                override fun onTarget(audioFile: File, container: AudioContainer, contentType: String) {
+                    onTarget(audioFile, container, contentType)
+                }
+
+                override fun onProgress(bytesWritten: Long) {
+                    onProgress(bytesWritten)
+                }
+
+                override fun onFinished(complete: Boolean, bytes: Long, message: String) {
+                    onFinished(complete, bytes, message)
+                }
+            }
+            val hlsHandle = HlsStreamRecorder.start(http, station.playbackUrl, store.getRecordingsDir(),
+                baseName, listener)
+            session.controls = RecorderControls(
+                stop = { hlsHandle.stop() },
+                bytes = { hlsHandle.bytesWritten() },
+                isFinished = { hlsHandle.isFinished }
+            )
+            if (!manual) startSessionDiscoveryPoller(session)
+        } else {
+            val listener = object : StreamRecorder.Listener {
+                override fun onTarget(audioFile: File, container: AudioContainer, contentType: String) {
+                    onTarget(audioFile, container, contentType)
+                }
+
+                override fun onProgress(bytesWritten: Long) {
+                    onProgress(bytesWritten)
+                }
+
+                override fun onFinished(complete: Boolean, bytes: Long, message: String) {
+                    onFinished(complete, bytes, message)
+                }
+            }
+            val handle = StreamRecorder.start(http, station.playbackUrl, store.getRecordingsDir(),
+                baseName, station.codec, listener)
+            session.controls = RecorderControls(
+                stop = { handle.stop() },
+                bytes = { handle.bytesWritten() },
+                isFinished = { handle.isFinished }
+            )
+            if (!manual) startRecordingMetadataReader(session)
+        }
         return true
+    }
+
+    /**
+     * Metadata timeline for a scheduled HLS capture. HLS streams carry no ICY,
+     * so the station's bundled ScrobbleRadio connector (for example the
+     * Melodía Instant Audio endpoint) is polled at most once a minute and its
+     * confirmed tracks become the cue-sheet entries.
+     */
+    private fun startSessionDiscoveryPoller(session: RecordingSession) {
+        if (!settings.scrobbleRadioEnabled) return
+        val entry = try {
+            scrobbleRadio.find(session.station)
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        val pipeline = MetadataPipeline()
+        val worker = Thread({
+            var failures = 0
+            while (!shutDown && recordingSession === session
+                && !session.controls!!.isFinished()
+            ) {
+                val now = System.currentTimeMillis()
+                var delayMs = 60_000L
+                try {
+                    val track = scrobbleRadio.fetch(entry, session.station, now)
+                    if (track != null && !track.requiresAudioIdentity && track.fresh(now)) {
+                        val result = pipeline.process(
+                            session.station.key(), session.station.name, track.title, track.artist,
+                            track.album, MetadataSource.DISCOVERY, now, track.stamp, TrackFreshness.RECENT
+                        )
+                        if (result.newEvent && result.metadata.hasSong()) {
+                            synchronized(session.timeline) {
+                                session.timeline.add(now - session.record.startedAtMillis,
+                                    result.metadata.getSongArtist(), result.metadata.getSongTitle())
+                            }
+                        }
+                        failures = 0
+                    } else {
+                        failures = minOf(failures + 1, 3)
+                        delayMs = if (failures >= 2) 120_000L else 60_000L
+                    }
+                } catch (_: Throwable) {
+                    failures = minOf(failures + 1, 3)
+                    delayMs = if (failures >= 2) 120_000L else 60_000L
+                }
+                try {
+                    Thread.sleep(delayMs)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }, "RadioDroidHlsMeta")
+        worker.isDaemon = true
+        worker.start()
     }
 
     private fun startRecordingMetadataReader(session: RecordingSession) {
@@ -2134,7 +2541,7 @@ class DesktopBackend : UiActions {
         }
         val now = System.currentTimeMillis()
         val record = session.record
-        val finalBytes = maxOf(bytes, session.handle?.bytesWritten() ?: 0L)
+        val finalBytes = maxOf(bytes, session.controls?.bytes() ?: 0L)
         record.endedAtMillis = now
         record.sizeBytes = finalBytes
         record.status = when {
@@ -2188,15 +2595,15 @@ class DesktopBackend : UiActions {
 
     override fun stopRecording() {
         val session = recordingSession ?: return
-        val handle = session.handle
-        if (handle == null) {
+        val controls = session.controls
+        if (controls == null) {
             finishRecording(session, false, 0L, "Recorder did not start")
         } else {
             update { it.copy(recordingNote = "Stopping recording...") }
-            handle.stop()
+            controls.stop()
             scope.launch {
                 delay(600L)
-                if (recordingSession === session && handle.isFinished && session.handle?.bytesWritten() == 0L) {
+                if (recordingSession === session && controls.isFinished() && session.controls?.bytes() == 0L) {
                     finishRecording(session, false, 0L, "No audio received")
                 }
             }
@@ -2720,7 +3127,7 @@ class DesktopBackend : UiActions {
         val active = recordingSession
         if (active != null) {
             val elapsed = ((now - active.record.startedAtMillis) / 1000L).toInt().coerceAtLeast(0)
-            val bytes = active.handle?.bytesWritten() ?: 0L
+            val bytes = active.controls?.bytes() ?: 0L
             if (elapsed != _state.value.recordingElapsedSeconds || bytes != _state.value.recordingBytes) {
                 update { it.copy(recordingElapsedSeconds = elapsed, recordingBytes = bytes) }
             }
@@ -2730,6 +3137,7 @@ class DesktopBackend : UiActions {
         }
         checkSchedules(now)
         checkAlarms(now)
+        tickSrm(now)
     }
 
     private fun checkSchedules(now: Long) {
@@ -2845,6 +3253,7 @@ class DesktopBackend : UiActions {
         listenBrainzEnabled = settings.listenBrainzEnabled,
         useLastFmArtwork = settings.useLastFmArtwork,
         scrobbleRadioEnabled = settings.scrobbleRadioEnabled,
+        srmEnabled = settings.srmEnabled,
         minimumListeningSeconds = settings.minimumListeningSeconds
     )
 
@@ -2939,7 +3348,7 @@ class DesktopBackend : UiActions {
         discoveryJob?.cancel()
         sleepTimerEndsAt = 0L
         try {
-            recordingSession?.handle?.stop()
+            recordingSession?.controls?.stop()
             recordingSession?.icy?.stop()
         } catch (_: Throwable) {
         }
@@ -2953,6 +3362,12 @@ class DesktopBackend : UiActions {
         }
         try {
             scrobbleEngine.shutdown()
+        } catch (_: Throwable) {
+        }
+        try {
+            resetSrm(clearMetadata = false)
+            srmExecutor?.shutdownNow()
+            srmExecutor = null
         } catch (_: Throwable) {
         }
         try {

@@ -10,6 +10,8 @@ import net.programmierecke.radiodroid2.station.live.metadata.discovery.Discovery
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoverySecurity;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryTrack;
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlaySynchronizer;
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlayTimeline;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.StationFacts;
 
 import okhttp3.HttpUrl;
@@ -82,17 +84,41 @@ public final class ScrobbleRadioService {
      * Fetches and parses the connector response. Returns null when the source
      * is unreachable, returns a stale/invalid payload, is filtered by the
      * connector's filters, or would require unproven audio identity.
+     *
+     * <p>The {@code kexp} connector is handled by the buffered-audio timeline
+     * ({@link KexpPlayTimeline} + {@link KexpPlaySynchronizer}); it is refused
+     * here so that no second KEXP decision path exists.</p>
      */
     public DiscoveryTrack fetch(DiscoveryRegistry.Entry entry, DesktopStation station, long now) {
         if (entry == null || station == null) return null;
+        if ("kexp".equals(entry.kind)) return null;
+        HttpUrl endpoint = entry.endpoint;
+        HttpUrl stream = HttpUrl.parse(station.getPlaybackUrl());
+        if (stream == null) return null;
+        String text = fetchBody(entry);
+        if (text == null) return null;
+        DiscoveryTrack track = DiscoveryParsers.parse(entry.kind, lastContentType, text, stream,
+                entry.identity, now, entry.config);
+        if (track == null || track.requiresAudioIdentity || !track.fresh(now)) return null;
+        return track;
+    }
+
+    /** Content type of the last {@link #fetchBody} response (diagnostics only). */
+    private String lastContentType = "";
+
+    /**
+     * Fetches the connector endpoint's raw body with the shared transport
+     * rules (HTTPS-only, allowed host, bounded size, JSON/XML/HTML types).
+     * Returns null when the endpoint is unreachable or the payload invalid.
+     */
+    public String fetchBody(DiscoveryRegistry.Entry entry) {
+        if (entry == null) return null;
         HttpUrl endpoint = entry.endpoint;
         if (!endpoint.isHttps()) return null;
         if (!DiscoverySecurity.allowedUrl(endpoint.newBuilder().query(null).build())
                 && !DiscoverySecurity.allowedUrl(endpoint)) {
             return null;
         }
-        HttpUrl stream = HttpUrl.parse(station.getPlaybackUrl());
-        if (stream == null) return null;
         OkHttpClient client = baseClient.newBuilder()
                 .callTimeout(12, TimeUnit.SECONDS)
                 .connectTimeout(8, TimeUnit.SECONDS)
@@ -111,6 +137,7 @@ public final class ScrobbleRadioService {
             if (!response.isSuccessful() || response.body() == null) return null;
             String type = response.header("Content-Type", "");
             if (type == null) type = "";
+            lastContentType = type;
             String mime = type.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
             if (!mime.startsWith("application/json") && !mime.startsWith("application/xml")
                     && !mime.startsWith("text/xml") && !mime.startsWith("text/html")
@@ -121,11 +148,7 @@ public final class ScrobbleRadioService {
             ResponseBody body = response.body();
             if (body.contentLength() > MAX_BYTES) return null;
             if (body.source().request(MAX_BYTES + 1)) return null;
-            String text = body.string();
-            DiscoveryTrack track = DiscoveryParsers.parse(entry.kind, type, text, stream,
-                    entry.identity, now, entry.config);
-            if (track == null || track.requiresAudioIdentity || !track.fresh(now)) return null;
-            return track;
+            return body.string();
         } catch (IOException unavailable) {
             return null;
         } catch (RuntimeException invalidPayload) {

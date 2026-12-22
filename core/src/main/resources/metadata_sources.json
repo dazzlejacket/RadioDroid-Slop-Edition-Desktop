@@ -5,15 +5,19 @@
       "id": "kexp",
       "kind": "kexp",
       "identity": "kexp",
-      "endpoint": "https://api.kexp.org/v2/plays/?limit=1",
+      "endpoint": "https://api.kexp.org/v2/plays/?limit=5&format=json",
       "streams": [
         "http://live-aacplus-64.kexp.org/kexp64.aac",
         "https://live-aacplus-64.kexp.org/kexp64.aac",
         "https://kexp.streamguys1.com/kexp64.aac",
-        "https://kexp.streamguys1.com/kexp160.aac"
+        "https://kexp.streamguys1.com/kexp160.aac",
+        "https://kexp-mp3-128.streamguys1.com/kexp128.mp3"
+      ],
+      "homepages": [
+        "kexp.org"
       ],
       "documentation": "https://api.kexp.org/v2/",
-      "note": "Station-owned play log; old and future entries rejected. No station-name matching."
+      "note": "Station-owned 5-play timeline synchronized with buffered audio; old, future and airbreak entries handled cleanly."
     },
     {
       "id": "chirp",
@@ -56,8 +60,14 @@
       "identity": "11/melodia",
       "endpoint": "https://api.instant.audio/data/playlist/11/melodia",
       "streams": [
+        "https://master.letio.com/io/?gs=7000&idCDN=90&try=0&type=segments.m3u8",
+        "https://master.letio.com/io/?gs=7000&idCDN=60&try=0&type=segments.m3u8",
+        "https://master.letio.com/io/?gs=7000&idCDN=50&try=0&type=segments.m3u8",
         "https://r90.letio.com/io/?gs=7000&type=master.m3u8",
         "https://c60.letio.com/ShoutcastProxy.ashx?ids=7000"
+      ],
+      "homepages": [
+        "melodiastereo.com"
       ],
       "documentation": "https://api.instant.audio/data/playlist/11/melodia",
       "note": "Exact measured endpoint explicitly authorized by the owner 2026-10-31. Public but undocumented; no extrapolated station mappings. Poll no more than once per minute. Unverified audio timing; no song scrobbles."

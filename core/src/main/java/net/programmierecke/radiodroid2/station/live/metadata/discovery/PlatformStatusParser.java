@@ -43,18 +43,9 @@ final class PlatformStatusParser {
                     DiscoveryParsers.text(song, "title"), stamp, false, deadline);
         }
         if (identity.isEmpty()) return null;
-        if (kind.equals("kexp") && identity.equals("kexp")) {
-            JSONArray rows = new JSONObject(body).getJSONArray("results");
-            if (rows.length() != 1) return null;
-            JSONObject row = rows.getJSONObject(0);
-            if (!"trackplay".equals(row.optString("play_type"))) return null;
-            String artist = DiscoveryParsers.text(row, "artist");
-            String title = DiscoveryParsers.text(row, "song");
-            long stamp = DiscoveryParsers.timestamp(row.optString("airdate"));
-            if (artist.trim().isEmpty() || title.trim().isEmpty() || stamp <= 0) return null;
-            String album = DiscoveryParsers.text(row, "album");
-            return new DiscoveryTrack(artist, title, stamp).withAlbum(album, kexpCover(row, album));
-        }
+        // "kexp" is deliberately not handled here: the 5-play timeline and the
+        // buffered-audio selection live in KexpPlayTimeline/KexpPlaySynchronizer,
+        // and the backend routes the kexp connector through them.
         if (kind.equals("chirp") && identity.equals("chirp")) {
             JSONArray rows = new JSONObject(body).getJSONArray("docs");
             if (rows.length() != 1) return null;
@@ -79,20 +70,6 @@ final class PlatformStatusParser {
             return latest;
         }
         return null;
-    }
-
-    private static String kexpCover(JSONObject row, String album) {
-        if (album.trim().isEmpty()) return "";
-        String uuid = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-        String releaseId = DiscoveryParsers.text(row, "release_id");
-        String image = DiscoveryParsers.text(row, "image_uri");
-        if (releaseId.matches(uuid)
-                && image.matches("https://coverartarchive\\.org/release/" + releaseId + "/[0-9]+-500\\.jpg")) {
-            return image;
-        }
-        String groupId = DiscoveryParsers.text(row, "release_group_id");
-        return groupId.matches(uuid)
-                ? "https://coverartarchive.org/release-group/" + groupId + "/front-500" : "";
     }
 
     private static DiscoveryTrack timestampedSong(JSONObject row, String artistKey, String titleKey,
