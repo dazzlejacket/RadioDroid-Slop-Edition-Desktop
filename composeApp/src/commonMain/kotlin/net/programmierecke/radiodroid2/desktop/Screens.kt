@@ -496,8 +496,11 @@ internal fun ScheduledScreen(state: UiState, actions: UiActions) {
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text("Schedules save the raw stream and a .cue.txt track timeline. Timers run while RadioDroid Desktop is running (unlike Android's system alarms).",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Schedules save the raw stream (progressive and HLS) with a .cue.txt track timeline. " +
+                state.osSchedulingNote.ifBlank { "Timers run while RadioDroid Desktop is running." },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(10.dp))
         if (state.schedules.isEmpty()) {
             EmptyState(Icons.Filled.Mic, "No scheduled recordings",

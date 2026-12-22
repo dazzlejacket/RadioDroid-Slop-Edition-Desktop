@@ -282,6 +282,9 @@ class DesktopBackend : UiActions {
 
     private val vlc = VlcAudioPlayer(vlcListener)
     private val scrobbleEngine = ScrobbleEngine(http, scrobbleListener)
+    private val osScheduler = OsRecordingScheduler()
+    @Volatile
+    private var osSchedulerNote = ""
 
     private val generationCounter = AtomicLong(0)
     private val artworkCounter = AtomicLong(0)
@@ -381,7 +384,8 @@ class DesktopBackend : UiActions {
             vlcAvailable = vlcOk && vlc.available,
             vlcBackend = vlc.backendDescription,
             vlcError = vlc.initializationError,
-            srmEngineAvailable = vlc.srmEngineAvailable
+            srmEngineAvailable = vlc.srmEngineAvailable,
+            osSchedulingNote = OsRecordingScheduler.describe(osScheduler, registeredOsTaskCount())
         )
 
         startTicker()
@@ -3274,7 +3278,76 @@ class DesktopBackend : UiActions {
             }
             store.saveSchedules(schedules)
         }
+        registerOsTask(scheduleUidOrNull(schedules, schedule.uid))
         update { it.copy(schedules = schedulesUi(), statusMessage = "Recording schedule saved") }
+    }
+
+    /** The uid of the schedule that was just saved (newest match). */
+    private fun scheduleUidOrNull(schedules: List<ScheduledRecording>, uid: Int): Int {
+        if (uid != 0) return uid
+        return schedules.maxByOrNull { it.createdAt }?.uid ?: schedules.maxOfOrNull { it.uid } ?: 0
+    }
+
+    /**
+     * Registers the firing times of a schedule with the operating system, so
+     * the recording happens even when the desktop app is closed. On a
+     * development run (no packaged executable) the in-app timers remain the
+     * only mechanism and the note says so.
+     */
+    private fun registerOsTask(uid: Int) {
+        if (uid <= 0) return
+        synchronized(this) {
+            val schedule = synchronized(dataLock) { schedules.firstOrNull { it.uid == uid } } ?: return
+            if (!schedule.enabled || !schedule.isUsable()) {
+                unregisterOsTask(uid)
+                return
+            }
+            if (osScheduler.canRegister()) {
+                val error = osScheduler.register(schedule, java.time.ZoneId.systemDefault())
+                osSchedulerNote = if (error == null) {
+                    "The OS task is registered (${osScheduler.taskName(uid)}); the recording fires " +
+                        "even when the app is closed."
+                } else {
+                    "The OS task could not be registered: $error"
+                }
+                diagnostics.summary("Schedule", "os_task", mapOf(
+                    "uid" to uid.toString(),
+                    "result" to if (error == null) "registered" else "failed"
+                ))
+            } else {
+                osSchedulerNote = OsRecordingScheduler.describe(osScheduler, registeredOsTaskCount())
+            }
+            update { s -> s.copy(osSchedulingNote = osSchedulerNote) }
+        }
+    }
+
+    private fun unregisterOsTask(uid: Int) {
+        if (uid <= 0) return
+        if (!osScheduler.canRegister()) return
+        val error = osScheduler.unregister(uid)
+        if (error != null) {
+            diagnostics.summary("Schedule", "os_task", mapOf(
+                "uid" to uid.toString(), "result" to "unregister-failed"
+            ))
+        } else {
+            diagnostics.summary("Schedule", "os_task", mapOf(
+                "uid" to uid.toString(), "result" to "unregistered"
+            ))
+        }
+    }
+
+    /** How many OS tasks of the current schedules are registered. */
+    fun registeredOsTaskCount(): Int {
+        if (!osScheduler.canRegister()) return 0
+        val uids = synchronized(dataLock) { schedules.map { it.uid } }
+        return uids.count { osScheduler.registered(it) }
+    }
+
+    /** The OS scheduling status for the settings screen. */
+    fun osSchedulingDescription(): String {
+        return osSchedulerNote.ifBlank {
+            OsRecordingScheduler.describe(osScheduler, registeredOsTaskCount())
+        }
     }
 
     override fun deleteSchedule(uid: Int) {
@@ -3283,6 +3356,7 @@ class DesktopBackend : UiActions {
             schedules.removeAll { it.uid == uid }
             store.saveSchedules(schedules)
         }
+        unregisterOsTask(uid)
         update { it.copy(schedules = schedulesUi(), statusMessage = "Recording schedule deleted") }
     }
 
@@ -3291,6 +3365,7 @@ class DesktopBackend : UiActions {
             schedules.firstOrNull { it.uid == uid }?.enabled = enabled
             store.saveSchedules(schedules)
         }
+        registerOsTask(uid)
         update { it.copy(schedules = schedulesUi()) }
     }
 

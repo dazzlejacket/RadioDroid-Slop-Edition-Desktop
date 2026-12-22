@@ -474,8 +474,11 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("The desktop records progressive streams (MP3, AAC, Ogg, FLAC) and HLS playlists (TS, fMP4, AAC) into the recordings/ folder with a .cue.txt track timeline, plays recordings back through libVLC, keeps a rolling on-disk time shift for the −15 s rewind and 'Save part of the stream', and writes the pre-recorded seconds in front of a recording. Scheduled recordings persist and run while the app is running.",
+                Text("The desktop records progressive streams (MP3, AAC, Ogg, FLAC) and HLS playlists (TS, fMP4, AAC) into the recordings/ folder with a .cue.txt track timeline, plays recordings back through libVLC, keeps a rolling on-disk time shift for the −15 s rewind and 'Save part of the stream', and writes the pre-recorded seconds in front of a recording.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Text(state.osSchedulingNote.ifBlank { "Scheduled recordings persist and run while the app is running." },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { actions.selectTab(AppTab.RECORDINGS) }, shape = RoundedCornerShape(50)) {

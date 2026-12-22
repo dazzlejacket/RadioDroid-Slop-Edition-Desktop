@@ -24,10 +24,22 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
+import kotlin.system.exitProcess
 import androidx.compose.ui.window.rememberWindowState
 
 @OptIn(ExperimentalComposeUiApi::class)
-fun main() = application {
+fun main(args: Array<String>) {
+    // Headless capture mode: an OS-scheduled recording task launches the
+    // packaged executable with --headless-record <uid>. No window opens; the
+    // process records the schedule, writes the file, the cue sheet and the
+    // result, and exits.
+    val headlessUid = parseHeadlessUid(args)
+    if (headlessUid != null) {
+        parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
+        exitProcess(HeadlessRecorder.run(headlessUid))
+    }
+    parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
+    application {
     val backend = remember { DesktopBackend() }
     val state by backend.state.collectAsState()
     var mainVisible by remember { mutableStateOf(true) }
@@ -180,6 +192,25 @@ fun main() = application {
             MiniPlayerContent(state, backend)
         }
     }
+    }
+}
+
+private fun parseHeadlessUid(args: Array<String>): Int? {
+    for (index in args.indices) {
+        if (args[index] == "--headless-record" && index + 1 < args.size) {
+            return args[index + 1].toIntOrNull()
+        }
+    }
+    return null
+}
+
+private fun parseDataDir(args: Array<String>): String? {
+    for (index in args.indices) {
+        if (args[index] == "--data-dir" && index + 1 < args.size) {
+            return args[index + 1]
+        }
+    }
+    return null
 }
 
 private fun handleMediaKey(event: KeyEvent, backend: DesktopBackend): Boolean {

@@ -308,7 +308,9 @@ data class UiState(
     /** The Radio Browser directory statistics. */
     val statistics: StatisticsUi = StatisticsUi(),
     /** The in-app log viewer. */
-    val diagnostics: DiagnosticsState = DiagnosticsState()
+    val diagnostics: DiagnosticsState = DiagnosticsState(),
+    /** The OS scheduling status of the recording schedules. */
+    val osSchedulingNote: String = ""
 )
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
