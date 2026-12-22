@@ -1,0 +1,76 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=45s search='Radio Paradise' match='Radio Paradise Main Mix' index=0 minScrobble=20s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-3942894877082498868
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=119
+LIVE_CHECK directory stations=52 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[1] name='Radio Paradise Mellow Mix 320k AAC' subtitle='alternative, california, eclectic À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[2] name='Radio Paradise Rock Mix FLAC' subtitle='alternative, california, eclectic À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[3] name='Radio Paradise Main Mix 128 AAC' subtitle='california, eclectic, free À The United States Of America À AAC 128 kbps' hls=false
+LIVE_CHECK station[4] name='Radio Paradise Serenity - FLAC' subtitle='ambiant, concentration, electroacoustic À The United States Of America À FLAC' hls=false
+LIVE_CHECK station[5] name='Radio Paradise Mellow Mix FLAC' subtitle='alternative, california, eclectic À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[6] name='Radio Paradise World/Etc Mix 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[7] name='Radio paradise Beyond FLAC+meta' subtitle='alternative, electronic, folk À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[8] name='Radio Paradise Main Mix 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[9] name='Radio Paradise Main Mix FLAC+Meta' subtitle='california, eclectic, free À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK selected name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps'
+LIVE_CHECK history+ t=1s station='Radio Paradise Main Mix (EU) 320k AAC' artist='Radiohead' title='Jigsaw Falling Into Place' album='' source=STREAM rule='artist_track_separator'
+LIVE_CHECK t=1s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=0s min=20s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=218021 decodedAudio=1 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[no connector for selected station] capture=[]
+LIVE_CHECK scrobble+ t=2s service='Last.fm' action='Now playing' artist='Radiohead' title='Jigsaw Falling Into Place' status=accepted detail='Now playing accepted'
+LIVE_CHECK scrobble+ t=2s service='ListenBrainz' action='Now playing' artist='Radiohead' title='Jigsaw Falling Into Place' status=accepted detail='Now playing accepted'
+LIVE_CHECK recording start requested t=3s note='Starting recorder...'
+LIVE_CHECK t=5s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=3s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=584274 decodedAudio=487 audioBuffersPlayed=243 inputBitrate=0.03744636] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=10s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=8s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=779742 decodedAudio=913 audioBuffersPlayed=456 inputBitrate=0.040842585] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=15s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=13s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=986793 decodedAudio=1359 audioBuffersPlayed=679 inputBitrate=0.04237756] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=20s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=18s min=20s history=1 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1183709 decodedAudio=1783 audioBuffersPlayed=891 inputBitrate=0.04368956] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK scrobble+ t=22s service='Last.fm' action='Scrobble' artist='Radiohead' title='Jigsaw Falling Into Place' status=accepted detail='Scrobble accepted'
+LIVE_CHECK scrobble+ t=22s service='ListenBrainz' action='Scrobble' artist='Radiohead' title='Jigsaw Falling Into Place' status=accepted detail='Listen accepted'
+LIVE_CHECK t=25s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=23s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1380624 decodedAudio=2203 audioBuffersPlayed=1101 inputBitrate=0.042545024] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK recording stop requested t=30s bytes=1452413
+LIVE_CHECK t=30s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=28s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1592019 decodedAudio=2655 audioBuffersPlayed=1327 inputBitrate=0.043213308] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=35s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=33s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1788935 decodedAudio=3085 audioBuffersPlayed=1542 inputBitrate=0.03470717] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=40s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=38s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1980059 decodedAudio=3499 audioBuffersPlayed=1749 inputBitrate=0.040489584] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=45s state=Playing title='Jigsaw Falling Into Place' artist='Radiohead' source=STREAM/verified listened=43s min=20s history=1 tracks=1 artwork=true scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=2176974 decodedAudio=3927 audioBuffersPlayed=1963 inputBitrate=0.042236097] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_RECORDING_PLAYBACK ok=true state=Playing diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=145408 decodedAudio=301 audioBuffersPlayed=150 inputBitrate=0.040117532]
+LIVE_RECORDING_RESULT ok=true file='LiveCheck Programme - Radiohead - Jigsaw Falling Into Place (2026-12-21_21-25-15).aac' bytes=1477029 container=aac timeline=1 cue='REM GENRE RadioDroid | REM COMMENT the songs of a recording of RadioDroid | FILE "LiveCheck Programme - Radiohead - Jigsaw Falling Into Place (2026-12-21_21-25-15).aac" WAVE |   TRACK 01 AUDIO |     TITLE "Jigsaw Falling Into Place" |     PERFORMER "Radiohead"' playOk=true
+LIVE_PARITY_RESULT ok=true importedOk=true note='Imported 2 stations from URL playlist (m3u); skipped 0' folderOk=true removeOk=true importedCount=1
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favorites, 1 history entries, 0 metadata sources, 0 folders and 0 schedules to live-check.rdbackup' imported='Imported 1 favorites, 0 imported stations, 0 history entries, 0 metadata sources, 0 folders, 0 schedules, 0 alarms and 8 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=1 removed=true restored=true historyAfter=1
+LIVE_CHECK final state=Stopped title='' artist='' album='' source=/ rule=
+LIVE_CHECK seenStates=[Playing]
+LIVE_CHECK seenTracks=[Radiohead - Jigsaw Falling Into Place]
+LIVE_CHECK capturedScrobbles=[lastfm-nowplaying host=127.0.0.1:50353 query=api_key=[redacted]&artist=Radiohead&format=json&method=track.updateNowPlaying&sk=[redacted]&timestamp=1797906313&track=Jigsaw%20Falling%20Into%20Place&api_sig=[redacted] body=, listenbrainz-nowplaying host=127.0.0.1:50353 query= body={"payload":[{"track_metadata":{"artist_name":"Radiohead","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Jigsaw Falling Into Place"}}],"listen_type":"playing_now"}, lastfm-scrobble host=127.0.0.1:50353 query=api_key=[redacted]&artist=Radiohead&format=json&method=track.scrobble&sk=[redacted]&timestamp=1797906313&track=Jigsaw%20Falling%20Into%20Place&api_sig=[redacted] body=, listenbrainz-single host=127.0.0.1:50353 query= body={"payload":[{"listened_at":1797906313,"track_metadata":{"artist_name":"Radiohead","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Jigsaw Falling Into Place"}}],"listen_type":"single"}]
+LIVE_CHECK scrobbleRecords=4
+LIVE_CHECK discovery=[no connector for selected station]
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=true customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=1 maxListened=43 maxInputBytes=2176974 maxDecodedAudio=3927 maxBuffersPlayed=1963 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=4 backupOk=true recordingCheck=true recordingOk=true recordingPlayOk=true parityCheck=true parityOk=true capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1] duration=47s
+
+BUILD SUCCESSFUL in 58s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

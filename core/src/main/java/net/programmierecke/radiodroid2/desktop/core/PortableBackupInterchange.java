@@ -16,6 +16,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording;
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig;
 
 import org.json.JSONArray;
@@ -60,15 +61,36 @@ public final class PortableBackupInterchange {
         public final List<HistoryEntry> history;
         public final Map<String, StationMetadataConfig> customConfigs;
         public final DesktopSettings settings;
+        public final List<FavoriteFolder> folders;
+        public final Map<String, String> folderAssignments;
+        public final List<DesktopStation> importedStations;
+        public final List<ScheduledRecording> schedules;
+        public final List<DesktopAlarm> alarms;
 
         public ExportContent(List<DesktopStation> favorites, List<HistoryEntry> history,
                              Map<String, StationMetadataConfig> customConfigs,
                              DesktopSettings settings) {
+            this(favorites, history, customConfigs, settings, null, null, null, null, null);
+        }
+
+        public ExportContent(List<DesktopStation> favorites, List<HistoryEntry> history,
+                             Map<String, StationMetadataConfig> customConfigs,
+                             DesktopSettings settings, List<FavoriteFolder> folders,
+                             Map<String, String> folderAssignments,
+                             List<DesktopStation> importedStations,
+                             List<ScheduledRecording> schedules, List<DesktopAlarm> alarms) {
             this.favorites = favorites == null ? Collections.<DesktopStation>emptyList() : favorites;
             this.history = history == null ? Collections.<HistoryEntry>emptyList() : history;
             this.customConfigs = customConfigs == null
                     ? Collections.<String, StationMetadataConfig>emptyMap() : customConfigs;
             this.settings = settings == null ? new DesktopSettings() : settings;
+            this.folders = folders == null ? Collections.<FavoriteFolder>emptyList() : folders;
+            this.folderAssignments = folderAssignments == null
+                    ? Collections.<String, String>emptyMap() : folderAssignments;
+            this.importedStations = importedStations == null
+                    ? Collections.<DesktopStation>emptyList() : importedStations;
+            this.schedules = schedules == null ? Collections.<ScheduledRecording>emptyList() : schedules;
+            this.alarms = alarms == null ? Collections.<DesktopAlarm>emptyList() : alarms;
         }
     }
 
@@ -87,7 +109,12 @@ public final class PortableBackupInterchange {
     /** Decoded content of an imported backup. */
     public static final class ImportResult {
         public final List<DesktopStation> favorites = new ArrayList<>();
+        public final List<DesktopStation> importedStations = new ArrayList<>();
         public final List<HistoryEntry> history = new ArrayList<>();
+        public final List<FavoriteFolder> folders = new ArrayList<>();
+        public final Map<String, String> folderAssignments = new LinkedHashMap<>();
+        public final List<ScheduledRecording> schedules = new ArrayList<>();
+        public final List<DesktopAlarm> alarms = new ArrayList<>();
         public final Map<String, StationMetadataConfig> customConfigs = new LinkedHashMap<>();
         public final SettingsPatch settings = new SettingsPatch();
         public final List<String> notes = new ArrayList<>();
@@ -108,15 +135,36 @@ public final class PortableBackupInterchange {
 
             JSONArray favourites = new JSONArray();
             JSONArray stations = new JSONArray();
+            Set<String> exportedKeys = new LinkedHashSet<>();
             for (DesktopStation station : source.favorites) {
                 if (station == null || station.getName().isEmpty()) continue;
                 favourites.put(stationToAndroidJson(station));
-                stations.put(stationToEntityJson(station));
+                String folderId = source.folderAssignments.get(station.key());
+                stations.put(stationToEntityJson(station, true, true, folderId));
+                exportedKeys.add(station.key().toLowerCase(Locale.ROOT));
+            }
+            for (DesktopStation station : source.importedStations) {
+                if (station == null || station.getName().isEmpty()) continue;
+                String key = station.key().toLowerCase(Locale.ROOT);
+                if (!exportedKeys.add(key)) continue;
+                String folderId = source.folderAssignments.get(station.key());
+                stations.put(stationToEntityJson(station, false, true, folderId));
             }
             root.put("favourites", favourites);
             root.put("listeningHistory", new JSONArray());
             root.put("stations", stations);
-            root.put("folders", new JSONArray());
+
+            JSONArray folderArray = new JSONArray();
+            for (FavoriteFolder folder : source.folders) {
+                if (folder == null || folder.id.isEmpty()) continue;
+                folderArray.put(new JSONObject()
+                        .put("id", folder.id)
+                        .put("name", folder.name)
+                        .put("parentId", folder.parentId == null ? JSONObject.NULL : folder.parentId)
+                        .put("sortOrder", folder.sortOrder)
+                        .put("createdAt", folder.createdAt));
+            }
+            root.put("folders", folderArray);
 
             JSONArray songHistory = new JSONArray();
             for (HistoryEntry entry : source.history) {
@@ -135,7 +183,19 @@ public final class PortableBackupInterchange {
                 songHistory.put(item);
             }
             root.put("songHistory", songHistory);
-            root.put("recordingSchedules", new JSONArray());
+            JSONArray scheduleArray = new JSONArray();
+            for (ScheduledRecording schedule : source.schedules) {
+                if (schedule != null && schedule.isUsable()) scheduleArray.put(schedule.toJson());
+            }
+            root.put("recordingSchedules", scheduleArray);
+            JSONArray alarmArray = new JSONArray();
+            for (DesktopAlarm alarm : source.alarms) {
+                if (alarm != null && (!alarm.stationKey.isEmpty() || !alarm.streamUrl.isEmpty())) {
+                    alarmArray.put(alarm.toJson());
+                }
+            }
+            // Desktop extension; Android's PortableBackupFormat ignores unknown root fields.
+            root.put("desktopAlarms", alarmArray);
             root.put("settings", settingsToJson(source.settings, source.customConfigs));
 
             ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
@@ -228,6 +288,8 @@ public final class PortableBackupInterchange {
         if (portable) {
             parseStations(root, result);
             parseSongHistory(root, result);
+            parseFolders(root, result);
+            parseSchedulesAndAlarms(root, result);
             if (root.has("encryptedCredentials") && !root.isNull("encryptedCredentials")) {
                 result.credentialsSkipped = true;
                 result.notes.add("Android credentials were not imported. Sign in again on this device.");
@@ -264,12 +326,64 @@ public final class PortableBackupInterchange {
             for (int i = 0; i < stations.length(); i++) {
                 JSONObject object = stations.optJSONObject(i);
                 if (object == null) continue;
-                if (!object.optBoolean("favourite", false) && !object.optBoolean("imported", false)) {
-                    continue;
-                }
+                boolean isFavorite = object.optBoolean("favourite", false);
+                boolean isImported = object.optBoolean("imported", false);
+                if (!isFavorite && !isImported) continue;
                 DesktopStation station = stationFromEntityJson(object);
                 if (station == null) continue;
-                addUnique(result.favorites, station, keys, streams);
+                String folderId = object.isNull("folderId") ? "" : object.optString("folderId", "").trim();
+                if (!folderId.isEmpty()) result.folderAssignments.put(station.key(), folderId);
+                if (isFavorite) {
+                    addUnique(result.favorites, station, keys, streams);
+                }
+                if (isImported && !isFavorite) {
+                    addUnique(result.importedStations, station, new LinkedHashSet<>(), new LinkedHashSet<>());
+                }
+            }
+        }
+    }
+
+    private static void parseFolders(JSONObject root, ImportResult result) throws JSONException {
+        JSONArray folders = root.optJSONArray("folders");
+        if (folders == null) return;
+        if (folders.length() > 5000) throw new JSONException("Too many folders");
+        Set<String> ids = new LinkedHashSet<>();
+        for (int i = 0; i < folders.length(); i++) {
+            FavoriteFolder folder = FavoriteFolder.fromJson(folders.optJSONObject(i));
+            if (folder != null && ids.add(folder.id)) result.folders.add(folder);
+        }
+        // Drop references to parents that are not present in the backup.
+        for (FavoriteFolder folder : result.folders) {
+            if (folder.parentId != null && !ids.contains(folder.parentId)) folder.parentId = null;
+        }
+        for (Map.Entry<String, String> e : new ArrayList<>(result.folderAssignments.entrySet())) {
+            if (!ids.contains(e.getValue())) result.folderAssignments.remove(e.getKey());
+        }
+    }
+
+    private static void parseSchedulesAndAlarms(JSONObject root, ImportResult result) throws JSONException {
+        JSONArray schedules = root.optJSONArray("recordingSchedules");
+        if (schedules != null && schedules.length() <= 1000) {
+            for (int i = 0; i < schedules.length(); i++) {
+                JSONObject o = schedules.optJSONObject(i);
+                if (o == null) continue;
+                ScheduledRecording schedule = ScheduledRecording.fromJson(o);
+                if (schedule.isUsable()) {
+                    schedule.uid = 0;
+                    result.schedules.add(schedule);
+                }
+            }
+        }
+        JSONArray alarms = root.optJSONArray("desktopAlarms");
+        if (alarms != null && alarms.length() <= 1000) {
+            for (int i = 0; i < alarms.length(); i++) {
+                JSONObject o = alarms.optJSONObject(i);
+                if (o == null) continue;
+                DesktopAlarm alarm = DesktopAlarm.fromJson(o);
+                if (!alarm.stationKey.isEmpty() || !alarm.streamUrl.isEmpty()) {
+                    alarm.id = 0;
+                    result.alarms.add(alarm);
+                }
             }
         }
     }
@@ -508,10 +622,12 @@ public final class PortableBackupInterchange {
         return object;
     }
 
-    private static JSONObject stationToEntityJson(DesktopStation station) throws JSONException {
+    private static JSONObject stationToEntityJson(DesktopStation station, boolean favourite,
+                                                  boolean imported, String folderId)
+            throws JSONException {
         JSONObject object = new JSONObject();
         String uuid = station.getId().trim();
-        object.put("stationUuid", uuid.isEmpty() ? (station.getPlaybackUrl().startsWith("http") ? "" : uuid) : uuid);
+        object.put("stationUuid", uuid.isEmpty() ? "" : uuid);
         object.put("name", station.getName());
         object.put("streamUrl", station.getPlaybackUrl());
         object.put("homePageUrl", station.getHomepage());
@@ -532,14 +648,14 @@ public final class PortableBackupInterchange {
         object.put("hasGeoInfo", false);
         object.put("lastPlayedAt", 0L);
         object.put("addedAt", 0L);
-        object.put("favourite", true);
-        object.put("folderId", JSONObject.NULL);
+        object.put("favourite", favourite);
+        object.put("folderId", folderId == null || folderId.isEmpty() ? JSONObject.NULL : folderId);
         object.put("sortOrder", 0);
         object.put("group", "");
         object.put("xmPlaylistChannelId", "");
         object.put("xmPlaylistChannelNumber", "");
         object.put("xtreamStreamId", "");
-        object.put("imported", uuid.isEmpty());
+        object.put("imported", imported);
         return object;
     }
 

@@ -18,27 +18,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessAlarm
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -50,23 +58,23 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -79,6 +87,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,49 +102,53 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
-private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF7CC4FA),
-    onPrimary = Color(0xFF00344F),
-    primaryContainer = Color(0xFF0A4C6E),
-    onPrimaryContainer = Color(0xFFCDE8FF),
-    secondary = Color(0xFFF2B84B),
-    onSecondary = Color(0xFF3F2A00),
-    secondaryContainer = Color(0xFF5A4100),
-    onSecondaryContainer = Color(0xFFFFDF9E),
-    background = Color(0xFF0E1318),
-    onBackground = Color(0xFFE2E6EB),
-    surface = Color(0xFF151B22),
-    onSurface = Color(0xFFE2E6EB),
-    surfaceVariant = Color(0xFF202832),
-    onSurfaceVariant = Color(0xFFB7C2CE),
-    outline = Color(0xFF5A6673),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005)
-)
-
+// Slop Edition palette, aligned with radiodroid-modern values/colors.xml and
+// Material 3 Expressive surface roles.
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF00658F),
+    primary = Color(0xFF125688),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFC9E7FF),
-    onPrimaryContainer = Color(0xFF001E2E),
-    secondary = Color(0xFF7A5900),
+    primaryContainer = Color(0xFFD3E4FF),
+    onPrimaryContainer = Color(0xFF001D34),
+    secondary = Color(0xFF1D6293),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFDF9E),
-    onSecondaryContainer = Color(0xFF271900),
-    background = Color(0xFFF7F9FC),
-    onBackground = Color(0xFF181C20),
+    secondaryContainer = Color(0xFFD3E4FF),
+    onSecondaryContainer = Color(0xFF001D34),
+    background = Color(0xFFF8F7FC),
+    onBackground = Color(0xFF1A1C1E),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF181C20),
-    surfaceVariant = Color(0xFFE4EAF0),
-    onSurfaceVariant = Color(0xFF41484F),
-    outline = Color(0xFF71787F),
+    onSurface = Color(0xFF1A1C1E),
+    surfaceVariant = Color(0xFFECEAF4),
+    onSurfaceVariant = Color(0xFF5F606B),
+    outline = Color(0xFF7A7C86),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF)
+)
+
+private val DarkScheme = darkColorScheme(
+    primary = Color(0xFF5AAAE0),
+    onPrimary = Color(0xFF232325),
+    primaryContainer = Color(0xFF2D3039),
+    onPrimaryContainer = Color(0xFFD7E8F8),
+    secondary = Color(0xFF9AC8E8),
+    onSecondary = Color(0xFF12212E),
+    secondaryContainer = Color(0xFF2B2D36),
+    onSecondaryContainer = Color(0xFFD7E8F8),
+    background = Color(0xFF121318),
+    onBackground = Color(0xFFE4E2E6),
+    surface = Color(0xFF1A1C22),
+    onSurface = Color(0xFFE4E2E6),
+    surfaceVariant = Color(0xFF2B2D36),
+    onSurfaceVariant = Color(0xFFC4C6D0),
+    outline = Color(0xFF8E9099),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005)
 )
 
 @Composable
@@ -153,10 +167,18 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
                 AppNavigationRail(state, actions)
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     when (state.tab) {
-                        AppTab.BROWSE -> BrowseScreen(state, actions)
+                        AppTab.STATIONS -> StationsScreen(state, actions)
                         AppTab.FAVORITES -> FavoritesScreen(state, actions)
                         AppTab.HISTORY -> HistoryScreen(state, actions)
+                        AppTab.ALARM -> AlarmScreen(state, actions)
                         AppTab.SETTINGS -> SettingsScreen(state, actions)
+                        AppTab.FOLDERS -> FoldersScreen(state, actions)
+                        AppTab.RECORDINGS -> RecordingsScreen(state, actions)
+                        AppTab.SCHEDULED -> ScheduledScreen(state, actions)
+                        AppTab.IMPORT -> ImportScreen(state, actions)
+                        AppTab.IMPORTED -> ImportedStationsScreen(state, actions)
+                        AppTab.ADD_STATION -> AddStationScreen(state, actions)
+                        AppTab.SEARCH -> SearchScreen(state, actions)
                     }
                 }
             }
@@ -172,54 +194,117 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
 
 @Composable
 private fun AppTopBar(state: UiState, actions: UiActions) {
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Filled.Radio,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("RadioDroid", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Radio, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    "Live internet radio - Radio Browser directory",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    state.tab.label,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
                 )
+                Spacer(Modifier.weight(1f))
+                val status = state.statusMessage
+                if (!status.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                status,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Dismiss message",
+                                modifier = Modifier.size(16.dp).clickable { actions.clearStatus() },
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
-            val status = state.statusMessage
-            if (!status.isNullOrBlank()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        }
+    }
+}
+
+private data class NavEntry(val tab: AppTab, val icon: ImageVector, val primary: Boolean)
+
+@Composable
+private fun AppNavigationRail(state: UiState, actions: UiActions) {
+    val entries = listOf(
+        NavEntry(AppTab.STATIONS, Icons.Filled.List, true),
+        NavEntry(AppTab.FAVORITES, Icons.Filled.Favorite, true),
+        NavEntry(AppTab.HISTORY, Icons.Filled.History, true),
+        NavEntry(AppTab.ALARM, Icons.Filled.AccessAlarm, true),
+        NavEntry(AppTab.SETTINGS, Icons.Filled.Tune, true),
+        NavEntry(AppTab.FOLDERS, Icons.Filled.Folder, false),
+        NavEntry(AppTab.RECORDINGS, Icons.Filled.Mic, false),
+        NavEntry(AppTab.SCHEDULED, Icons.Filled.LibraryMusic, false),
+        NavEntry(AppTab.IMPORT, Icons.Filled.FileDownload, false),
+        NavEntry(AppTab.IMPORTED, Icons.Filled.Storefront, false),
+        NavEntry(AppTab.ADD_STATION, Icons.Filled.Add, false),
+        NavEntry(AppTab.SEARCH, Icons.Filled.Search, false)
+    )
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier = Modifier.fillMaxHeight().width(216.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+        ) {
+            entries.forEachIndexed { index, entry ->
+                if (index == 5) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+                val selected = state.tab == entry.tab
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.padding(end = 8.dp)
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clickable {
+                        actions.selectTab(entry.tab)
+                    }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            status,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Spacer(Modifier.width(6.dp))
                         Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Dismiss message",
-                            modifier = Modifier.size(16.dp).clickable { actions.clearStatus() },
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            entry.icon,
+                            contentDescription = entry.tab.label,
+                            modifier = Modifier.size(if (entry.primary) 21.dp else 19.dp),
+                            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            entry.tab.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -228,39 +313,38 @@ private fun AppTopBar(state: UiState, actions: UiActions) {
     }
 }
 
-@Composable
-private fun AppNavigationRail(state: UiState, actions: UiActions) {
-    NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surface,
-        header = {
-            Spacer(Modifier.height(6.dp))
-        }
-    ) {
-        RailItem(AppTab.BROWSE, Icons.Filled.LibraryMusic, state, actions)
-        RailItem(AppTab.FAVORITES, Icons.Filled.Favorite, state, actions)
-        RailItem(AppTab.HISTORY, Icons.Filled.History, state, actions)
-        RailItem(AppTab.SETTINGS, Icons.Filled.Settings, state, actions)
+private fun countryFlag(code: String): String {
+    if (code.length != 2) return ""
+    val sb = StringBuilder()
+    for (c in code.uppercase()) {
+        if (c !in 'A'..'Z') return ""
+        val cp = 0x1F1E6 + (c - 'A')
+        val v = cp - 0x10000
+        sb.append(((v shr 10) + 0xD800).toChar())
+        sb.append(((v and 0x3FF) + 0xDC00).toChar())
     }
+    return sb.toString()
+}
+
+private fun stationSecondLine(station: StationUi): String {
+    val parts = ArrayList<String>()
+    if (station.bitrate > 0) parts.add("${station.bitrate} kbps")
+    val place = listOf(station.state, station.country).filter { it.isNotBlank() }.joinToString(", ")
+    if (place.isNotBlank()) parts.add(place)
+    if (station.language.isNotBlank()) parts.add(station.language.split(",", ";").take(2).joinToString(",") { it.trim() })
+    val flag = countryFlag(station.countryCode)
+    return (if (flag.isNotBlank()) "$flag " else "") + parts.joinToString(", ")
 }
 
 @Composable
-private fun RailItem(tab: AppTab, icon: ImageVector, state: UiState, actions: UiActions) {
-    NavigationRailItem(
-        selected = state.tab == tab,
-        onClick = { actions.selectTab(tab) },
-        icon = { Icon(icon, contentDescription = tab.label) },
-        label = { Text(tab.label) }
-    )
-}
-
-@Composable
-private fun BrowseScreen(state: UiState, actions: UiActions) {
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+private fun StationsScreen(state: UiState, actions: UiActions) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = { actions.search(it) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            shape = RoundedCornerShape(50),
             placeholder = { Text("Search live stations by name, genre, country...") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
@@ -273,19 +357,25 @@ private fun BrowseScreen(state: UiState, actions: UiActions) {
             keyboardOptions = KeyboardOptions.Default,
             keyboardActions = KeyboardActions(onSearch = { actions.search(state.searchQuery) })
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            BrowseChip(BrowseKind.TOP_CLICK, Icons.Filled.Whatshot, state, actions)
-            BrowseChip(BrowseKind.TOP_VOTE, Icons.Filled.TrendingUp, state, actions)
-            BrowseChip(BrowseKind.TRENDING, Icons.Filled.Public, state, actions)
-            Spacer(Modifier.weight(1f))
+            listOf(
+                BrowseKind.LOCAL, BrowseKind.TOP_CLICK, BrowseKind.TOP_VOTE,
+                BrowseKind.CHANGED_LATELY, BrowseKind.TRENDING
+            ).forEach { kind ->
+                FilterChip(
+                    selected = state.browseKind == kind,
+                    onClick = { actions.browse(kind) },
+                    label = { Text(kind.label, fontWeight = FontWeight.SemiBold) }
+                )
+            }
             if (!state.stationsMirror.isNullOrBlank()) {
                 Text(
-                    (if (state.stationsFromCache) "Cached result from " else "Live from ") + state.stationsMirror,
+                    (if (state.stationsFromCache) "Cached · " else "Live · ") + state.stationsMirror,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -295,15 +385,15 @@ private fun BrowseScreen(state: UiState, actions: UiActions) {
             }
         }
         if (state.stationsLoading) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         val error = state.stationsError
         if (!error.isNullOrBlank()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Surface(
-                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -320,17 +410,17 @@ private fun BrowseScreen(state: UiState, actions: UiActions) {
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         if (state.stations.isEmpty() && !state.stationsLoading) {
             EmptyState(
                 icon = Icons.Filled.Radio,
                 title = if (state.searchQuery.isNotBlank()) "No stations match your search" else "No stations loaded yet",
-                text = "Search the live Radio Browser directory or pick one of the top lists above."
+                text = "Search the live Radio Browser directory or pick a category above."
             )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
                 itemsIndexed(state.stations, key = { index, item -> "${item.key}#$index" }) { _, station ->
@@ -342,41 +432,41 @@ private fun BrowseScreen(state: UiState, actions: UiActions) {
 }
 
 @Composable
-private fun BrowseChip(kind: BrowseKind, icon: ImageVector, state: UiState, actions: UiActions) {
-    FilterChip(
-        selected = state.browseKind == kind,
-        onClick = { actions.browse(kind) },
-        label = { Text(kind.label) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) }
-    )
-}
-
-@Composable
-private fun FavoritesScreen(state: UiState, actions: UiActions) {
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Favourites", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "${state.favorites.size} saved",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+private fun SearchScreen(state: UiState, actions: UiActions) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = { actions.search(it) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(50),
+            placeholder = { Text("Search all live Radio Browser stations...") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (state.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { actions.search("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            keyboardActions = KeyboardActions(onSearch = { actions.search(state.searchQuery) })
+        )
+        Spacer(Modifier.height(8.dp))
+        if (state.stationsLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (!state.stationsError.isNullOrBlank()) {
+            Text(state.stationsError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        if (state.favorites.isEmpty()) {
-            EmptyState(
-                icon = Icons.Filled.FavoriteBorder,
-                title = "No favourites yet",
-                text = "Tap the heart on a station in Browse to keep it here."
-            )
+        Spacer(Modifier.height(6.dp))
+        if (state.stations.isEmpty() && !state.stationsLoading) {
+            EmptyState(Icons.Filled.Search, "Search RadioDroid",
+                "Type a station name, genre or country to search the live Radio Browser directory.")
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(state.favorites, key = { index, item -> "fav-${item.key}#$index" }) { _, station ->
+                itemsIndexed(state.stations, key = { index, item -> "search-${item.key}#$index" }) { _, station ->
                     StationCard(station, state, actions)
                 }
             }
@@ -385,184 +475,547 @@ private fun FavoritesScreen(state: UiState, actions: UiActions) {
 }
 
 @Composable
-private fun StationCard(station: StationUi, state: UiState, actions: UiActions) {
-    val isCurrent = state.nowPlaying.stationKey == station.key
-    val isPlayingThis = isCurrent && state.nowPlaying.isPlaying
-    val favorite = station.key in state.favoriteKeys
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        else MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+internal fun StationArtwork(station: StationUi, favorite: Boolean, size: Int = 56, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.size(size.dp)) {
+        Box(
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
         ) {
+            val bitmap = rememberImageFromFile(station.iconPath)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().padding(6.dp),
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Radio,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size((size * 0.5f).dp)
+                )
+            }
+        }
+        if (favorite) {
             Box(
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (isCurrent) Icons.Filled.MusicNote else Icons.Filled.Radio,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    Icons.Filled.Favorite,
+                    contentDescription = "Favorite",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(12.dp)
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    station.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (station.subtitle.isNotBlank()) {
-                    Text(
-                        station.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (station.hls) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Text(
-                        "HLS",
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-            IconButton(onClick = { actions.toggleFavorite(station.key) }) {
-                Icon(
-                    if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (favorite) "Remove favourite" else "Add favourite",
-                    tint = if (favorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = { actions.openMetadataEditor(station.key) }) {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "Metadata source",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.width(2.dp))
-            Button(
-                onClick = {
-                    if (isCurrent && (state.nowPlaying.isPlaying || state.nowPlaying.isPaused)) {
-                        actions.togglePlayPause()
-                    } else {
-                        actions.selectStation(station.key)
-                    }
-                },
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+        }
+        if (station.imported) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomStart).size(18.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (isPlayingThis) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    Icons.Filled.Storefront,
+                    contentDescription = "Imported",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(11.dp)
                 )
-                Spacer(Modifier.width(4.dp))
-                Text(if (isPlayingThis) "Pause" else if (isCurrent && state.nowPlaying.isPaused) "Resume" else "Play")
             }
         }
     }
 }
 
 @Composable
-private fun HistoryScreen(state: UiState, actions: UiActions) {
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+internal fun StationCard(station: StationUi, state: UiState, actions: UiActions) {
+    var expanded by remember(station.key) { mutableStateOf(false) }
+    val isCurrent = state.nowPlaying.stationKey == station.key
+    val isPlayingThis = isCurrent && state.nowPlaying.isPlaying
+    val favorite = station.key in state.favoriteKeys
+    val secondLine = stationSecondLine(station)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        else Color.Transparent
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StationArtwork(station, favorite)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f).clickable {
+                    if (isCurrent && (state.nowPlaying.isPlaying || state.nowPlaying.isPaused)) {
+                        actions.togglePlayPause()
+                    } else {
+                        actions.selectStation(station.key)
+                    }
+                }) {
+                    Text(
+                        station.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (secondLine.isNotBlank()) {
+                        Text(
+                            secondLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (station.tags.isNotBlank()) {
+                        Text(
+                            station.tags.replace(",", ", "),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (station.hls) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text("HLS", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(onClick = { actions.toggleFavorite(station.key) }) {
+                    Icon(
+                        if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (favorite) "Remove favorite" else "Add favorite",
+                        tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { actions.openMetadataEditor(station.key) }) {
+                    Icon(Icons.Filled.Tune, contentDescription = "Metadata source",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        if (isCurrent && (state.nowPlaying.isPlaying || state.nowPlaying.isPaused)) {
+                            actions.togglePlayPause()
+                        } else {
+                            actions.selectStation(station.key)
+                        }
+                    },
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(if (isPlayingThis) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isPlayingThis) "Pause" else if (isCurrent && state.nowPlaying.isPaused) "Resume" else "Play")
+                }
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Info,
+                        contentDescription = if (expanded) "Hide details" else "Station details",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (expanded) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 8.dp, bottom = 8.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Format: ${station.codec.ifBlank { "Audio" }}${if (station.bitrate > 0) " · ${station.bitrate} kbps" else ""}",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (station.country.isNotBlank()) Text("Country: ${station.country}", style = MaterialTheme.typography.bodySmall)
+                        if (station.language.isNotBlank()) Text("Language: ${station.language}", style = MaterialTheme.typography.bodySmall)
+                        if (station.tags.isNotBlank()) Text("Tags: ${station.tags}", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { actions.openMetadataEditor(station.key) }) {
+                                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Metadata source")
+                            }
+                            OutlinedButton(onClick = { actions.toggleFavorite(station.key) }) {
+                                Icon(if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (favorite) "Remove favorite" else "Add favorite")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun isInFolderBranch(folders: List<FolderUi>, assignmentId: String?, branchId: String?): Boolean {
+    if (branchId.isNullOrBlank()) return assignmentId.isNullOrBlank()
+    if (assignmentId.isNullOrBlank()) return false
+    var current: String? = assignmentId
+    val seen = HashSet<String>()
+    while (current != null && seen.add(current)) {
+        if (current == branchId) return true
+        current = folders.firstOrNull { it.id == current }?.parentId
+    }
+    return false
+}
+
+@Composable
+private fun FavoritesScreen(state: UiState, actions: UiActions) {
+    var newFolderOpen by remember { mutableStateOf(false) }
+    var pickerStation by remember { mutableStateOf<StationUi?>(null) }
+    val selectedFolder = state.selectedFolderId
+    val visible = if (selectedFolder == null) state.favorites else state.favorites.filter {
+        isInFolderBranch(state.folders, state.folderAssignments[it.key], selectedFolder)
+    }
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Listening history", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "${state.history.size} tracks",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Text("${state.favorites.size} saved", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold)
+            if (state.canUndoFavorite) {
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { actions.restoreLastRemovedFavorite() }) { Text("Undo") }
+            }
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(50)) {
+                Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("New folder")
+            }
+        }
+        if (state.folders.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = selectedFolder == null, onClick = { actions.selectFolder(null) },
+                    label = { Text("All") })
+                state.folders.forEach { folder ->
+                    FilterChip(
+                        selected = selectedFolder == folder.id,
+                        onClick = { actions.selectFolder(folder.id) },
+                        label = { Text(folder.path.ifBlank { folder.name }) }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (visible.isEmpty()) {
+            EmptyState(
+                icon = Icons.Filled.FavoriteBorder,
+                title = if (selectedFolder == null) "No favorites yet" else "This folder is empty",
+                text = if (selectedFolder == null) "Tap the heart on a station in Stations to keep it here."
+                else "Use the folder button on a favorite station to move it into this folder."
             )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                itemsIndexed(visible, key = { index, item -> "fav-${item.key}#$index" }) { _, station ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            StationCard(station, state, actions)
+                        }
+                        IconButton(onClick = { pickerStation = station }) {
+                            Icon(Icons.Filled.Folder, contentDescription = "Move to folder",
+                                tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (newFolderOpen) {
+        NewFolderDialog(state, actions, onDismiss = { newFolderOpen = false })
+    }
+    pickerStation?.let { station ->
+        FolderPickerDialog(station, state, actions, onDismiss = { pickerStation = null })
+    }
+}
+
+@Composable
+private fun NewFolderDialog(state: UiState, actions: UiActions, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var parentId by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New folder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FolderDropdown(state.folders, parentId) { parentId = it }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    actions.createFolder(name, parentId)
+                    onDismiss()
+                },
+                enabled = name.isNotBlank()
+            ) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun FolderDropdown(folders: List<FolderUi>, selected: String?, onSelect: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            val currentFolder = folders.firstOrNull { it.id == selected }
+            Text("Parent: " + (currentFolder?.let { it.path.ifBlank { it.name } } ?: "Top level"))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Top level") }, onClick = { selected.let { onSelect(null) }; open = false })
+            folders.forEach { folder ->
+                DropdownMenuItem(
+                    text = { Text(folder.path.ifBlank { folder.name }) },
+                    onClick = { onSelect(folder.id); open = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderPickerDialog(station: StationUi, state: UiState, actions: UiActions, onDismiss: () -> Unit) {
+    val current = state.folderAssignments[station.key]
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Folder for ${station.name}") },
+        text = {
+            Column(modifier = Modifier.width(420.dp).verticalScroll(rememberScrollState())) {
+                FolderPickRow("No folder (top level)", current.isNullOrBlank()) {
+                    actions.moveStationToFolder(station.key, null); onDismiss()
+                }
+                state.folders.forEach { folder ->
+                    FolderPickRow(folder.path.ifBlank { folder.name }, current == folder.id) {
+                        actions.moveStationToFolder(station.key, folder.id); onDismiss()
+                    }
+                }
+                if (state.folders.isEmpty()) {
+                    Text("No folders yet. Create one with New folder on the Favorites screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+private fun FolderPickRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (selected) Icons.Filled.Check else Icons.Filled.Folder, contentDescription = null,
+                modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label)
+        }
+    }
+}
+
+@Composable
+private fun FoldersScreen(state: UiState, actions: UiActions) {
+    var createOpen by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<FolderUi?>(null) }
+    var deleting by remember { mutableStateOf<FolderUi?>(null) }
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(plural(state.folders.size, "folder", "folders"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { createOpen = true }, shape = RoundedCornerShape(50)) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("New folder")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (state.folders.isEmpty()) {
+            EmptyState(Icons.Filled.Folder, "No folders yet",
+                "Folders group your favorite stations. They can be nested, and deleting a folder never deletes a station.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(state.folders, key = { it.id }) { folder ->
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(start = (12 + folder.depth * 20).dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f).clickable { actions.selectFolder(folder.id) }) {
+                                Text(folder.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("${folder.path} · ${folder.stationCount} station(s)", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { actions.selectFolder(folder.id) }) { Text("Open") }
+                            IconButton(onClick = { renaming = folder }) { Icon(Icons.Filled.Edit, contentDescription = "Rename folder") }
+                            IconButton(onClick = { deleting = folder }) { Icon(Icons.Filled.Delete, contentDescription = "Delete folder") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (createOpen) NewFolderDialog(state, actions, onDismiss = { createOpen = false })
+    renaming?.let { folder ->
+        var name by remember(folder.id) { mutableStateOf(folder.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename folder") },
+            text = {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Folder name") }, singleLine = true)
+            },
+            confirmButton = {
+                Button(onClick = { actions.renameFolder(folder.id, name); renaming = null }, enabled = name.isNotBlank()) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } }
+        )
+    }
+    deleting?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${folder.name}?") },
+            text = { Text("The folder is removed. Its stations and child folders move to the parent folder; no station is deleted.") },
+            confirmButton = {
+                Button(onClick = { actions.deleteFolder(folder.id); deleting = null }) { Text("Delete folder") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun HistoryScreen(state: UiState, actions: UiActions) {
+    var expandedKeys by remember { mutableStateOf(setOf<String>()) }
+    val groups = remember(state.history) {
+        val order = ArrayList<String>()
+        val map = HashMap<String, MutableList<HistoryUi>>()
+        for (item in state.history) {
+            val key = item.stationKey.ifBlank { item.stationName }
+            if (!map.containsKey(key)) {
+                order.add(key)
+                map[key] = ArrayList()
+            }
+            map[key]!!.add(item)
+        }
+        order.map { key ->
+            val tracks = map[key]!!
+            Pair(tracks.first(), tracks)
+        }
+    }
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${groups.size} stations · ${state.history.size} tracks",
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             if (state.history.isNotEmpty()) {
-                OutlinedButton(onClick = { actions.clearHistory() }) {
+                OutlinedButton(onClick = { actions.clearHistory() }, shape = RoundedCornerShape(50)) {
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Clear history")
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        if (state.history.isEmpty()) {
-            EmptyState(
-                icon = Icons.Filled.History,
-                title = "Nothing heard yet",
-                text = "Tracks recognised while listening are recorded here with their metadata source."
-            )
+        Spacer(Modifier.height(10.dp))
+        if (groups.isEmpty()) {
+            EmptyState(Icons.Filled.History, "Nothing heard yet",
+                "Stations and their recognized tracks are recorded here with their metadata source.")
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
-            ) {
-                itemsIndexed(state.history, key = { index, item -> "hist-$index-${item.startedAtMillis}" }) { _, item ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Filled.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    if (item.title.isNotBlank() && item.artist.isNotBlank()) "${item.title} - ${item.artist}"
-                                    else item.title.ifBlank { item.artist.ifBlank { "Unknown track" } },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    buildString {
-                                        if (item.stationName.isNotBlank()) append(item.stationName)
-                                        if (item.source.isNotBlank()) {
-                                            if (isNotEmpty()) append(" · ")
-                                            append(item.source)
-                                        }
-                                        if (item.rule.isNotBlank()) {
-                                            if (isNotEmpty()) append(" · ")
-                                            append(item.rule)
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(groups, key = { it.first.stationKey + "|" + it.first.stationName }) { pair ->
+                    val latest = pair.first
+                    val tracks = pair.second
+                    val key = latest.stationKey.ifBlank { latest.stationName }
+                    val expanded = key in expandedKeys
+                    val station = state.favorites.firstOrNull { it.key == latest.stationKey }
+                        ?: state.importedStations.firstOrNull { it.key == latest.stationKey }
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (station != null) {
+                                    StationArtwork(station, station.key in state.favoriteKeys)
+                                } else {
+                                    Box(modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.Radio, contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f).clickable {
+                                    if (station != null) actions.selectStation(station.key)
+                                }) {
+                                    Text(latest.stationName.ifBlank { "Unknown station" },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val trackLine = if (latest.artist.isNotBlank()) "${latest.artist} - ${latest.title}" else latest.title
+                                    Text(trackLine, style = MaterialTheme.typography.bodyMedium, fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(formatTimestamp(latest.startedAtMillis) + " · ${tracks.size} track(s)",
+                                        style = MaterialTheme.typography.labelMedium, fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (station != null) {
+                                    IconButton(onClick = { actions.selectStation(station.key) }) {
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play station")
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    expandedKeys = if (expanded) expandedKeys - key else expandedKeys + key
+                                }) {
+                                    Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Info,
+                                        contentDescription = if (expanded) "Collapse history" else "Expand history")
+                                }
                             }
-                            Text(
-                                formatTimestamp(item.startedAtMillis),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (expanded) {
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(start = 74.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
+                                        tracks.take(30).forEachIndexed { index, item ->
+                                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                                            Column(modifier = Modifier.padding(vertical = 5.dp)) {
+                                                Text(if (item.artist.isNotBlank()) "${item.title} - ${item.artist}" else item.title,
+                                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(buildString {
+                                                    if (item.album.isNotBlank()) append("${item.album} · ")
+                                                    append(item.source)
+                                                    if (item.rule.isNotBlank()) append(" · ${item.rule}")
+                                                    append(" · ${formatTimestamp(item.startedAtMillis)}")
+                                                }, style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -572,439 +1025,31 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
 }
 
 @Composable
-private fun SettingsScreen(state: UiState, actions: UiActions) {
-    val settings = state.settings
-    val auth = state.auth
+internal fun EmptyState(icon: ImageVector, title: String, text: String) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-
-        SettingsCard("Appearance", Icons.Filled.Tune) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Dark theme", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Use the dark Material 3 colour scheme.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.darkTheme,
-                    onCheckedChange = { actions.updateSettings(settings.copy(darkTheme = it)) }
-                )
-            }
-        }
-
-        SettingsCard("Audio backend", Icons.Filled.MusicNote) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (state.vlcAvailable) Icons.Filled.Check else Icons.Filled.Error,
-                    contentDescription = null,
-                    tint = if (state.vlcAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(state.vlcBackend, style = MaterialTheme.typography.bodyMedium)
-                    state.vlcError?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                    Text(
-                        "Playback goes through libVLC (VLCJ); stream recovery is owned by RadioDroid's ReconnectController.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                    contentDescription = null,
-                    modifier = Modifier.clickable { actions.setMuted(!state.muted) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Slider(
-                    value = state.volume.toFloat(),
-                    onValueChange = { actions.setVolume(it.toInt()) },
-                    valueRange = 0f..100f,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("${state.volume}%", style = MaterialTheme.typography.labelMedium)
-            }
-            if (state.platformNote.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    state.platformNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        SettingsCard("Last.fm scrobbling", Icons.Filled.LibraryMusic) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (auth.lastFmConnected) "Connected as ${auth.lastFmUsername.ifBlank { "Last.fm user" }}"
-                        else "Not connected",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        if (auth.lastFmHasApiKey) "Last.fm API key is configured in this build."
-                        else "No Last.fm API key configured. Provide LASTFM_API_KEY or local.properties.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.lastFmEnabled,
-                    onCheckedChange = { actions.updateSettings(settings.copy(lastFmEnabled = it)) },
-                    enabled = auth.lastFmConnected || settings.lastFmEnabled
-                )
-            }
-            if (!auth.lastFmConnected) {
-                Spacer(Modifier.height(8.dp))
-                LastFmLoginForm(auth, actions)
-            } else {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Session key stored in ${auth.vaultDescription.ifBlank { "the local credential vault" }}.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { actions.disconnectLastFm() }, enabled = !auth.busy) {
-                        Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Disconnect")
-                    }
-                }
-            }
-            if (auth.lastFmNote.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(auth.lastFmNote, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        SettingsCard("ListenBrainz", Icons.Filled.Public) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (auth.listenBrainzConnected) "Connected${if (auth.listenBrainzUsername.isNotBlank()) " as ${auth.listenBrainzUsername}" else ""}"
-                        else "Not connected",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        "Submit now-playing and single listens using a ListenBrainz user token.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.listenBrainzEnabled,
-                    onCheckedChange = { actions.updateSettings(settings.copy(listenBrainzEnabled = it)) },
-                    enabled = auth.listenBrainzConnected || settings.listenBrainzEnabled
-                )
-            }
-            if (!auth.listenBrainzConnected) {
-                Spacer(Modifier.height(8.dp))
-                ListenBrainzLoginForm(auth, actions)
-            } else {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "User token stored in ${auth.vaultDescription.ifBlank { "the local credential vault" }}.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { actions.disconnectListenBrainz() }, enabled = !auth.busy) {
-                        Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Disconnect")
-                    }
-                }
-            }
-            if (auth.listenBrainzNote.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(auth.listenBrainzNote, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        SettingsCard("Track matching, artwork & connectors", Icons.Filled.Album) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Use Last.fm for album artwork", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Falls back to MusicBrainz Cover Art Archive when Last.fm has no cover.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.useLastFmArtwork,
-                    onCheckedChange = { actions.updateSettings(settings.copy(useLastFmArtwork = it)) }
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("ScrobbleRadio station connectors", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Automatic mode uses the bundled 119-station catalogue (exact stream URL or " +
-                            "unambiguous homepage host) with its metadata cleaning and filter words when " +
-                            "the stream's ICY data is missing or stale. SRM_ONLY is disabled and never " +
-                            "falls back to channel metadata.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.scrobbleRadioEnabled,
-                    onCheckedChange = { actions.updateSettings(settings.copy(scrobbleRadioEnabled = it)) }
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Scrobble after ${settings.minimumListeningSeconds} seconds of a track",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Slider(
-                value = settings.minimumListeningSeconds.toFloat(),
-                onValueChange = { value ->
-                    val rounded = ((value.toInt() + 2) / 5) * 5
-                    actions.updateSettings(settings.copy(minimumListeningSeconds = rounded.coerceIn(15, 120)))
-                },
-                valueRange = 15f..120f,
-                steps = 20
-            )
-            Text(
-                "The ported RadioDroid scrobble policy also requires at least half the track length when a service reports one.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        SettingsCard("Scrobble activity", Icons.Filled.Check) {
-            if (state.scrobbles.isEmpty()) {
-                Text(
-                    "No now-playing or scrobble requests have been sent yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Most recent ${minOf(state.scrobbles.size, 12)} of ${state.scrobbles.size} requests",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { actions.clearScrobbles() }) { Text("Clear") }
-                }
-                state.scrobbles.take(12).forEach { record ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (record.status == "accepted") Icons.Filled.Check else Icons.Filled.Error,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (record.status == "accepted") Color(0xFF6BD68B)
-                            else MaterialTheme.colorScheme.error
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "${record.service} · ${record.action} · ${record.status}",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Text(
-                                "${record.artist} - ${record.title}",
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (record.detail.isNotBlank()) {
-                                Text(
-                                    record.detail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Text(
-                            formatTimestamp(record.timestampMillis),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        SettingsCard("Android and desktop migration", Icons.Filled.FileDownload) {
-            Text(
-                "Export a RadioDroid portable backup (.rdbackup): favourites and metadata source settings " +
-                    "plus desktop settings and history, readable by RadioDroid on Android. Passwords, " +
-                    "session keys and tokens are never exported; Android's encrypted credential section " +
-                    "is not imported, so sign in again on a new device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { actions.exportBackup() }) {
-                    Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Export backup")
-                }
-                OutlinedButton(onClick = { actions.importBackup() }) {
-                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Import backup or settings")
-                }
-            }
-            if (state.backupNote.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    state.backupNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-        }
-
-        SettingsCard("Custom station metadata", Icons.Filled.Tune) {
-            Text(
-                "Each station can use Automatic (its stream's ICY/ID3 metadata plus bundled ScrobbleRadio " +
-                    "connectors when matched), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY. " +
-                    "SRM_ONLY (Suzuki Recognition) is disabled in this desktop build and never substitutes " +
-                    "stream or channel metadata. Open the tune icon on a station or the Now playing panel " +
-                    "to configure it.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun LastFmLoginForm(auth: AuthUi, actions: UiActions) {
-    var username by remember { mutableStateOf(auth.lastFmUsername) }
-    var password by remember { mutableStateOf("") }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text("Last.fm username") },
-            singleLine = true,
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.weight(1f)
-        )
-        Button(
-            onClick = {
-                actions.connectLastFm(username.trim(), password)
-                password = ""
-            },
-            enabled = !auth.busy && username.isNotBlank() && password.isNotEmpty()
-        ) {
-            if (auth.busy) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-                Text("Connect")
-            }
-        }
-    }
-}
-
-@Composable
-private fun ListenBrainzLoginForm(auth: AuthUi, actions: UiActions) {
-    var username by remember { mutableStateOf(auth.listenBrainzUsername) }
-    var token by remember { mutableStateOf("") }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text("Username (optional)") },
-            singleLine = true,
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedTextField(
-            value = token,
-            onValueChange = { token = it },
-            label = { Text("User token") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.weight(1f)
-        )
-        Button(
-            onClick = {
-                actions.connectListenBrainz(username.trim(), token.trim())
-                token = ""
-            },
-            enabled = !auth.busy && token.isNotBlank()
-        ) {
-            if (auth.busy) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-                Text("Connect")
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsCard(title: String, icon: ImageVector, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(10.dp))
-            content()
-        }
+        Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
+        Spacer(Modifier.height(12.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun NowPlayingBar(state: UiState, actions: UiActions) {
     val np = state.nowPlaying
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Column(modifier = Modifier.fillMaxWidth()) {
             np.error?.let { error ->
                 Row(
                     modifier = Modifier.fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.16f))
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1014,14 +1059,30 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                     Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
-            HorizontalDivider()
+            if (state.recordingActive) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(Color(0x22E53935))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFE53935)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Recording ${state.recordingStationName} · ${formatDuration(state.recordingElapsedSeconds)} · ${formatBytes(state.recordingBytes)}",
+                        style = MaterialTheme.typography.labelSmall, color = Color(0xFFD32F2F), modifier = Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(onClick = { actions.stopRecording() }) { Text("Stop recording") }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ArtworkBox(
                     path = np.artworkPath,
-                    size = 64,
+                    size = 56,
                     modifier = Modifier.clickable(enabled = np.stationKey != null) {
                         actions.setNowPlayingExpanded(true)
                     }
@@ -1031,7 +1092,8 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                     Text(
                         np.title.ifBlank { if (np.stationName.isNotBlank()) np.stationName else "Nothing playing" },
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1049,77 +1111,65 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val playingColor = when {
-                            np.isPlaying -> Color(0xFF6BD68B)
+                            np.isPlaying -> Color(0xFF2E7D32)
                             np.playbackState.startsWith("Reconnecting") || np.playbackState == "Connecting" -> MaterialTheme.colorScheme.secondary
                             np.error != null -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(playingColor))
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(playingColor))
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            np.playbackState,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (np.source.isNotBlank()) {
-                            Text(
-                                " · ${np.source}" + if (np.freshness.isNotBlank()) " (${np.freshness})" else "",
+                        Text(np.playbackState, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (np.source.isNotBlank() && !np.recordingPlayback) {
+                            Text(" · ${np.source}" + if (np.freshness.isNotBlank()) " (${np.freshness})" else "",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (np.stationKey != null && np.minimumSeconds > 0) {
-                            Text(
-                                " · ${np.listenedSeconds}s / ${np.minimumSeconds}s",
+                        if (np.stationKey != null && np.minimumSeconds > 0 && !np.recordingPlayback) {
+                            Text(" · ${np.listenedSeconds}s / ${np.minimumSeconds}s",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                }
-                IconButton(
-                    onClick = { actions.togglePlayPause() },
-                    enabled = np.stationKey != null && np.playbackState != "Stopped"
-                ) {
-                    Icon(
-                        if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (np.isPlaying) "Pause" else "Play"
-                    )
                 }
                 IconButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
                     Icon(Icons.Filled.Stop, contentDescription = "Stop")
                 }
-                IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
+                IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null && !np.recordingPlayback) {
                     Icon(Icons.Filled.Replay, contentDescription = "Reconnect")
                 }
-                Spacer(Modifier.width(6.dp))
                 IconButton(onClick = { actions.setMuted(!state.muted) }) {
-                    Icon(
-                        if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                        contentDescription = if (state.muted) "Unmute" else "Mute"
-                    )
+                    Icon(if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                        contentDescription = if (state.muted) "Unmute" else "Mute")
                 }
                 Slider(
                     value = state.volume.toFloat(),
                     onValueChange = { actions.setVolume(it.toInt()) },
                     valueRange = 0f..100f,
-                    modifier = Modifier.width(110.dp)
+                    modifier = Modifier.width(96.dp)
                 )
-                Text("${state.volume}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(38.dp))
-                IconButton(
-                    onClick = { actions.setMiniPlayerOpen(true) },
-                    enabled = np.stationKey != null
-                ) {
+                Text("${state.volume}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
+                IconButton(onClick = { actions.setMiniPlayerOpen(true) }, enabled = np.stationKey != null) {
                     Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Open mini player")
                 }
-                IconButton(
-                    onClick = { actions.setNowPlayingExpanded(true) },
-                    enabled = np.stationKey != null
-                ) {
+                IconButton(onClick = { actions.setNowPlayingExpanded(true) }, enabled = np.stationKey != null) {
                     Icon(Icons.Filled.Info, contentDescription = "Now playing details")
+                }
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                    IconButton(
+                        onClick = { actions.togglePlayPause() },
+                        enabled = np.stationKey != null && np.playbackState != "Stopped",
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (np.isPlaying) "Pause" else "Play",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
         }
@@ -1130,42 +1180,25 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
 internal fun ArtworkBox(path: String?, size: Int, modifier: Modifier = Modifier) {
     val bitmap = rememberImageFromFile(path)
     Box(
-        modifier = modifier.size(size.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer),
+        modifier = modifier.size(size.dp).clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
                 contentDescription = "Album artwork",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+                contentScale = ContentScale.Fit
             )
         } else {
             Icon(
-                Icons.Filled.Album,
+                Icons.Filled.Radio,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                 modifier = Modifier.size((size * 0.5f).dp)
             )
         }
-    }
-}
-
-@Composable
-private fun EmptyState(icon: ImageVector, title: String, text: String) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1174,10 +1207,10 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
     val np = state.nowPlaying
     Dialog(onDismissRequest = { actions.setNowPlayingExpanded(false) }) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
-            modifier = Modifier.width(560.dp)
+            modifier = Modifier.width(580.dp)
         ) {
             Column(
                 modifier = Modifier.padding(22.dp).verticalScroll(rememberScrollState()),
@@ -1228,7 +1261,7 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                         color = MaterialTheme.colorScheme.secondary)
                 }
                 Spacer(Modifier.height(12.dp))
-                if (np.minimumSeconds > 0) {
+                if (np.minimumSeconds > 0 && !np.recordingPlayback) {
                     val fraction = (np.listenedSeconds.toFloat() / np.minimumSeconds.toFloat()).coerceIn(0f, 1f)
                     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(4.dp))
@@ -1240,34 +1273,31 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                 }
                 if (np.reconnectAttempt > 0) {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Reconnect attempt ${np.reconnectAttempt}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                    Text("Reconnect attempt ${np.reconnectAttempt}", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary)
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = {
                             val key = np.stationKey
-                            if (key != null) {
+                            if (key != null && !np.recordingPlayback) {
                                 actions.setNowPlayingExpanded(false)
                                 actions.openMetadataEditor(key)
                             }
                         },
-                        enabled = np.stationKey != null
+                        enabled = np.stationKey != null && !np.recordingPlayback
                     ) {
                         Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Metadata source")
                     }
-                    OutlinedButton(onClick = { actions.refreshMetadata() }, enabled = np.stationKey != null) {
+                    OutlinedButton(onClick = { actions.refreshMetadata() }, enabled = np.stationKey != null && !np.recordingPlayback) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Refresh metadata")
                     }
-                    OutlinedButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
+                    OutlinedButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null && !np.recordingPlayback) {
                         Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Reconnect")
@@ -1291,10 +1321,7 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
 
 @Composable
 private fun MetaBadge(label: String, value: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
-    ) {
+    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall,
@@ -1345,69 +1372,34 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                     }
                 }
                 if (mode == "SRM_ONLY") {
-                    Text(
-                        "SRM_ONLY is disabled: no recognition is performed and no channel metadata is used. Choose AUTOMATIC or CUSTOM.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Text("SRM_ONLY is disabled: no recognition is performed and no channel metadata is used. Choose AUTOMATIC or CUSTOM.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 if (mode == "CUSTOM") {
                     Text("Format", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("JSON", "XML", "TEXT").forEach { option ->
-                            FilterChip(
-                                selected = format == option,
-                                onClick = { format = option },
-                                label = { Text(option) }
-                            )
+                            FilterChip(selected = format == option, onClick = { format = option }, label = { Text(option) })
                         }
                     }
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it.trim() },
-                        label = { Text("Endpoint URL (https://...)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OutlinedTextField(value = url, onValueChange = { url = it.trim() },
+                        label = { Text("Endpoint URL (https://...)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = artist,
-                            onValueChange = { artist = it },
-                            label = { Text("Artist path") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = { title = it },
-                            label = { Text("Title path") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        OutlinedTextField(value = artist, onValueChange = { artist = it },
+                            label = { Text("Artist path") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = title, onValueChange = { title = it },
+                            label = { Text("Title path") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = album,
-                            onValueChange = { album = it },
-                            label = { Text("Album path (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = artwork,
-                            onValueChange = { artwork = it },
-                            label = { Text("Artwork URL path") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        OutlinedTextField(value = album, onValueChange = { album = it },
+                            label = { Text("Album path (optional)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = artwork, onValueChange = { artwork = it },
+                            label = { Text("Artwork URL path") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
-                    OutlinedTextField(
-                        value = timestamp,
-                        onValueChange = { timestamp = it },
-                        label = { Text("Timestamp path (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OutlinedTextField(value = timestamp, onValueChange = { timestamp = it },
+                        label = { Text("Timestamp path (optional)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
                     Text(
                         if (format == "TEXT") "For plain text, the artist and title paths are the left/right delimiter used to split one line (for example \" - \")."
                         else "Paths are dotted keys or slash-separated XML element names, as in RadioDroid.",
@@ -1415,20 +1407,10 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = refresh,
-                            onValueChange = { refresh = it.filter(Char::isDigit) },
-                            label = { Text("Refresh seconds (15-360)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = maxAge,
-                            onValueChange = { maxAge = it.filter(Char::isDigit) },
-                            label = { Text("Max age seconds") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        OutlinedTextField(value = refresh, onValueChange = { refresh = it.filter(Char::isDigit) },
+                            label = { Text("Refresh seconds (15-360)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = maxAge, onValueChange = { maxAge = it.filter(Char::isDigit) },
+                            label = { Text("Max age seconds") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
                 if (metadata.note.isNotBlank()) {
@@ -1444,12 +1426,8 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                         metadata.copy(
                             mode = mode.trim().ifBlank { "AUTOMATIC" }.uppercase(),
                             format = format.trim().ifBlank { "JSON" }.uppercase(),
-                            url = url.trim(),
-                            artist = artist.trim(),
-                            title = title.trim(),
-                            album = album.trim(),
-                            artwork = artwork.trim(),
-                            timestamp = timestamp.trim(),
+                            url = url.trim(), artist = artist.trim(), title = title.trim(),
+                            album = album.trim(), artwork = artwork.trim(), timestamp = timestamp.trim(),
                             refreshSeconds = refresh.toIntOrNull() ?: 60,
                             maxAgeSeconds = maxAge.toIntOrNull() ?: 90
                         )
@@ -1461,12 +1439,34 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
         dismissButton = {
             Row {
                 if (metadata.configured) {
-                    TextButton(onClick = { actions.removeCustomMetadata(metadata.stationKey) }) {
-                        Text("Remove")
-                    }
+                    TextButton(onClick = { actions.removeCustomMetadata(metadata.stationKey) }) { Text("Remove") }
                 }
                 TextButton(onClick = { actions.closeMetadataEditor() }) { Text("Cancel") }
             }
         }
     )
+}
+
+internal fun pad2(value: Int): String = if (value < 10) "0$value" else value.toString()
+
+internal fun formatDuration(seconds: Int): String {
+    val s = if (seconds < 0) 0 else seconds
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) "$h:${pad2(m)}:${pad2(sec)}" else "${pad2(m)}:${pad2(sec)}"
+}
+
+private fun formatFixedOne(value: Long): String {
+    val tenths = (value * 10L + 512L) / 1024L
+    return "${tenths / 10}.${tenths % 10}"
+}
+
+internal fun plural(count: Int, singular: String, plural: String): String =
+    "$count ${if (count == 1) singular else plural}"
+
+internal fun formatBytes(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    if (bytes < 1024 * 1024) return "${formatFixedOne(bytes)} KB"
+    return "${formatFixedOne(bytes / 1024)} MB"
 }

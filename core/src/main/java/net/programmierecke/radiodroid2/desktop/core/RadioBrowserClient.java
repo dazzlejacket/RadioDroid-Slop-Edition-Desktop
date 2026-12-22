@@ -34,6 +34,7 @@ public final class RadioBrowserClient {
     public enum BrowseMode {
         TOP_CLICK("topclick"),
         TOP_VOTE("topvote"),
+        CHANGED_LATELY("lastchange"),
         TRENDING("lastclick"),
         SEARCH("search"),
         COUNTRY("country");
@@ -117,6 +118,9 @@ public final class RadioBrowserClient {
         switch (selected) {
             case TOP_VOTE:
                 path = "json/stations/topvote/60";
+                break;
+            case CHANGED_LATELY:
+                path = "json/stations/lastchange/60";
                 break;
             case TRENDING:
                 path = "json/stations/lastclick/60";

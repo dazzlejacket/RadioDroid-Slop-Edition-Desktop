@@ -48,11 +48,9 @@ path with platform packaging.
   accepted too. Passwords, session keys and tokens are never exported, and
   Android's `encryptedCredentials` section is never decrypted (reported as
   skipped).
-- **Desktop shell**: Material 3 Slop Edition UI (dark/light theme), menu bar,
-  system tray/menu-bar icon, always-on-top mini player (Ctrl+M), and media
-  keys. Windows registers global media keys via `RegisterHotKey`; on macOS and
-  Linux media keys are handled while a RadioDroid window has focus (the
-  Settings screen states the active integration honestly).
+- **RadioDroid Slop Edition UI, aligned with Android:** light Material 3 Expressive palette by default (dark toggle), top app bar with rounded logo and large title, pill search, category chips (Local, Top Click, Top Vote, Changed Lately, Trending), station cards with favicons/flags/tags, navigation rail mirroring the Android drawer, Android-style now-playing bar, always-on-top mini player, native menu bar and tray/menu-bar icon, Windows global media keys (`RegisterHotKey`).
+- **Favorites folders, alarms, recordings and schedules:** nested folders with create/rename/delete/cycle-safe move and per-station assignment; favorites Undo; radio alarms; manual stream recording with `.cue.txt` track timelines, container sniffing and recorded-file playback; daily/weekly/one-time scheduled recordings with padding, edit/delete and Record now; playlist import/Add station/Imported Stations. Timers run while the desktop app is running (unlike Android's system alarms); HLS recording is not supported and is reported as such.
+- **Android <-> desktop migration:** Settings > *Imports & Stations* exports/imports a RadioDroid portable backup (`.rdbackup`, `backup.json` format `radiodroid-portable-backup` version 1) with favorites, imported stations, settings, folders/assignments, per-station metadata sources, track history, recording schedules and a desktop-alarms extension; settings-only JSON import is accepted too. Passwords, session keys and tokens are never exported, and Android's `encryptedCredentials` section is never decrypted (reported as skipped).
 - **Stream recovery** through the ported `ReconnectController` / `RetryPolicy`.
 
 ## Build and run
@@ -163,6 +161,9 @@ application logs.
 
 ## Documentation
 
+- [docs/ANDROID_PARITY.md](docs/ANDROID_PARITY.md) — screen-by-screen Android
+  parity matrix, side-by-side screenshot evidence, implemented features and
+  remaining Android-only/missing features.
 - [docs/REUSE_AND_ADAPTATION.md](docs/REUSE_AND_ADAPTATION.md) — exact port map,
   what was reused, what was adapted, and what is desktop-native.
 - [docs/PLATFORM_FEASIBILITY.md](docs/PLATFORM_FEASIBILITY.md) — macOS, Windows

@@ -1,0 +1,64 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=15s search='Radio Paradise' match='Radio Paradise Main Mix' index=0 minScrobble=60s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-5911336184259016694
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=119
+LIVE_CHECK directory stations=52 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[1] name='Radio Paradise Mellow Mix 320k AAC' subtitle='alternative, california, eclectic À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[2] name='Radio Paradise Rock Mix FLAC' subtitle='alternative, california, eclectic À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[3] name='Radio Paradise Main Mix 128 AAC' subtitle='california, eclectic, free À The United States Of America À AAC 128 kbps' hls=false
+LIVE_CHECK station[4] name='Radio Paradise Mellow Mix FLAC' subtitle='alternative, california, eclectic À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[5] name='Radio Paradise Serenity - FLAC' subtitle='ambiant, concentration, electroacoustic À The United States Of America À FLAC' hls=false
+LIVE_CHECK station[6] name='Radio Paradise World/Etc Mix 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[7] name='Radio Paradise Main Mix 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps' hls=false
+LIVE_CHECK station[8] name='Radio paradise Beyond FLAC+meta' subtitle='alternative, electronic, folk À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK station[9] name='Radio Paradise Main Mix FLAC+Meta' subtitle='california, eclectic, free À The United States Of America À OGG 1441 kbps' hls=false
+LIVE_CHECK selected name='Radio Paradise Main Mix (EU) 320k AAC' subtitle='california, eclectic, free À The United States Of America À AAC 320 kbps'
+LIVE_CHECK history+ t=1s station='Radio Paradise Main Mix (EU) 320k AAC' artist='Radiohead' title='Jigsaw Falling Into Place' album='' source=STREAM rule='artist_track_separator'
+LIVE_CHECK history+ t=1s station='Radio Paradise Main Mix (EU) 320k AAC' artist='The Raconteurs' title='Broken Boy Soldier' album='' source=STREAM rule='artist_track_separator'
+LIVE_CHECK t=1s state=Playing title='Broken Boy Soldier' artist='The Raconteurs' source=STREAM/verified listened=0s min=60s history=2 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=419100 decodedAudio=1 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[no connector for selected station] capture=[]
+LIVE_CHECK scrobble+ t=2s service='Last.fm' action='Now playing' artist='The Raconteurs' title='Broken Boy Soldier' status=accepted detail='Now playing accepted'
+LIVE_CHECK scrobble+ t=2s service='ListenBrainz' action='Now playing' artist='The Raconteurs' title='Broken Boy Soldier' status=accepted detail='Now playing accepted'
+LIVE_CHECK t=5s state=Playing title='Broken Boy Soldier' artist='The Raconteurs' source=STREAM/verified listened=3s min=60s history=2 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=578370 decodedAudio=489 audioBuffersPlayed=244 inputBitrate=0.041517027] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=10s state=Playing title='Broken Boy Soldier' artist='The Raconteurs' source=STREAM/verified listened=8s min=60s history=2 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=773838 decodedAudio=911 audioBuffersPlayed=455 inputBitrate=0.040195435] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_CHECK t=15s state=Playing title='Broken Boy Soldier' artist='The Raconteurs' source=STREAM/verified listened=13s min=60s history=2 tracks=1 artwork=true scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=985233 decodedAudio=1359 audioBuffersPlayed=679 inputBitrate=0.040473398] discovery=[no connector for selected station] capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1]
+LIVE_SCHEDULE_RESULT ok=true saved=true ran=true inProgress=true finished=true
+LIVE_CHECK final state=Playing title='Broken Boy Soldier' artist='The Raconteurs' album='' source=STREAM/verified rule=artist_track_separator
+LIVE_CHECK seenStates=[Playing]
+LIVE_CHECK seenTracks=[The Raconteurs - Broken Boy Soldier]
+LIVE_CHECK capturedScrobbles=[lastfm-nowplaying host=127.0.0.1:57638 query=api_key=[redacted]&artist=The%20Raconteurs&format=json&method=track.updateNowPlaying&sk=[redacted]&timestamp=1797906412&track=Broken%20Boy%20Soldier&api_sig=[redacted] body=, listenbrainz-nowplaying host=127.0.0.1:57638 query= body={"payload":[{"track_metadata":{"artist_name":"The Raconteurs","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Broken Boy Soldier"}}],"listen_type":"playing_now"}]
+LIVE_CHECK scrobbleRecords=2
+LIVE_CHECK discovery=[no connector for selected station]
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=true customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=2 maxListened=13 maxInputBytes=985233 maxDecodedAudio=1359 maxBuffersPlayed=679 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=2 backupOk=true recordingCheck=false recordingOk=true recordingPlayOk=true parityCheck=false parityOk=true scheduleCheck=true scheduleOk=true capture=[lastfm-nowplaying:1,listenbrainz-nowplaying:1] duration=19s
+
+BUILD SUCCESSFUL in 30s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

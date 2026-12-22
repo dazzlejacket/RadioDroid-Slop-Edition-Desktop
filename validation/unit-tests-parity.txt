@@ -1,0 +1,82 @@
+
+> Task :core:compileJava
+gradlew.bat : Note: C:\Users\grego\Documents\Codex Projects\RadioDroid\radiodroid-desktop\core\src\main\java\net\progra
+mmierecke\radiodroid2\station\live\metadata\lastfm\LfmApiClient.java uses or overrides a deprecated API.
+At line:1 char:189
++ ... arity.txt'; & '.\radiodroid-desktop\gradlew.bat' -p 'radiodroid-deskt ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Note: C:\Users\...deprecated API.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :core:generateBuildConfigResources
+> Task :core:processResources
+> Task :core:classes
+> Task :core:jar
+> Task :core:compileTestJava
+> Task :core:processTestResources NO-SOURCE
+> Task :core:testClasses
+> Task :core:test
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain
+> Task :composeApp:generateComposeResClass
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain
+> Task :composeApp:checkJvmTestComposeLibrariesCompatibility
+> Task :composeApp:convertXmlValueResourcesForCommonTest NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonTest NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonTest NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonTest NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmTest NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmTest NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmTest NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmTest NO-SOURCE
+> Task :composeApp:assembleJvmMainResources
+> Task :composeApp:jvmProcessResources
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:assembleJvmTestResources
+> Task :composeApp:jvmTestProcessResources
+> Task :composeApp:processJvmTestResources SKIPPED
+
+> Task :composeApp:compileKotlinJvm
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:256:48 'val Icons.Filled.List: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.List.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:1145:56 'val Icons.Filled.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:1145:84 'val Icons.Filled.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/MiniPlayer.kt:148:59 'val Icons.Filled.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/MiniPlayer.kt:148:87 'val Icons.Filled.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Screens.kt:96:29 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:105:60 'val Icons.Filled.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:105:88 'val Icons.Filled.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:203:47 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:243:47 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:390:36 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:410:36 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:162:51 The corresponding parameter in the supertype 'Listener' is named 'state'. This may cause problems when calling this function with named arguments.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:1173:33 The corresponding parameter in the supertype 'UiActions' is named 'settings'. This may cause problems when calling this function with named arguments.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:1979:49 Unnecessary non-null assertion (!!) on a non-null receiver of type 'File'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:2578:21 'when' is exhaustive so 'else' is redundant here.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:2758:35 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ScheduledRecording'.
+
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:jvmMainClasses
+> Task :composeApp:jvmJar
+> Task :composeApp:compileTestKotlinJvm
+> Task :composeApp:compileJvmTestJava NO-SOURCE
+> Task :composeApp:jvmTestClasses
+> Task :composeApp:jvmTest
+
+[Incubating] Problems report is available at: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 25s
+20 actionable tasks: 20 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

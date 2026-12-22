@@ -16,6 +16,9 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import net.programmierecke.radiodroid2.recording.schedule.ScheduleKind;
+import net.programmierecke.radiodroid2.recording.schedule.ScheduleOccurrence;
+import net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording;
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig;
 
 import org.json.JSONArray;
@@ -116,6 +119,7 @@ class PortableBackupInterchangeTest {
         assertFalse(lower.contains("lastfm_username"));
         assertFalse(lower.contains("listenbrainz_username"));
         assertFalse(lower.contains("session_key"));
+        assertFalse(lower.contains("session_key"));
         assertFalse(lower.contains("encryptedcredentials"));
 
         PortableBackupInterchange.ImportResult parsed = PortableBackupInterchange.parse(zip);
@@ -147,6 +151,53 @@ class PortableBackupInterchangeTest {
         assertNotNull(srm);
         assertEquals(StationMetadataConfig.Mode.SRM_ONLY, srm.mode);
         assertFalse(StationMetadataConfig.desktopAvailable(srm.mode));
+    }
+
+    @Test
+    void exportsAndImportsFoldersImportedStationsSchedulesAndAlarms() throws Exception {
+        DesktopStation favourite = station("fav-1", "Favorite FM", "https://example.invalid/fav.mp3");
+        DesktopStation imported = station("imp-1", "Imported FM", "https://example.invalid/imp.aac");
+        FavoriteFolder folder = new FavoriteFolder("folder-1", "Jazz", null, 0, 1L);
+        Map<String, String> assignments = new LinkedHashMap<>();
+        assignments.put("fav-1", "folder-1");
+        ScheduledRecording schedule = new ScheduledRecording();
+        schedule.stationUuid = "fav-1";
+        schedule.stationName = "Favorite FM";
+        schedule.streamUrl = "https://example.invalid/fav.mp3";
+        schedule.title = "Morning Jazz";
+        schedule.setKind(ScheduleKind.WEEKLY);
+        schedule.daysOfWeek = ScheduleOccurrence.MONDAY | ScheduleOccurrence.FRIDAY;
+        schedule.startMinuteOfDay = 7 * 60 + 30;
+        schedule.durationMinutes = 45;
+        DesktopAlarm alarm = new DesktopAlarm();
+        alarm.stationKey = "fav-1";
+        alarm.stationName = "Favorite FM";
+        alarm.streamUrl = "https://example.invalid/fav.mp3";
+        alarm.hour = 6;
+        alarm.minute = 15;
+        alarm.repeating = true;
+
+        PortableBackupInterchange.ExportContent content = new PortableBackupInterchange.ExportContent(
+                Collections.singletonList(favourite), Collections.emptyList(), Collections.emptyMap(),
+                new DesktopSettings(), Collections.singletonList(folder), assignments,
+                Collections.singletonList(imported), Collections.singletonList(schedule),
+                Collections.singletonList(alarm));
+        PortableBackupInterchange.ImportResult parsed = PortableBackupInterchange.parse(
+                PortableBackupInterchange.exportBackupZip(content));
+        assertEquals(1, parsed.favorites.size());
+        assertEquals("Favorite FM", parsed.favorites.get(0).getName());
+        assertEquals(1, parsed.importedStations.size());
+        assertEquals("Imported FM", parsed.importedStations.get(0).getName());
+        assertEquals(1, parsed.folders.size());
+        assertEquals("Jazz", parsed.folders.get(0).name);
+        assertEquals("folder-1", parsed.folderAssignments.get("fav-1"));
+        assertEquals(1, parsed.schedules.size());
+        assertEquals(ScheduleKind.WEEKLY, parsed.schedules.get(0).getKind());
+        assertEquals(ScheduleOccurrence.MONDAY | ScheduleOccurrence.FRIDAY, parsed.schedules.get(0).daysOfWeek);
+        assertEquals("Morning Jazz", parsed.schedules.get(0).title);
+        assertEquals(1, parsed.alarms.size());
+        assertEquals(6, parsed.alarms.get(0).hour);
+        assertEquals(15, parsed.alarms.get(0).minute);
     }
 
     @Test

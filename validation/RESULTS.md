@@ -418,3 +418,107 @@ Command:
   Keychain/Secret Service flows were tested with fake command runners only.
 - SRM_ONLY remains unimplemented and disabled; no recognition is claimed.
 
+---
+
+## 6. Android parity phase (2026-12-21)
+
+Full matrix and honest gap list: [`../docs/ANDROID_PARITY.md`](../docs/ANDROID_PARITY.md).
+
+### 6.1 What was added
+
+- Slop Edition visual alignment: Android light palette default (dark toggle kept),
+  rounded logo/title top bar, pill search, category chips (Local, Top Click, Top
+  Vote, Changed Lately, Trending), station cards with cached favicons, country
+  flags, bitrate/location/language and tags, navigation rail mirroring the
+  Android drawer, Android-style now-playing bar and circular play control.
+- Favorites folders (ported `FolderManager` rules: nested folders, create, rename,
+  cycle-safe move, delete moves children/stations to parent, per-station
+  assignment, folder chips/filter, Undo removal).
+- Alarm screen (CRUD, daily/weekly/one-time while app is running).
+- Recordings screen: manual live stream recording, container sniffing and naming
+  from RadioDroid `RecordingFileNaming`, `.cue.txt` sidecar from
+  `RecordingTimeline`, timeline display, delete and playback of recorded files via
+  libVLC.
+- Scheduled recordings screen: daily/weekly/once, duration, padding before/after,
+  enable/disable, edit/delete, Record now; persisted in the desktop data dir;
+  timers run while the desktop app is open.
+- Import from file/URL (ported `PlaylistFormatDetector`, `M3uImportParser`,
+  `PlsImportParser`, `OpmlImportParser`, Radio Browser JSON), Add station and
+  Imported Stations screens; Search screen.
+- Settings grouped like Android (Playback + sleep timer, Metadata + Last.fm +
+  ListenBrainz + scrobble log, Imports & Stations + backup, Recording & Rewind,
+  Appearance, Android Auto note, Advanced) with a settings search filter.
+- Backup `.rdbackup` extended with imported stations, folders/assignments,
+  recording schedules and `desktopAlarms` (Android ignores the unknown root
+  field); still no credential export/decryption.
+- Android parity matrix and running screenshots (Android device + packaged
+  Windows build), side-by-side composites.
+
+### 6.2 Tests
+
+- Unit tests (`unit-tests-parity.txt`): **15 core suites / 38 tests**, **1 JVM
+  suite / 3 tests**, 0 failures/errors. New: `FolderManagerTest`,
+  `RecordingPipelineTest` (local HTTP stream, MP3/AAC sniffing, user stop,
+  timeline/cue round-trip), `ImportAndScheduleTest`, extended
+  `PortableBackupInterchangeTest`.
+- Live parity run (`livecheck-parity.txt`, 45 s Radio Paradise Main Mix):
+  recording started at t=3 s and stopped at t=30 s → 1,477,029-byte AAC file +
+  `.cue.txt` timeline; recorded file played back through libVLC
+  (`inputBytesRead=145408`, `decodedAudio=301`); Playlist URL import of 2 stations,
+  folder create/move/delete and imported-station removal passed; backup round-trip
+  passed; `LIVE_CHECK_RESULT ok=true ... recordingOk=true recordingPlayOk=true
+  parityOk=true backupOk=true`.
+- Schedule run (`livecheck-schedule.txt`): saved daily schedule, `Record now`
+  started recording, schedule showed in progress, stop finished with recorded
+  result, schedule deleted; `LIVE_SCHEDULE_RESULT ok=true`.
+- Prior live checks still hold (ScrobbleRadio 88Nine discovery, SRM clean run,
+  auth-only vault, custom metadata, long reconnect/track-change session).
+
+### 6.3 Artifacts and screenshots
+
+- **Windows portable zip:** `composeApp/build/compose/binaries/main/RadioDroid-1.0.0-windows-x64-portable.zip`,
+  **170,836,622 bytes**, SHA-256
+  `E40E8600A8F2B9C7DC0F167F971DC458E3B7881F25E7CA0543A3AD928F3C09A5`.
+  Extracted and smoke-launched: window `RadioDroid Desktop` opened in 21.2 s on
+  this run, responsive, loaded bundled `vlc/libvlc.dll` and `libvlccore.dll`.
+- **Android APK (built from current `radiodroid-modern` working tree, not
+  installed/modified):** `app/build/outputs/apk/free/debug/RadioDroid-free-debug-DEV-0.86.913-morckx-68a082f1.apk`,
+  **20,754,160 bytes**, SHA-256
+  `FAA16869FCEAA955F304B5AFD9161CAF820D1C23060E08BF1156CCC5586517C3`;
+  build log `android-build.txt`.
+- **Android running screenshots:** `android-main.png` (History),
+  `android-stations-topclick.png`, `android-favorites.png`,
+  `android-settings.png`, `android-settings-playback.png`,
+  `android-settings-metadata.png`, `android-settings-recording.png`,
+  `android-settings-appearance.png`, `android-settings-advanced.png`,
+  `android-drawer.png`.
+- **Windows packaged screenshots:** `desktop-parity-stations.png`,
+  `desktop-parity-favorites.png`, `desktop-parity-history.png`,
+  `desktop-parity-alarm.png`, `desktop-parity-settings.png`,
+  `desktop-parity-folders.png`, `desktop-parity-recordings.png`,
+  `desktop-parity-scheduled.png`, `desktop-parity-import.png`,
+  `desktop-parity-imported.png`, `desktop-parity-addstation.png`,
+  `desktop-parity-search.png`.
+- **Side-by-side composites:** `parity-stations.png`, `parity-favorites.png`,
+  `parity-history.png`, `parity-settings.png`.
+
+### 6.4 Honest limits of this phase
+
+- Parity is **not 100%**: Android Auto/Cast/widget/MediaSession, Suzuki
+  Recognition, rewind/time-shift/pre-recording, equalizer, lyrics, Xtream/top
+  category import, Near me, WebDAV, MPD/proxy/external-player settings,
+  xmplaylist/StellarTunerLog, statistics/diagnostics viewer and several Android
+  platform settings remain unported (see `docs/ANDROID_PARITY.md`).
+- Scheduled recordings and alarms only fire while the desktop app runs; HLS
+  streams cannot be recorded (rejected with a message).
+- No real Last.fm/ListenBrainz user accounts were contacted; capture-stub
+  protocol verification only.
+- UI dialogs/workflows were not click-through automated; screens were navigated
+  by real mouse input on the packaged app for screenshots, while recording,
+  scheduling, imports, folders and backup workflows were exercised through the
+  live harness and unit tests.
+- macOS and Linux remain unverified on this Windows host.
+- The Android working tree had pre-existing and concurrent uncommitted changes
+  (including new KEXP discovery files); this phase did not edit, stage or commit
+  them. The Android APK was built from that working tree.
+

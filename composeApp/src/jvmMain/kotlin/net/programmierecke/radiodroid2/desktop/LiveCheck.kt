@@ -46,6 +46,12 @@ fun main() {
     val reconnectAt = System.getenv("LIVE_RECONNECT_AT_SECONDS")?.toIntOrNull() ?: 0
     val srmCheck = System.getenv("LIVE_SRM_CHECK") == "1"
     val backupCheck = System.getenv("LIVE_BACKUP_CHECK") != "0"
+    val recordingCheck = System.getenv("LIVE_RECORDING_CHECK") == "1"
+    val parityCheck = System.getenv("LIVE_PARITY_CHECK") == "1"
+    val scheduleCheck = System.getenv("LIVE_SCHEDULE_CHECK") == "1"
+    val recordingStart = System.getenv("LIVE_RECORDING_START_SECONDS")?.toIntOrNull() ?: 3
+    val recordingStop = System.getenv("LIVE_RECORDING_STOP_SECONDS")?.toIntOrNull() ?: 30
+    val keepData = System.getenv("LIVE_KEEP_DATA") == "1"
     if (srmCheck) {
         // SRM_ONLY must never substitute channel metadata; disable discovery
         // checks for this mode and require no metadata events at all.
@@ -263,6 +269,14 @@ fun main() {
             }
             if (np.playbackState == "Playing") playingObserved = true
             if (np.playbackState.startsWith("Reconnecting")) reconnectObserved = true
+            if (recordingCheck && second == recordingStart) {
+                backend.startRecording("LiveCheck Programme")
+                println("LIVE_CHECK recording start requested t=${second}s note='${backend.state.value.recordingNote}'")
+            }
+            if (recordingCheck && second == recordingStop) {
+                backend.stopRecording()
+                println("LIVE_CHECK recording stop requested t=${second}s bytes=${backend.state.value.recordingBytes}")
+            }
             if (reconnectAt > 0 && second == reconnectAt) {
                 backend.reconnect()
                 reconnectRequestedSecond = second
@@ -315,6 +329,124 @@ fun main() {
             }
         }
 
+        // Recording, cue-sheet timeline and played-back recording.
+        var recordingOk = !recordingCheck
+        var recordingPlayOk = !recordingCheck
+        if (recordingCheck) {
+            waitUntil(15_000) { !backend.state.value.recordingActive }
+            val rec = backend.state.value.recordings.firstOrNull()
+            val recDir = File(dataDir, "recordings")
+            val audioFile = rec?.let { File(recDir, it.fileName) }
+            val sidecarFile = rec?.let { File(recDir, it.fileName + ".cue.txt") }
+            val cueText = if (sidecarFile != null && sidecarFile.isFile) sidecarFile.readText() else ""
+            recordingOk = rec != null && rec.status == "RECORDED" && rec.exists && audioFile != null &&
+                audioFile.isFile && audioFile.length() > 50_000L && rec.sizeBytes == audioFile.length() &&
+                rec.timeline.isNotEmpty() && cueText.contains("FILE \"") && cueText.contains("INDEX 01")
+            if (recordingOk && rec != null) {
+                backend.playRecording(rec.id)
+                waitUntil(15_000) {
+                    val np = backend.state.value.nowPlaying
+                    np.recordingPlayback && np.playbackState == "Playing"
+                }
+                Thread.sleep(2500)
+                val diag = backend.audioDiagnostics()
+                val bytes = Regex("inputBytesRead=(\\d+)").find(diag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                val decoded = Regex("decodedAudio=(\\d+)").find(diag)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                recordingPlayOk = backend.state.value.nowPlaying.recordingPlayback &&
+                    backend.state.value.nowPlaying.playbackState == "Playing" && (bytes > 0L || decoded > 0)
+                println("LIVE_RECORDING_PLAYBACK ok=$recordingPlayOk state=${backend.state.value.nowPlaying.playbackState} diag=[$diag]")
+                backend.stopPlayback()
+            }
+            val cuePreview = cueText.replace("\n", " | ").take(260)
+            println("LIVE_RECORDING_RESULT ok=$recordingOk file='${audioFile?.name}' bytes=${audioFile?.length() ?: 0} container=${rec?.container} timeline=${rec?.timeline?.size ?: 0} cue='$cuePreview' playOk=$recordingPlayOk")
+        }
+
+        // Folder, import and station-management workflow check.
+        var parityOk = !parityCheck
+        if (parityCheck) {
+            val playlistServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            val pPort = playlistServer.address.port
+            val playlist = "#EXTM3U\n#EXTINF:-1 group-title=\"LiveCheck\",LiveCheck One\nhttp://127.0.0.1:$pPort/one.mp3\n#EXTINF:-1,LiveCheck Two\nhttp://127.0.0.1:$pPort/two.aac\n"
+            playlistServer.createContext("/playlist.m3u") { exchange ->
+                val bytes = playlist.toByteArray(StandardCharsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "audio/x-mpegurl")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            playlistServer.start()
+            try {
+                val before = backend.state.value.importedStations.size
+                backend.importFromUrl("http://127.0.0.1:$pPort/playlist.m3u")
+                waitUntil(10_000) { backend.state.value.importedStations.size >= before + 2 || backend.state.value.importNote.startsWith("Import failed") || backend.state.value.importNote.startsWith("Unrecognised") }
+                val imported = backend.state.value.importedStations
+                val importedOk = imported.size >= before + 2 && imported.any { it.name == "LiveCheck One" }
+                val folder = try {
+                    backend.createFolder("LiveCheck Folder", null)
+                    backend.state.value.folders.firstOrNull { it.name == "LiveCheck Folder" }
+                } catch (_: Throwable) { null }
+                var folderOk = folder != null
+                if (folder != null) {
+                    backend.moveStationToFolder(station.key, folder.id)
+                    folderOk = backend.state.value.folderAssignments[station.key] == folder.id &&
+                        (backend.state.value.folders.firstOrNull { it.id == folder.id }?.stationCount ?: 0) >= 1
+                    backend.deleteFolder(folder.id)
+                    folderOk = folderOk && backend.state.value.folders.none { it.id == folder.id } &&
+                        backend.state.value.folderAssignments[station.key].isNullOrBlank()
+                }
+                val importedOne = backend.state.value.importedStations.firstOrNull { it.name == "LiveCheck One" }
+                var removeOk = true
+                if (importedOne != null) {
+                    backend.removeImportedStation(importedOne.key)
+                    removeOk = backend.state.value.importedStations.none { it.key == importedOne.key }
+                }
+                parityOk = importedOk && folderOk && removeOk
+                println("LIVE_PARITY_RESULT ok=$parityOk importedOk=$importedOk note='${backend.state.value.importNote}' folderOk=$folderOk removeOk=$removeOk importedCount=${backend.state.value.importedStations.size}")
+            } finally {
+                playlistServer.stop(0)
+            }
+        }
+
+        var scheduleOk = !scheduleCheck
+        if (scheduleCheck) {
+            val now = System.currentTimeMillis()
+            backend.saveSchedule(ScheduleUi(
+                uid = 0,
+                stationKey = station.key,
+                stationName = station.name,
+                kind = "DAILY",
+                hour = 8,
+                minute = 0,
+                durationMinutes = 1,
+                daysOfWeek = 127,
+                enabled = true
+            ))
+            val saved = backend.state.value.schedules.firstOrNull { it.stationKey == station.key }
+            var ran = false
+            var inProgressSeen = false
+            var finishedOk = false
+            if (saved != null) {
+                backend.runScheduleNow(saved.uid)
+                waitUntil(5_000) { backend.state.value.recordingActive }
+                waitUntil(2_000) { backend.state.value.schedules.any { it.uid == saved.uid && it.inProgress } }
+                inProgressSeen = backend.state.value.recordingActive &&
+                    backend.state.value.schedules.any { it.uid == saved.uid && it.inProgress }
+                if (backend.state.value.recordingActive) {
+                    Thread.sleep(4000)
+                    backend.stopRecording()
+                    waitUntil(10_000) { !backend.state.value.recordingActive }
+                }
+                val after = backend.state.value.schedules.firstOrNull { it.uid == saved.uid }
+                val rec = backend.state.value.recordings.firstOrNull { it.title.contains(saved.stationName) || it.fileName.contains(saved.stationName) }
+                finishedOk = after != null && after.lastResult != "NONE" && rec != null &&
+                    (rec.status == "RECORDED" || rec.status == "INCOMPLETE") && rec.sizeBytes > 20_000L
+                ran = (after?.lastStartedAt ?: 0L) > 0L
+                backend.deleteSchedule(saved.uid)
+            }
+            scheduleOk = saved != null && ran && inProgressSeen && finishedOk &&
+                backend.state.value.schedules.none { it.stationKey == station.key && it.title.isEmpty() }
+            println("LIVE_SCHEDULE_RESULT ok=$scheduleOk saved=${saved != null} ran=$ran inProgress=$inProgressSeen finished=$finishedOk")
+        }
+
         // Portable backup round-trip through the real backend and the
         // Android-compatible .rdbackup writer/reader.
         var backupOk = !backupCheck
@@ -346,8 +478,9 @@ fun main() {
         val customOk = !effectiveCustomCheck || customObserved
         val reconnectOk = reconnectAt <= 0 || reconnectReturnedPlaying
         val metadataOk = if (srmCheck) srmClean else metadataObserved
-        val ok = authResultOk && playingObserved && metadataOk && maxInputBytes > 0 && customOk && reconnectOk && backupOk
-        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} backupOk=$backupOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
+        val ok = authResultOk && playingObserved && metadataOk && maxInputBytes > 0 && customOk && reconnectOk &&
+            backupOk && recordingOk && recordingPlayOk && parityOk && scheduleOk
+        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} backupOk=$backupOk recordingCheck=$recordingCheck recordingOk=$recordingOk recordingPlayOk=$recordingPlayOk parityCheck=$parityCheck parityOk=$parityOk scheduleCheck=$scheduleCheck scheduleOk=$scheduleOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
         exitCode = if (ok) 0 else 1
     } catch (_: AuthOnlyDone) {
         exitCode = if (authResultOk) 0 else 1
@@ -359,9 +492,13 @@ fun main() {
         backend.shutdown()
         captureServer?.stop(0)
         customServer?.stop(0)
-        try {
-            dataDir.deleteRecursively()
-        } catch (_: Throwable) {
+        if (!keepData) {
+            try {
+                dataDir.deleteRecursively()
+            } catch (_: Throwable) {
+            }
+        } else {
+            println("LIVE_CHECK kept dataDir=${dataDir.absolutePath}")
         }
     }
     exitProcess(exitCode)

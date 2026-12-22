@@ -1,17 +1,27 @@
 package net.programmierecke.radiodroid2.desktop
 
-/** Top-level sections of the desktop app. */
+/** Top-level sections of the desktop app, mirroring Android's navigation. */
 enum class AppTab(val label: String) {
-    BROWSE("Browse"),
-    FAVORITES("Favourites"),
+    STATIONS("Stations"),
+    FAVORITES("Favorites"),
     HISTORY("History"),
-    SETTINGS("Settings")
+    ALARM("Alarm"),
+    SETTINGS("Settings"),
+    FOLDERS("Folders"),
+    RECORDINGS("Recordings"),
+    SCHEDULED("Scheduled recordings"),
+    IMPORT("Import"),
+    IMPORTED("Imported Stations"),
+    ADD_STATION("Add station"),
+    SEARCH("Search")
 }
 
 /** How the live Radio Browser catalogue is ordered or filtered. */
 enum class BrowseKind(val label: String) {
-    TOP_CLICK("Top clicked"),
-    TOP_VOTE("Top voted"),
+    LOCAL("Local"),
+    TOP_CLICK("Top Click"),
+    TOP_VOTE("Top Vote"),
+    CHANGED_LATELY("Changed Lately"),
     TRENDING("Trending"),
     SEARCH("Search")
 }
@@ -23,12 +33,17 @@ data class StationUi(
     val subtitle: String,
     val tags: String = "",
     val country: String = "",
+    val countryCode: String = "",
+    val state: String = "",
+    val language: String = "",
     val codec: String = "",
     val bitrate: Int = 0,
     val votes: Int = 0,
     val clickCount: Int = 0,
     val hls: Boolean = false,
-    val favicon: String = ""
+    val favicon: String = "",
+    val iconPath: String? = null,
+    val imported: Boolean = false
 )
 
 data class NowPlayingUi(
@@ -51,10 +66,12 @@ data class NowPlayingUi(
     val reconnectAttempt: Int = 0,
     val streamTitle: String = "",
     val metadataNote: String = "",
-    val customActive: Boolean = false
+    val customActive: Boolean = false,
+    val recordingPlayback: Boolean = false
 )
 
 data class HistoryUi(
+    val stationKey: String,
     val stationName: String,
     val artist: String,
     val title: String,
@@ -75,7 +92,7 @@ data class ScrobbleUi(
 )
 
 data class SettingsUi(
-    val darkTheme: Boolean = true,
+    val darkTheme: Boolean = false,
     val lastFmEnabled: Boolean = false,
     val listenBrainzEnabled: Boolean = false,
     val useLastFmArtwork: Boolean = true,
@@ -114,8 +131,77 @@ data class CustomMetadataUi(
     val note: String = ""
 )
 
+data class FolderUi(
+    val id: String,
+    val name: String,
+    val parentId: String? = null,
+    val path: String = "",
+    val depth: Int = 0,
+    val stationCount: Int = 0
+)
+
+data class TimelineUi(
+    val offsetMillis: Long,
+    val artist: String,
+    val title: String,
+    val text: String
+)
+
+data class RecordingUi(
+    val id: String,
+    val stationKey: String,
+    val stationName: String,
+    val title: String,
+    val fileName: String,
+    val container: String,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val sizeBytes: Long,
+    val status: String,
+    val detail: String,
+    val exists: Boolean,
+    val timeline: List<TimelineUi> = emptyList(),
+    val playing: Boolean = false
+)
+
+data class ScheduleUi(
+    val uid: Int = 0,
+    val stationKey: String = "",
+    val stationName: String = "",
+    val streamUrl: String = "",
+    val title: String = "",
+    val kind: String = "DAILY",
+    val hour: Int = 8,
+    val minute: Int = 0,
+    val durationMinutes: Int = 60,
+    val daysOfWeek: Int = 127,
+    val enabled: Boolean = true,
+    val paddingBeforeSeconds: Int = 0,
+    val paddingAfterSeconds: Int = 0,
+    val lastResult: String = "NONE",
+    val lastStartedAt: Long = 0L,
+    val lastRecordingName: String = "",
+    val inProgress: Boolean = false,
+    val summary: String = "",
+    val nextFireAtMillis: Long = 0L
+)
+
+data class AlarmUi(
+    val id: Int = 0,
+    val stationKey: String = "",
+    val stationName: String = "",
+    val streamUrl: String = "",
+    val hour: Int = 7,
+    val minute: Int = 0,
+    val repeating: Boolean = true,
+    val weekDays: Int = 127,
+    val enabled: Boolean = true,
+    val summary: String = "",
+    val nextFireAtMillis: Long = 0L
+)
+
 data class UiState(
-    val tab: AppTab = AppTab.BROWSE,
+    val tab: AppTab = AppTab.STATIONS,
     val browseKind: BrowseKind = BrowseKind.TOP_CLICK,
     val searchQuery: String = "",
     val stations: List<StationUi> = emptyList(),
@@ -125,6 +211,23 @@ data class UiState(
     val stationsFromCache: Boolean = false,
     val favorites: List<StationUi> = emptyList(),
     val favoriteKeys: Set<String> = emptySet(),
+    val canUndoFavorite: Boolean = false,
+    val folders: List<FolderUi> = emptyList(),
+    val folderAssignments: Map<String, String> = emptyMap(),
+    val selectedFolderId: String? = null,
+    val importedStations: List<StationUi> = emptyList(),
+    val importNote: String = "",
+    val recordingActive: Boolean = false,
+    val recordingStationName: String = "",
+    val recordingTitle: String = "",
+    val recordingStartedAtMillis: Long = 0L,
+    val recordingBytes: Long = 0L,
+    val recordingElapsedSeconds: Int = 0,
+    val recordingNote: String = "",
+    val recordings: List<RecordingUi> = emptyList(),
+    val schedules: List<ScheduleUi> = emptyList(),
+    val alarms: List<AlarmUi> = emptyList(),
+    val sleepTimerRemainingSeconds: Int = 0,
     val nowPlaying: NowPlayingUi = NowPlayingUi(),
     val volume: Int = 80,
     val muted: Boolean = false,
@@ -150,6 +253,7 @@ interface UiActions {
     fun search(query: String)
     fun selectStation(key: String)
     fun toggleFavorite(key: String)
+    fun restoreLastRemovedFavorite()
     fun togglePlayPause()
     fun stopPlayback()
     fun reconnect()
@@ -172,4 +276,25 @@ interface UiActions {
     fun exportBackup()
     fun importBackup()
     fun clearStatus()
+    fun selectFolder(folderId: String?)
+    fun createFolder(name: String, parentId: String?)
+    fun renameFolder(id: String, name: String)
+    fun deleteFolder(id: String)
+    fun moveStationToFolder(stationKey: String, folderId: String?)
+    fun startRecording(title: String)
+    fun stopRecording()
+    fun deleteRecording(id: String)
+    fun playRecording(id: String)
+    fun saveSchedule(schedule: ScheduleUi)
+    fun deleteSchedule(uid: Int)
+    fun toggleSchedule(uid: Int, enabled: Boolean)
+    fun runScheduleNow(uid: Int)
+    fun saveAlarm(alarm: AlarmUi)
+    fun deleteAlarm(id: Int)
+    fun toggleAlarm(id: Int, enabled: Boolean)
+    fun importFromFile()
+    fun importFromUrl(url: String)
+    fun addStation(name: String, url: String, homepage: String)
+    fun removeImportedStation(key: String)
+    fun setSleepTimer(minutes: Int)
 }

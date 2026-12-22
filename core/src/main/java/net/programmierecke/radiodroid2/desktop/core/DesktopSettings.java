@@ -4,7 +4,7 @@ import org.json.JSONObject;
 
 /** Non-secret preferences of RadioDroid Desktop. */
 public final class DesktopSettings {
-    public boolean darkTheme = true;
+    public boolean darkTheme = false;
     public boolean lastFmEnabled = false;
     public boolean listenBrainzEnabled = false;
     public boolean useLastFmArtwork = true;
@@ -32,7 +32,7 @@ public final class DesktopSettings {
     public static DesktopSettings fromJson(JSONObject o) {
         DesktopSettings s = new DesktopSettings();
         if (o == null) return s;
-        s.darkTheme = o.optBoolean("darkTheme", true);
+        s.darkTheme = o.optBoolean("darkTheme", false);
         s.lastFmEnabled = o.optBoolean("lastFmEnabled", false);
         s.listenBrainzEnabled = o.optBoolean("listenBrainzEnabled", false);
         s.useLastFmArtwork = o.optBoolean("useLastFmArtwork", true);

@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording;
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig;
 
 import org.json.JSONArray;
@@ -45,6 +46,139 @@ public final class AppStore {
 
     public File getArtworkCacheDir() {
         return artworkCacheDir;
+    }
+
+    public File getRecordingsDir() {
+        File dir = new File(dataDir, "recordings");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return dir;
+    }
+
+    public synchronized List<FavoriteFolder> loadFolders() {
+        List<FavoriteFolder> result = new ArrayList<>();
+        JSONObject root = readObject(new File(dataDir, "folders.json"));
+        if (root == null) return result;
+        JSONArray array = root.optJSONArray("folders");
+        if (array == null) return result;
+        for (int i = 0; i < array.length(); i++) {
+            FavoriteFolder folder = FavoriteFolder.fromJson(array.optJSONObject(i));
+            if (folder != null) result.add(folder);
+        }
+        return result;
+    }
+
+    public synchronized void saveFolders(List<FavoriteFolder> folders) {
+        JSONArray array = new JSONArray();
+        for (FavoriteFolder folder : folders) array.put(folder.toJson());
+        writeObject(new File(dataDir, "folders.json"), new JSONObject().put("folders", array));
+    }
+
+    public synchronized Map<String, String> loadFolderAssignments() {
+        Map<String, String> result = new LinkedHashMap<>();
+        JSONObject root = readObject(new File(dataDir, "folder_assignments.json"));
+        if (root == null) return result;
+        JSONObject map = root.optJSONObject("assignments");
+        if (map == null) return result;
+        java.util.Iterator<String> keys = map.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            String value = map.optString(key, "");
+            if (!key.isEmpty() && !value.isEmpty()) result.put(key, value);
+        }
+        return result;
+    }
+
+    public synchronized void saveFolderAssignments(Map<String, String> assignments) {
+        JSONObject map = new JSONObject();
+        for (Map.Entry<String, String> e : assignments.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                map.put(e.getKey(), e.getValue());
+            }
+        }
+        writeObject(new File(dataDir, "folder_assignments.json"),
+                new JSONObject().put("assignments", map));
+    }
+
+    public synchronized List<RecordingRecord> loadRecordings() {
+        List<RecordingRecord> result = new ArrayList<>();
+        JSONObject root = readObject(new File(dataDir, "recordings.json"));
+        if (root == null) return result;
+        JSONArray array = root.optJSONArray("recordings");
+        if (array == null) return result;
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject o = array.optJSONObject(i);
+            if (o != null) result.add(RecordingRecord.fromJson(o));
+        }
+        return result;
+    }
+
+    public synchronized void saveRecordings(List<RecordingRecord> recordings) {
+        JSONArray array = new JSONArray();
+        for (RecordingRecord record : recordings) array.put(record.toJson());
+        writeObject(new File(dataDir, "recordings.json"), new JSONObject().put("recordings", array));
+    }
+
+    public synchronized List<ScheduledRecording> loadSchedules() {
+        List<ScheduledRecording> result = new ArrayList<>();
+        JSONObject root = readObject(new File(dataDir, "recording_schedules.json"));
+        if (root == null) return result;
+        JSONArray array = root.optJSONArray("schedules");
+        if (array == null) return result;
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject o = array.optJSONObject(i);
+            if (o != null) result.add(ScheduledRecording.fromJson(o));
+        }
+        return result;
+    }
+
+    public synchronized void saveSchedules(List<ScheduledRecording> schedules) {
+        JSONArray array = new JSONArray();
+        for (ScheduledRecording s : schedules) array.put(s.toJson());
+        writeObject(new File(dataDir, "recording_schedules.json"),
+                new JSONObject().put("schedules", array));
+    }
+
+    public synchronized List<DesktopAlarm> loadAlarms() {
+        List<DesktopAlarm> result = new ArrayList<>();
+        JSONObject root = readObject(new File(dataDir, "alarms.json"));
+        if (root == null) return result;
+        JSONArray array = root.optJSONArray("alarms");
+        if (array == null) return result;
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject o = array.optJSONObject(i);
+            if (o != null) result.add(DesktopAlarm.fromJson(o));
+        }
+        return result;
+    }
+
+    public synchronized void saveAlarms(List<DesktopAlarm> alarms) {
+        JSONArray array = new JSONArray();
+        for (DesktopAlarm alarm : alarms) array.put(alarm.toJson());
+        writeObject(new File(dataDir, "alarms.json"), new JSONObject().put("alarms", array));
+    }
+
+    public synchronized List<DesktopStation> loadImportedStations() {
+        List<DesktopStation> result = new ArrayList<>();
+        JSONObject root = readObject(new File(dataDir, "imported_stations.json"));
+        if (root == null) return result;
+        JSONArray array = root.optJSONArray("stations");
+        if (array == null) return result;
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject o = array.optJSONObject(i);
+            if (o != null) {
+                DesktopStation s = DesktopStation.fromJson(o);
+                if (!s.key().isEmpty() && !s.getName().isEmpty()) result.add(s);
+            }
+        }
+        return result;
+    }
+
+    public synchronized void saveImportedStations(List<DesktopStation> stations) {
+        JSONArray array = new JSONArray();
+        for (DesktopStation s : stations) array.put(s.toJson());
+        writeObject(new File(dataDir, "imported_stations.json"),
+                new JSONObject().put("stations", array));
     }
 
     public synchronized DesktopSettings loadSettings() {

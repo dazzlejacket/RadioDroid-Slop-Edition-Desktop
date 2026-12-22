@@ -17,19 +17,40 @@ import kotlinx.coroutines.withContext
 import net.programmierecke.radiodroid2.desktop.core.AppStore
 import net.programmierecke.radiodroid2.desktop.core.ArtworkService
 import net.programmierecke.radiodroid2.desktop.core.CustomMetadataService
+import net.programmierecke.radiodroid2.desktop.core.DesktopAlarm
 import net.programmierecke.radiodroid2.desktop.core.DesktopBuildConfig
 import net.programmierecke.radiodroid2.desktop.core.DesktopSettings
 import net.programmierecke.radiodroid2.desktop.core.DesktopStation
+import net.programmierecke.radiodroid2.desktop.core.FavoriteFolder
+import net.programmierecke.radiodroid2.desktop.core.FolderManager
 import net.programmierecke.radiodroid2.desktop.core.HistoryEntry
 import net.programmierecke.radiodroid2.desktop.core.IcyMetadataReader
 import net.programmierecke.radiodroid2.desktop.core.MetadataPipeline
 import net.programmierecke.radiodroid2.desktop.core.PortableBackupInterchange
 import net.programmierecke.radiodroid2.desktop.core.RadioBrowserClient
+import net.programmierecke.radiodroid2.desktop.core.RecordingRecord
 import net.programmierecke.radiodroid2.desktop.core.ScrobbleEngine
 import net.programmierecke.radiodroid2.desktop.core.ScrobbleRadioService
 import net.programmierecke.radiodroid2.desktop.core.ScrobbleRecord
+import net.programmierecke.radiodroid2.desktop.core.StreamRecorder
+import net.programmierecke.radiodroid2.importing.ImportStation
+import net.programmierecke.radiodroid2.importing.M3uImportParser
+import net.programmierecke.radiodroid2.importing.OpmlImportParser
+import net.programmierecke.radiodroid2.importing.PlaylistFormat
+import net.programmierecke.radiodroid2.importing.PlaylistFormatDetector
+import net.programmierecke.radiodroid2.importing.PlsImportParser
 import net.programmierecke.radiodroid2.players.exoplayer.ReconnectController
 import net.programmierecke.radiodroid2.players.exoplayer.RetryPolicy
+import net.programmierecke.radiodroid2.recording.AudioContainer
+import net.programmierecke.radiodroid2.recording.CueSheetReader
+import net.programmierecke.radiodroid2.recording.RecordingFileNaming
+import net.programmierecke.radiodroid2.recording.RecordingSideCar
+import net.programmierecke.radiodroid2.recording.RecordingTimeline
+import net.programmierecke.radiodroid2.recording.schedule.ScheduleKind
+import net.programmierecke.radiodroid2.recording.schedule.ScheduleOccurrence
+import net.programmierecke.radiodroid2.recording.schedule.ScheduleResult
+import net.programmierecke.radiodroid2.recording.schedule.ScheduleText
+import net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording
 import net.programmierecke.radiodroid2.station.live.metadata.MetadataSource
 import net.programmierecke.radiodroid2.station.live.metadata.TrackFreshness
 import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataNormalizer
@@ -38,10 +59,16 @@ import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetad
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry
 import net.programmierecke.radiodroid2.station.live.metadata.lastfm.LfmApiClient
 import net.programmierecke.radiodroid2.station.live.metadata.listenbrainz.ListenBrainzApiClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.net.NetworkInterface
 import java.nio.file.Files
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -89,10 +116,45 @@ class DesktopBackend : UiActions {
     private val favoriteKeys: MutableSet<String> =
         java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     private val catalog = ConcurrentHashMap<String, DesktopStation>()
+    private val importedKeys = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+    private val iconCache = ConcurrentHashMap<String, String>()
+    private val iconLoading = ConcurrentHashMap.newKeySet<String>()
 
     private val dataLock = Any()
+    private val foldersLock = Any()
     private val history = ArrayList<HistoryEntry>()
     private val scrobbles = ArrayList<ScrobbleRecord>()
+    private val folders = ArrayList<FavoriteFolder>()
+    private val folderAssignments = LinkedHashMap<String, String>()
+    private val importedStations = ArrayList<DesktopStation>()
+    private val recordings = ArrayList<RecordingRecord>()
+    private val schedules = ArrayList<ScheduledRecording>()
+    private val alarms = ArrayList<DesktopAlarm>()
+
+    @Volatile
+    private var lastRemovedFavorite: DesktopStation? = null
+    @Volatile
+    private var recordingSession: RecordingSession? = null
+    @Volatile
+    private var sleepTimerEndsAt = 0L
+    private var lastScheduleCheckAt = System.currentTimeMillis()
+    private var lastAlarmCheckAt = System.currentTimeMillis()
+    @Volatile
+    private var recordingPlaybackFile: File? = null
+
+    private class RecordingSession(
+        val record: RecordingRecord,
+        val timeline: RecordingTimeline,
+        val station: DesktopStation,
+        val scheduleUid: Int = -1,
+        val programTitle: String = "",
+        val stopAtMillis: Long = 0L
+    ) {
+        @Volatile
+        var handle: StreamRecorder.Handle? = null
+        var icy: IcyMetadataReader? = null
+        var icyGeneration: Long = 0L
+    }
 
     private val reconnectController = ReconnectController(RetryPolicy())
 
@@ -209,6 +271,18 @@ class DesktopBackend : UiActions {
         synchronized(dataLock) {
             history.addAll(store.loadHistory())
             scrobbles.addAll(store.loadScrobbles())
+            recordings.addAll(store.loadRecordings())
+            schedules.addAll(store.loadSchedules())
+            alarms.addAll(store.loadAlarms())
+        }
+        synchronized(foldersLock) {
+            folders.addAll(store.loadFolders())
+            folderAssignments.putAll(store.loadFolderAssignments())
+        }
+        store.loadImportedStations().forEach { station ->
+            catalog[station.key()] = station
+            importedKeys.add(station.key())
+            synchronized(dataLock) { importedStations.add(station) }
         }
         store.loadFavorites().forEach { station ->
             catalog[station.key()] = station
@@ -227,6 +301,12 @@ class DesktopBackend : UiActions {
             stationsLoading = false,
             favorites = favoriteStationsUi(),
             favoriteKeys = favoriteKeys.toSet(),
+            folders = foldersUi(),
+            folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+            importedStations = importedStationsUi(),
+            recordings = recordingsUi(),
+            schedules = schedulesUi(),
+            alarms = alarmsUi(),
             nowPlaying = NowPlayingUi(
                 playbackState = "Stopped",
                 minimumSeconds = settings.minimumListeningSeconds
@@ -251,6 +331,7 @@ class DesktopBackend : UiActions {
     override fun selectStation(key: String) {
         val station = catalog[key] ?: return
         stopHelpers()
+        recordingPlaybackFile = null
         pipeline.reset()
         lastFedRawTitle = ""
         eventCounter.set(0)
@@ -274,7 +355,8 @@ class DesktopBackend : UiActions {
                     playbackState = "Connecting",
                     minimumSeconds = settings.minimumListeningSeconds,
                     customActive = config?.usesCustomEndpoint() == true,
-                    metadataNote = initialNote
+                    metadataNote = initialNote,
+                    recordingPlayback = false
                 ),
                 statusMessage = "Connecting to ${station.name}"
             )
@@ -574,6 +656,16 @@ class DesktopBackend : UiActions {
         val title = if (hasSong) metadata.getSongTitle() else ""
         val album = if (hasSong) metadata.getAlbum() else ""
 
+        recordingSession?.let { session ->
+            if (session.record.stationKey == station.key() && hasSong
+                && artist.isNotBlank() && title.isNotBlank()
+            ) {
+                synchronized(session.timeline) {
+                    session.timeline.add(now - session.record.startedAtMillis, artist, title)
+                }
+            }
+        }
+
         scrobbleEngine.onTrackChanged(
             artist,
             if (hasSong) TrackMetadataNormalizer.scrobbleTitle(metadata) else "",
@@ -743,6 +835,7 @@ class DesktopBackend : UiActions {
                 delay(1000L)
                 try {
                     val now = System.currentTimeMillis()
+                    tickTimers(now)
                     val station = currentStation
                     if (desiredPlaying && station != null && !userPaused) {
                         // Reconcile UI state with libVLC's real media state when
@@ -809,8 +902,9 @@ class DesktopBackend : UiActions {
     }
 
     override fun togglePlayPause() {
-        val station = currentStation ?: return
+        val station = currentStation
         val nowPlaying = _state.value.nowPlaying
+        if (station == null && !nowPlaying.recordingPlayback) return
         val now = System.currentTimeMillis()
         if (nowPlaying.isPlaying) {
             userPaused = true
@@ -824,9 +918,8 @@ class DesktopBackend : UiActions {
             vlc.setPaused(false)
             scrobbleEngine.onPlaybackChanged(true, now)
             updatePlaybackState("Playing", true, false)
-        } else if (nowPlaying.stationKey == null || nowPlaying.playbackState == "Stopped") {
-            selectStation(station.key())
-        } else if (!nowPlaying.isPlaying && !nowPlaying.isPaused && !desiredPlaying) {
+        } else if (station != null && (nowPlaying.stationKey == null || nowPlaying.playbackState == "Stopped"
+                    || (!nowPlaying.isPlaying && !nowPlaying.isPaused && !desiredPlaying))) {
             selectStation(station.key())
         }
     }
@@ -834,6 +927,9 @@ class DesktopBackend : UiActions {
     override fun stopPlayback() {
         desiredPlaying = false
         userPaused = false
+        sleepTimerEndsAt = 0L
+        recordingPlaybackFile = null
+        if (recordingSession?.scheduleUid == -1) stopRecording()
         reconnectJob?.cancel()
         reconnectJob = null
         customJob?.cancel()
@@ -857,7 +953,8 @@ class DesktopBackend : UiActions {
                 nowPlaying = NowPlayingUi(
                     playbackState = "Stopped",
                     minimumSeconds = settings.minimumListeningSeconds
-                )
+                ),
+                sleepTimerRemainingSeconds = 0
             )
         }
     }
@@ -898,9 +995,32 @@ class DesktopBackend : UiActions {
 
     override fun selectTab(tab: AppTab) {
         update { it.copy(tab = tab) }
+        if (tab == AppTab.SEARCH) {
+            browse(BrowseKind.SEARCH)
+        } else if (tab == AppTab.STATIONS && _state.value.stations.isEmpty()) {
+            browse(_state.value.browseKind)
+        }
     }
 
     override fun browse(kind: BrowseKind) {
+        if (kind == BrowseKind.LOCAL) {
+            searchJob?.cancel()
+            searchJob = null
+            browseJob?.cancel()
+            browseJob = null
+            val local = localStationsUi()
+            update {
+                it.copy(
+                    browseKind = kind,
+                    stationsLoading = false,
+                    stationsError = null,
+                    stationsMirror = null,
+                    stationsFromCache = false,
+                    stations = local
+                )
+            }
+            return
+        }
         val query = if (kind == BrowseKind.SEARCH) _state.value.searchQuery else ""
         update {
             it.copy(
@@ -915,6 +1035,17 @@ class DesktopBackend : UiActions {
         browseJob = scope.launch {
             loadStations(kind, query)
         }
+    }
+
+    private fun localStationsUi(): List<StationUi> {
+        val local = LinkedHashMap<String, DesktopStation>()
+        synchronized(favoriteKeys) {
+            for (key in favoriteKeys) catalog[key]?.let { local[it.key()] = it }
+        }
+        synchronized(dataLock) {
+            for (station in importedStations) local[station.key()] = station
+        }
+        return local.values.sortedBy { it.name.lowercase() }.map { stationToUi(it) }
     }
 
     override fun search(query: String) {
@@ -954,7 +1085,8 @@ class DesktopBackend : UiActions {
                     stationsError = result.error,
                     stationsMirror = result.mirror,
                     stationsFromCache = result.fromCache,
-                    stations = if (result.stations.isEmpty()) it.stations else result.stations.map { s -> s.toUi() }
+                    stations = if (result.stations.isEmpty()) it.stations
+                    else result.stations.map { s -> stationToUi(s) }
                 )
             }
             return
@@ -964,7 +1096,7 @@ class DesktopBackend : UiActions {
             it.copy(
                 stationsLoading = false,
                 stationsError = null,
-                stations = result.stations.map { s -> s.toUi() },
+                stations = result.stations.map { s -> stationToUi(s) },
                 stationsMirror = result.mirror,
                 stationsFromCache = result.fromCache
             )
@@ -972,21 +1104,49 @@ class DesktopBackend : UiActions {
     }
 
     private fun BrowseKind.toWire(): RadioBrowserClient.BrowseMode = when (this) {
-        BrowseKind.TOP_CLICK -> RadioBrowserClient.BrowseMode.TOP_CLICK
+        BrowseKind.LOCAL, BrowseKind.TOP_CLICK -> RadioBrowserClient.BrowseMode.TOP_CLICK
         BrowseKind.TOP_VOTE -> RadioBrowserClient.BrowseMode.TOP_VOTE
+        BrowseKind.CHANGED_LATELY -> RadioBrowserClient.BrowseMode.CHANGED_LATELY
         BrowseKind.TRENDING -> RadioBrowserClient.BrowseMode.TRENDING
         BrowseKind.SEARCH -> RadioBrowserClient.BrowseMode.SEARCH
     }
 
     override fun toggleFavorite(key: String) {
         val removed = favoriteKeys.remove(key)
-        if (!removed) {
+        if (removed) {
+            lastRemovedFavorite = catalog[key]
+        } else {
             val station = catalog[key] ?: return
             favoriteKeys.add(key)
+            lastRemovedFavorite = null
         }
-        val list = favoriteKeys.mapNotNull { catalog[it] }
+        val list = synchronized(favoriteKeys) { favoriteKeys.mapNotNull { catalog[it] } }
         store.saveFavorites(list)
-        update { it.copy(favorites = favoriteStationsUi(), favoriteKeys = favoriteKeys.toSet()) }
+        update {
+            it.copy(
+                favorites = favoriteStationsUi(),
+                favoriteKeys = favoriteKeys.toSet(),
+                canUndoFavorite = lastRemovedFavorite != null,
+                folders = foldersUi()
+            )
+        }
+    }
+
+    override fun restoreLastRemovedFavorite() {
+        val station = lastRemovedFavorite ?: return
+        catalog[station.key()] = station
+        favoriteKeys.add(station.key())
+        lastRemovedFavorite = null
+        store.saveFavorites(favoriteKeys.mapNotNull { catalog[it] })
+        update {
+            it.copy(
+                favorites = favoriteStationsUi(),
+                favoriteKeys = favoriteKeys.toSet(),
+                canUndoFavorite = false,
+                folders = foldersUi(),
+                statusMessage = "Restored ${station.name}"
+            )
+        }
     }
 
     // ---------------------------------------------------------------- settings
@@ -1464,13 +1624,21 @@ class DesktopBackend : UiActions {
         val historySnapshot = synchronized(dataLock) { ArrayList(history) }
         val configSnapshot = synchronized(configs) { LinkedHashMap(configs) }
         val settingsSnapshot = DesktopSettings.fromJson(settings.toJson())
+        val folderSnapshot = synchronized(foldersLock) { ArrayList(folders) }
+        val assignmentSnapshot = synchronized(foldersLock) { LinkedHashMap(folderAssignments) }
+        val importedSnapshot = synchronized(dataLock) { ArrayList(importedStations) }
+        val scheduleSnapshot = synchronized(dataLock) { schedules.map { ScheduledRecording.fromJson(it.toJson()) } }
+        val alarmSnapshot = synchronized(dataLock) { alarms.map { DesktopAlarm.fromJson(it.toJson()) } }
         val bytes = PortableBackupInterchange.exportBackupZip(
-            PortableBackupInterchange.ExportContent(favoriteSnapshot, historySnapshot, configSnapshot, settingsSnapshot)
+            PortableBackupInterchange.ExportContent(
+                favoriteSnapshot, historySnapshot, configSnapshot, settingsSnapshot,
+                folderSnapshot, assignmentSnapshot, importedSnapshot, scheduleSnapshot, alarmSnapshot
+            )
         )
         file.absoluteFile.parentFile?.mkdirs()
         Files.write(file.toPath(), bytes)
-        return "Exported ${favoriteSnapshot.size} favourites, ${historySnapshot.size} history entries, " +
-            "${configSnapshot.size} metadata sources and settings to ${file.name}"
+        return "Exported ${favoriteSnapshot.size} favorites, ${historySnapshot.size} history entries, " +
+            "${configSnapshot.size} metadata sources, ${folderSnapshot.size} folders and ${scheduleSnapshot.size} schedules to ${file.name}"
     }
 
     /** Imports a `.rdbackup` zip, raw backup.json or settings-only JSON; testable without a dialog. */
@@ -1481,8 +1649,12 @@ class DesktopBackend : UiActions {
 
     private fun applyImportedBackup(result: PortableBackupInterchange.ImportResult, fileName: String): String {
         var addedFavorites = 0
+        var addedImported = 0
         var addedHistory = 0
         var addedConfigs = 0
+        var addedFolders = 0
+        var addedSchedules = 0
+        var addedAlarms = 0
         synchronized(favoriteKeys) {
             val existingKeys = favoriteKeys.map { it.lowercase() }.toMutableSet()
             val existingStreams = favoriteKeys.mapNotNull {
@@ -1525,6 +1697,78 @@ class DesktopBackend : UiActions {
             }
             if (addedConfigs > 0) store.saveCustomConfigs(configs)
         }
+        synchronized(dataLock) {
+            val existingKeys = importedStations.map { it.key().lowercase() }.toMutableSet()
+            val existingStreams = importedStations.map { it.playbackUrl.trim().lowercase() }.toMutableSet()
+            for (station in result.importedStations) {
+                val key = station.key().lowercase()
+                val stream = station.playbackUrl.trim().lowercase()
+                if (key.isBlank() || key in existingKeys || (stream.isNotBlank() && stream in existingStreams)) continue
+                importedStations.add(station)
+                importedKeys.add(station.key())
+                catalog[station.key()] = station
+                existingKeys.add(key)
+                if (stream.isNotBlank()) existingStreams.add(stream)
+                addedImported++
+            }
+            if (addedImported > 0) store.saveImportedStations(importedStations)
+
+            var uidCursor = (schedules.maxOfOrNull { it.uid } ?: 0) + 1
+            for (incoming in result.schedules) {
+                if (!incoming.isUsable()) continue
+                val duplicate = schedules.any {
+                    it.stationUuid == incoming.stationUuid && it.streamUrl == incoming.streamUrl &&
+                        it.kind == incoming.kind && it.startMinuteOfDay == incoming.startMinuteOfDay &&
+                        it.daysOfWeek == incoming.daysOfWeek && it.oneTimeAt == incoming.oneTimeAt &&
+                        it.title == incoming.title
+                }
+                if (duplicate) continue
+                incoming.uid = uidCursor++
+                incoming.inProgress = false
+                schedules.add(incoming)
+                addedSchedules++
+            }
+            if (addedSchedules > 0) store.saveSchedules(schedules)
+
+            var idCursor = (alarms.maxOfOrNull { it.id } ?: 0) + 1
+            for (incoming in result.alarms) {
+                if (incoming.stationKey.isBlank() && incoming.streamUrl.isBlank()) continue
+                if (alarms.any {
+                        it.stationKey == incoming.stationKey && it.streamUrl == incoming.streamUrl &&
+                            it.hour == incoming.hour && it.minute == incoming.minute &&
+                            it.repeating == incoming.repeating && it.weekDays == incoming.weekDays
+                    }) continue
+                incoming.id = idCursor++
+                alarms.add(incoming)
+                if (catalog[incoming.stationKey] == null && incoming.stationKey.isNotBlank()) {
+                    catalog[incoming.stationKey] = DesktopStation.fromJson(JSONObject()
+                        .put("stationuuid", incoming.stationKey)
+                        .put("name", incoming.stationName.ifBlank { incoming.stationKey })
+                        .put("url", incoming.streamUrl)
+                        .put("url_resolved", incoming.streamUrl))
+                }
+                addedAlarms++
+            }
+            if (addedAlarms > 0) store.saveAlarms(alarms)
+        }
+        synchronized(foldersLock) {
+            val knownIds = folders.map { it.id }.toMutableSet()
+            for (incoming in result.folders) {
+                if (knownIds.add(incoming.id)) {
+                    folders.add(incoming)
+                    addedFolders++
+                }
+            }
+            if (addedFolders > 0) store.saveFolders(folders)
+            var assignmentsChanged = false
+            for ((stationKey, folderId) in result.folderAssignments) {
+                if (folderId.isNotBlank() && knownIds.contains(folderId) && folderAssignments[stationKey] != folderId) {
+                    folderAssignments[stationKey] = folderId
+                    assignmentsChanged = true
+                }
+            }
+            if (assignmentsChanged) store.saveFolderAssignments(folderAssignments)
+        }
 
         val patch = result.settings
         val s = settings
@@ -1565,8 +1809,9 @@ class DesktopBackend : UiActions {
         }
         for (note in result.notes) if (note.isNotBlank() && !notes.contains(note)) notes.add(note)
         val summary = buildString {
-            append("Imported $addedFavorites favourites, $addedHistory history entries, ")
-            append("$addedConfigs metadata sources and ${result.settingsImported} settings from $fileName")
+            append("Imported $addedFavorites favorites, $addedImported imported stations, $addedHistory history entries, ")
+            append("$addedConfigs metadata sources, $addedFolders folders, $addedSchedules schedules, ")
+            append("$addedAlarms alarms and ${result.settingsImported} settings from $fileName")
             if (notes.isNotEmpty()) {
                 append(". ")
                 append(notes.joinToString(" "))
@@ -1576,6 +1821,11 @@ class DesktopBackend : UiActions {
             it.copy(
                 favorites = favoriteStationsUi(),
                 favoriteKeys = synchronized(favoriteKeys) { favoriteKeys.toSet() },
+                importedStations = importedStationsUi(),
+                folders = foldersUi(),
+                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+                schedules = schedulesUi(),
+                alarms = alarmsUi(),
                 history = historyUi(),
                 settings = settingsUi(),
                 volume = settings.volume,
@@ -1598,6 +1848,975 @@ class DesktopBackend : UiActions {
 
     /** Last ScrobbleRadio connector decision (diagnostics; no secrets/URLs). */
     fun discoveryDiagnostic(): String = discoveryDiagnostic
+
+    // ------------------------------------------------- folders / favorites
+
+    private fun foldersUi(): List<FolderUi> {
+        synchronized(foldersLock) {
+            val assignments = HashMap(folderAssignments)
+            fun depthOf(folder: FavoriteFolder): Int {
+                var depth = 0
+                var parent = folder.parentId
+                val seen = HashSet<String>()
+                while (parent != null && seen.add(parent)) {
+                    depth++
+                    parent = folders.firstOrNull { it.id == parent }?.parentId
+                }
+                return depth
+            }
+            return folders.sortedWith(compareBy({ depthOf(it) }, { it.sortOrder }, { it.name.lowercase() }))
+                .map { folder ->
+                    val count = assignments.values.count {
+                        FolderManager.isInBranch(folders, it, folder.id)
+                    }
+                    FolderUi(
+                        id = folder.id,
+                        name = folder.name,
+                        parentId = folder.parentId,
+                        path = FolderManager.path(folders, folder.id),
+                        depth = depthOf(folder),
+                        stationCount = count
+                    )
+                }
+        }
+    }
+
+    override fun selectFolder(folderId: String?) {
+        update { it.copy(selectedFolderId = folderId, tab = AppTab.FAVORITES) }
+    }
+
+    override fun createFolder(name: String, parentId: String?) {
+        synchronized(foldersLock) {
+            val created = FolderManager.create(folders, name, parentId)
+            if (created == null) {
+                update { it.copy(statusMessage = "Enter a folder name") }
+                return
+            }
+            store.saveFolders(folders)
+        }
+        update { it.copy(folders = foldersUi(), statusMessage = "Folder created") }
+    }
+
+    override fun renameFolder(id: String, name: String) {
+        synchronized(foldersLock) {
+            if (!FolderManager.rename(folders, id, name)) {
+                update { it.copy(statusMessage = "Enter a folder name") }
+                return
+            }
+            store.saveFolders(folders)
+        }
+        update { it.copy(folders = foldersUi(), statusMessage = "Folder renamed") }
+    }
+
+    override fun deleteFolder(id: String) {
+        synchronized(foldersLock) {
+            if (!FolderManager.delete(folders, folderAssignments, id)) return
+            store.saveFolders(folders)
+            store.saveFolderAssignments(folderAssignments)
+        }
+        update {
+            it.copy(
+                folders = foldersUi(),
+                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+                selectedFolderId = if (it.selectedFolderId == id) null else it.selectedFolderId,
+                statusMessage = "Folder deleted; stations kept"
+            )
+        }
+    }
+
+    override fun moveStationToFolder(stationKey: String, folderId: String?) {
+        synchronized(foldersLock) {
+            FolderManager.assign(folderAssignments, stationKey, folderId)
+            store.saveFolderAssignments(folderAssignments)
+        }
+        val folderName = synchronized(foldersLock) {
+            folderId?.let { FolderManager.path(folders, it).ifBlank { "folder" } }
+        }
+        update {
+            it.copy(
+                folders = foldersUi(),
+                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+                statusMessage = if (folderId == null) "Moved to top level" else "Moved to $folderName"
+            )
+        }
+    }
+
+    // --------------------------------------------------------- recording
+
+    private fun recordingsUi(): List<RecordingUi> {
+        val dir = store.getRecordingsDir()
+        val playingName = recordingPlaybackFile?.name
+        val np = _state.value.nowPlaying
+        synchronized(dataLock) {
+            return recordings.asReversed().map { record ->
+                val file = if (record.fileName.isNotBlank()) File(dir, record.fileName) else null
+                val exists = file != null && file.isFile && file.length() > 0L
+                val timeline = ArrayList<TimelineUi>()
+                if (record.sidecarName.isNotBlank()) {
+                    val sidecar = File(dir, record.sidecarName)
+                    if (sidecar.isFile) {
+                        try {
+                            val entries = CueSheetReader.read(sidecar.readText()).entries
+                            for (entry in entries) {
+                                val text = if (entry.artist.isBlank()) entry.title
+                                else "${entry.artist} - ${entry.title}"
+                                timeline.add(TimelineUi(entry.offsetMillis, entry.artist, entry.title,
+                                    RecordingTimeline.formatTheTime(entry.offsetMillis) + "  " + text))
+                            }
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+                RecordingUi(
+                    id = record.id,
+                    stationKey = record.stationKey,
+                    stationName = record.stationName,
+                    title = record.title,
+                    fileName = record.fileName,
+                    container = record.container,
+                    startedAtMillis = record.startedAtMillis,
+                    endedAtMillis = record.endedAtMillis,
+                    sizeBytes = if (exists) file!!.length() else record.sizeBytes,
+                    status = record.status,
+                    detail = record.detail,
+                    exists = exists,
+                    timeline = timeline,
+                    playing = exists && np.recordingPlayback && playingName == record.fileName
+                )
+            }
+        }
+    }
+
+    override fun startRecording(title: String) {
+        beginRecording(currentStation, title, -1, 0L, manual = true)
+    }
+
+    private fun beginRecording(station: DesktopStation?, programTitle: String, scheduleUid: Int,
+                               stopAtMillis: Long, manual: Boolean): Boolean {
+        if (station == null) {
+            update { it.copy(statusMessage = "Play a station before recording", recordingNote = "No station playing") }
+            return false
+        }
+        if (recordingSession != null) {
+            update { it.copy(statusMessage = "A recording is already running", recordingNote = "A recording is already running") }
+            return false
+        }
+        if (station.isHls) {
+            update { it.copy(statusMessage = "Recording HLS stations is not supported on desktop", recordingNote = "HLS recording is not supported") }
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val np = _state.value.nowPlaying
+        val artist = if (np.stationKey == station.key()) np.artist else ""
+        val song = if (np.stationKey == station.key()) np.title else ""
+        val baseName = if (programTitle.isNotBlank()) {
+            RecordingFileNaming.buildNameOfAProgram(programTitle, artist, song, now)
+        } else {
+            RecordingFileNaming.buildName(station.name, artist, song, now)
+        }
+        val record = RecordingRecord().apply {
+            id = UUID.randomUUID().toString()
+            stationKey = station.key()
+            stationName = station.name
+            streamUrl = station.playbackUrl
+            title = baseName
+            startedAtMillis = now
+            status = "RECORDING"
+            detail = "Recording..."
+        }
+        val timeline = RecordingTimeline()
+        if (manual && artist.isNotBlank() && song.isNotBlank()) {
+            timeline.add(0L, artist, song)
+        }
+        val session = RecordingSession(record, timeline, station, scheduleUid, programTitle, stopAtMillis)
+        synchronized(dataLock) { recordings.add(record) }
+        recordingSession = session
+        mappingSaveRecordings()
+        update {
+            it.copy(
+                recordingActive = true,
+                recordingStationName = station.name,
+                recordingTitle = baseName,
+                recordingStartedAtMillis = now,
+                recordingBytes = 0L,
+                recordingElapsedSeconds = 0,
+                recordingNote = "Starting recorder...",
+                recordings = recordingsUi(),
+                statusMessage = "Recording ${station.name}"
+            )
+        }
+        if (!manual) startRecordingMetadataReader(session)
+        val listener = object : StreamRecorder.Listener {
+            override fun onTarget(audioFile: File, container: AudioContainer, contentType: String) {
+                synchronized(dataLock) {
+                    record.fileName = audioFile.name
+                    record.sidecarName = RecordingSideCar.fileNameFor(audioFile.name)
+                    record.container = container.extension
+                    if (scheduleUid >= 0) {
+                        schedules.firstOrNull { it.uid == scheduleUid }?.let {
+                            it.lastRecordingName = audioFile.name
+                            store.saveSchedules(schedules)
+                        }
+                    }
+                    store.saveRecordings(recordings)
+                }
+                update {
+                    it.copy(
+                        recordingTitle = audioFile.name,
+                        recordingNote = "Recording ${container.extension.uppercase(Locale.ROOT)}...",
+                        recordings = recordingsUi()
+                    )
+                }
+            }
+
+            override fun onProgress(bytesWritten: Long) {
+                if (recordingSession === session) {
+                    update { it.copy(recordingBytes = bytesWritten) }
+                }
+            }
+
+            override fun onFinished(complete: Boolean, bytes: Long, message: String) {
+                finishRecording(session, complete, bytes, message)
+            }
+        }
+        session.handle = StreamRecorder.start(http, station.playbackUrl, store.getRecordingsDir(),
+            baseName, station.codec, listener)
+        return true
+    }
+
+    private fun startRecordingMetadataReader(session: RecordingSession) {
+        val reader = IcyMetadataReader()
+        session.icy = reader
+        val pipeline = MetadataPipeline()
+        val generation = session.icyGeneration + 1
+        session.icyGeneration = generation
+        val listener = object : IcyMetadataReader.Listener {
+            override fun onConnected() {
+            }
+
+            override fun onStreamInfo(icyName: String, icyBitrate: String) {
+            }
+
+            override fun onStreamTitle(streamTitle: String, streamUrl: String) {
+                if (recordingSession !== session || streamTitle.isBlank()) return
+                val now = System.currentTimeMillis()
+                val result = pipeline.process(session.station.key(), session.station.name, streamTitle,
+                    "", "", MetadataSource.STREAM, now, 0L, TrackFreshness.VERIFIED)
+                if (!result.newEvent) return
+                val metadata = result.metadata
+                if (!metadata.hasSong()) return
+                synchronized(session.timeline) {
+                    session.timeline.add(now - session.record.startedAtMillis,
+                        metadata.getSongArtist(), metadata.getSongTitle())
+                }
+            }
+
+            override fun onEnded() {
+            }
+
+            override fun onError(message: String) {
+            }
+        }
+        reader.start(session.station.playbackUrl, listener)
+    }
+
+    private fun mappingSaveRecordings() {
+        synchronized(dataLock) { store.saveRecordings(recordings) }
+    }
+
+    private fun finishRecording(session: RecordingSession, complete: Boolean, bytes: Long, message: String) {
+        if (recordingSession?.record?.id != session.record.id && recordingSession !== session) {
+            // A late callback of an already finished session.
+        }
+        try {
+            session.icy?.stop()
+        } catch (_: Throwable) {
+        }
+        val now = System.currentTimeMillis()
+        val record = session.record
+        val finalBytes = maxOf(bytes, session.handle?.bytesWritten() ?: 0L)
+        record.endedAtMillis = now
+        record.sizeBytes = finalBytes
+        record.status = when {
+            finalBytes <= 0L -> "FAILED"
+            complete -> "RECORDED"
+            else -> "INCOMPLETE"
+        }
+        record.detail = message
+        if (finalBytes > 0L && record.fileName.isNotBlank()) {
+            try {
+                val cueSheet = synchronized(session.timeline) { session.timeline.toCueSheet(record.fileName) }
+                val sidecarName = record.sidecarName.ifBlank { RecordingSideCar.fileNameFor(record.fileName) }
+                record.sidecarName = sidecarName
+                File(store.getRecordingsDir(), sidecarName).writeText(cueSheet)
+            } catch (_: Throwable) {
+            }
+        }
+        if (session.scheduleUid >= 0) {
+            synchronized(dataLock) {
+                schedules.firstOrNull { it.uid == session.scheduleUid }?.let { schedule ->
+                    schedule.inProgress = false
+                    schedule.lastResult = when (record.status) {
+                        "RECORDED" -> ScheduleResult.RECORDED.code
+                        "INCOMPLETE" -> ScheduleResult.INCOMPLETE.code
+                        else -> ScheduleResult.FAILED.code
+                    }
+                    store.saveSchedules(schedules)
+                }
+            }
+        }
+        if (recordingSession === session) recordingSession = null
+        synchronized(dataLock) { store.saveRecordings(recordings) }
+        update {
+            it.copy(
+                recordingActive = recordingSession != null,
+                recordingStationName = if (recordingSession != null) it.recordingStationName else "",
+                recordingTitle = if (recordingSession != null) it.recordingTitle else "",
+                recordingBytes = finalBytes,
+                recordingElapsedSeconds = 0,
+                recordingNote = message,
+                recordings = recordingsUi(),
+                schedules = schedulesUi(),
+                statusMessage = when (record.status) {
+                    "RECORDED" -> "Recording saved: ${record.fileName}"
+                    "INCOMPLETE" -> "Recording incomplete: $message"
+                    else -> "Recording failed: $message"
+                }
+            )
+        }
+    }
+
+    override fun stopRecording() {
+        val session = recordingSession ?: return
+        val handle = session.handle
+        if (handle == null) {
+            finishRecording(session, false, 0L, "Recorder did not start")
+        } else {
+            update { it.copy(recordingNote = "Stopping recording...") }
+            handle.stop()
+            scope.launch {
+                delay(600L)
+                if (recordingSession === session && handle.isFinished && session.handle?.bytesWritten() == 0L) {
+                    finishRecording(session, false, 0L, "No audio received")
+                }
+            }
+        }
+    }
+
+    override fun deleteRecording(id: String) {
+        if (recordingSession?.record?.id == id) {
+            update { it.copy(statusMessage = "Stop the recording before deleting it") }
+            return
+        }
+        val dir = store.getRecordingsDir()
+        synchronized(dataLock) {
+            val record = recordings.firstOrNull { it.id == id } ?: return
+            if (record.fileName.isNotBlank()) File(dir, record.fileName).delete()
+            if (record.sidecarName.isNotBlank()) File(dir, record.sidecarName).delete()
+            recordings.remove(record)
+            store.saveRecordings(recordings)
+        }
+        update { it.copy(recordings = recordingsUi(), statusMessage = "Recording deleted") }
+    }
+
+    override fun playRecording(id: String) {
+        val record = synchronized(dataLock) { recordings.firstOrNull { it.id == id } } ?: return
+        val file = File(store.getRecordingsDir(), record.fileName)
+        if (!file.isFile) {
+            update { it.copy(statusMessage = "Recording file is missing", recordings = recordingsUi()) }
+            return
+        }
+        stopHelpers()
+        recordingPlaybackFile = file
+        currentStation = null
+        pipeline.reset()
+        lastFedRawTitle = ""
+        desiredPlaying = true
+        userPaused = false
+        reconnectController.onPlaybackStarted()
+        scrobbleEngine.reset()
+        val generation = activeGeneration
+        update {
+            it.copy(
+                nowPlaying = NowPlayingUi(
+                    stationKey = "recording:${record.id}",
+                    stationName = record.stationName.ifBlank { "Recording" },
+                    title = record.title.ifBlank { record.fileName },
+                    artist = record.stationName,
+                    playbackState = "Connecting",
+                    minimumSeconds = settings.minimumListeningSeconds,
+                    metadataNote = "Playing recording: ${record.fileName}",
+                    recordingPlayback = true
+                ),
+                recordings = recordingsUi(),
+                statusMessage = "Playing recording ${record.fileName}"
+            )
+        }
+        val fileUri = file.toURI().toString().let { uri ->
+            if (uri.startsWith("file:/") && !uri.startsWith("file:///")) "file:///" + uri.removePrefix("file:/") else uri
+        }
+        val started = vlc.play(fileUri, generation, settings.volume, settings.muted)
+        if (!started) {
+            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "VLC could not play the recording")) }
+        }
+    }
+
+    // ------------------------------------------------- recording schedules
+
+    private fun schedulesUi(): List<ScheduleUi> {
+        val zone = TimeZone.getDefault()
+        val now = System.currentTimeMillis()
+        val locale = Locale.getDefault()
+        synchronized(dataLock) {
+            return schedules.sortedWith(compareBy({ it.startMinuteOfDay }, { it.uid })).map { s ->
+                val next = ScheduleOccurrence.nextFireAt(s.getKind(), s.startMinuteOfDay, s.daysOfWeek,
+                    s.oneTimeAt, now, zone)
+                val time = ScheduleText.timeOfDay(s.startMinuteOfDay, locale)
+                val whenText = when (s.getKind()) {
+                    ScheduleKind.ONE_TIME -> ScheduleText.dateTime(s.oneTimeAt, locale)
+                    ScheduleKind.WEEKLY -> time + " · " + ScheduleText.daysOfWeek(s.daysOfWeek, locale)
+                    else -> time + " · every day"
+                }
+                val summary = buildString {
+                    append(whenText)
+                    append(" · ")
+                    append(s.durationMinutes)
+                    append(" min")
+                    if (s.title.isNotBlank()) {
+                        append(" · ")
+                        append(s.title)
+                    }
+                    if (s.lastResult != ScheduleResult.NONE.code) {
+                        append(" · last: ")
+                        append(s.getLastResult().name.lowercase(Locale.ROOT).replace('_', ' '))
+                    }
+                }
+                ScheduleUi(
+                    uid = s.uid,
+                    stationKey = s.stationUuid,
+                    stationName = s.stationName,
+                    streamUrl = s.streamUrl,
+                    title = s.title,
+                    kind = s.getKind().name,
+                    hour = s.startMinuteOfDay / 60,
+                    minute = s.startMinuteOfDay % 60,
+                    durationMinutes = s.durationMinutes,
+                    daysOfWeek = s.daysOfWeek,
+                    enabled = s.enabled,
+                    paddingBeforeSeconds = s.paddingBeforeSeconds,
+                    paddingAfterSeconds = s.paddingAfterSeconds,
+                    lastResult = s.getLastResult().name,
+                    lastStartedAt = s.lastStartedAt,
+                    lastRecordingName = s.lastRecordingName,
+                    inProgress = s.inProgress || recordingSession?.scheduleUid == s.uid,
+                    summary = summary,
+                    nextFireAtMillis = if (next == ScheduleOccurrence.NONE) 0L else next
+                )
+            }
+        }
+    }
+
+    override fun saveSchedule(schedule: ScheduleUi) {
+        val kind = try {
+            ScheduleKind.valueOf(schedule.kind.trim().uppercase(Locale.ROOT))
+        } catch (_: Throwable) {
+            ScheduleKind.DAILY
+        }
+        val now = System.currentTimeMillis()
+        val zone = TimeZone.getDefault()
+        val minute = (schedule.hour.coerceIn(0, 23)) * 60 + schedule.minute.coerceIn(0, 59)
+        var stationKey = schedule.stationKey.trim()
+        var stationName = schedule.stationName.trim()
+        var streamUrl = schedule.streamUrl.trim()
+        catalog[stationKey]?.let { station ->
+            if (stationName.isBlank()) stationName = station.name
+            if (streamUrl.isBlank()) streamUrl = station.playbackUrl
+        }
+        if (streamUrl.isBlank()) {
+            update { it.copy(schedules = schedulesUi(), statusMessage = "Choose a station or enter a stream URL") }
+            return
+        }
+        if (stationKey.isBlank()) stationKey = streamUrl
+        synchronized(dataLock) {
+            val existing = if (schedule.uid != 0) schedules.firstOrNull { it.uid == schedule.uid } else null
+            val s = existing ?: ScheduledRecording()
+            if (existing == null) {
+                s.uid = (schedules.maxOfOrNull { it.uid } ?: 0) + 1
+                s.createdAt = now
+                schedules.add(s)
+            }
+            s.stationUuid = stationKey
+            s.stationName = stationName
+            s.streamUrl = streamUrl
+            s.title = schedule.title.trim()
+            s.setKind(kind)
+            s.startMinuteOfDay = minute
+            s.durationMinutes = schedule.durationMinutes.coerceIn(1, 24 * 60)
+            s.daysOfWeek = schedule.daysOfWeek
+            s.enabled = schedule.enabled
+            s.paddingBeforeSeconds = schedule.paddingBeforeSeconds.coerceIn(0, 600)
+            s.paddingAfterSeconds = schedule.paddingAfterSeconds.coerceIn(0, 600)
+            if (kind == ScheduleKind.ONE_TIME) {
+                if (existing == null || s.oneTimeAt <= now) {
+                    s.oneTimeAt = ScheduleOccurrence.nextTimeOfDay(minute, now, zone)
+                }
+            } else {
+                s.oneTimeAt = 0L
+            }
+            store.saveSchedules(schedules)
+        }
+        update { it.copy(schedules = schedulesUi(), statusMessage = "Recording schedule saved") }
+    }
+
+    override fun deleteSchedule(uid: Int) {
+        if (recordingSession?.scheduleUid == uid) stopRecording()
+        synchronized(dataLock) {
+            schedules.removeAll { it.uid == uid }
+            store.saveSchedules(schedules)
+        }
+        update { it.copy(schedules = schedulesUi(), statusMessage = "Recording schedule deleted") }
+    }
+
+    override fun toggleSchedule(uid: Int, enabled: Boolean) {
+        synchronized(dataLock) {
+            schedules.firstOrNull { it.uid == uid }?.enabled = enabled
+            store.saveSchedules(schedules)
+        }
+        update { it.copy(schedules = schedulesUi()) }
+    }
+
+    override fun runScheduleNow(uid: Int) {
+        val schedule = synchronized(dataLock) { schedules.firstOrNull { it.uid == uid } } ?: return
+        val station = stationForSchedule(schedule)
+        val now = System.currentTimeMillis()
+        val stopAt = now + schedule.durationMinutes * 60_000L + schedule.paddingAfterSeconds * 1000L
+        val title = if (schedule.title.isBlank()) schedule.stationName else schedule.title
+        if (beginRecording(station, title, schedule.uid, stopAt, manual = false)) {
+            synchronized(dataLock) {
+                schedule.inProgress = true
+                schedule.lastStartedAt = now
+                store.saveSchedules(schedules)
+            }
+            update { it.copy(schedules = schedulesUi()) }
+        }
+    }
+
+    private fun stationForSchedule(schedule: ScheduledRecording): DesktopStation {
+        catalog[schedule.stationUuid]?.let { return it }
+        val station = DesktopStation.fromJson(JSONObject()
+            .put("stationuuid", schedule.stationUuid)
+            .put("name", schedule.stationName.ifBlank { schedule.stationUuid })
+            .put("url", schedule.streamUrl)
+            .put("url_resolved", schedule.streamUrl))
+        catalog[station.key()] = station
+        return station
+    }
+
+    // -------------------------------------------------------------- alarms
+
+    private fun alarmsUi(): List<AlarmUi> {
+        val zone = TimeZone.getDefault()
+        val now = System.currentTimeMillis()
+        val locale = Locale.getDefault()
+        synchronized(dataLock) {
+            return alarms.sortedWith(compareBy({ it.minuteOfDay() }, { it.id })).map { a ->
+                val next = a.nextFireAt(now, zone)
+                val time = String.format(Locale.US, "%02d:%02d", a.hour, a.minute)
+                val days = if (!a.repeating) "Once"
+                else if (a.weekDays == 0 || a.weekDays == ScheduleOccurrence.EVERY_DAY) "Every day"
+                else ScheduleOccurrenceDays.shortNames(a.weekDays, locale)
+                AlarmUi(
+                    id = a.id,
+                    stationKey = a.stationKey,
+                    stationName = a.stationName,
+                    streamUrl = a.streamUrl,
+                    hour = a.hour,
+                    minute = a.minute,
+                    repeating = a.repeating,
+                    weekDays = a.weekDays,
+                    enabled = a.enabled,
+                    summary = "$time · $days · ${a.stationName.ifBlank { a.streamUrl }}",
+                    nextFireAtMillis = if (next == ScheduleOccurrence.NONE) 0L else next
+                )
+            }
+        }
+    }
+
+    override fun saveAlarm(alarm: AlarmUi) {
+        var stationKey = alarm.stationKey.trim()
+        var stationName = alarm.stationName.trim()
+        var streamUrl = alarm.streamUrl.trim()
+        catalog[stationKey]?.let { station ->
+            if (stationName.isBlank()) stationName = station.name
+            if (streamUrl.isBlank()) streamUrl = station.playbackUrl
+        }
+        if (streamUrl.isBlank()) {
+            update { it.copy(alarms = alarmsUi(), statusMessage = "Choose a station or enter a stream URL") }
+            return
+        }
+        if (stationKey.isBlank()) stationKey = streamUrl
+        synchronized(dataLock) {
+            val existing = if (alarm.id != 0) alarms.firstOrNull { it.id == alarm.id } else null
+            val a = existing ?: DesktopAlarm()
+            if (existing == null) {
+                a.id = (alarms.maxOfOrNull { it.id } ?: 0) + 1
+                alarms.add(a)
+            }
+            a.stationKey = stationKey
+            a.stationName = stationName
+            a.streamUrl = streamUrl
+            a.hour = alarm.hour.coerceIn(0, 23)
+            a.minute = alarm.minute.coerceIn(0, 59)
+            a.repeating = alarm.repeating
+            a.weekDays = alarm.weekDays
+            a.enabled = alarm.enabled
+            store.saveAlarms(alarms)
+        }
+        update { it.copy(alarms = alarmsUi(), statusMessage = "Alarm saved") }
+    }
+
+    override fun deleteAlarm(id: Int) {
+        synchronized(dataLock) {
+            alarms.removeAll { it.id == id }
+            store.saveAlarms(alarms)
+        }
+        update { it.copy(alarms = alarmsUi(), statusMessage = "Alarm deleted") }
+    }
+
+    override fun toggleAlarm(id: Int, enabled: Boolean) {
+        synchronized(dataLock) {
+            alarms.firstOrNull { it.id == id }?.enabled = enabled
+            store.saveAlarms(alarms)
+        }
+        update { it.copy(alarms = alarmsUi()) }
+    }
+
+    // ---------------------------------------------------- import/add station
+
+    override fun importFromFile() {
+        val chooser = JFileChooser()
+        chooser.dialogTitle = "Import stations from playlist"
+        chooser.fileFilter = FileNameExtensionFilter("Playlists (*.m3u, *.m3u8, *.pls, *.opml, *.json)", "m3u", "m3u8", "pls", "opml", "json")
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
+        val file = chooser.selectedFile ?: return
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                if (bytes.size > 4 * 1024 * 1024) {
+                    update { it.copy(importNote = "Playlist is larger than 4 MB", statusMessage = "Import failed") }
+                    return@launch
+                }
+                val text = String(bytes, Charsets.UTF_8)
+                val summary = importContent(text, null, file.name)
+                update { it.copy(importNote = summary, statusMessage = summary) }
+            } catch (failure: Throwable) {
+                val message = "Import failed: ${failure.message ?: failure.javaClass.simpleName}"
+                update { it.copy(importNote = message, statusMessage = message) }
+            }
+        }
+    }
+
+    override fun importFromUrl(url: String) {
+        val target = url.trim().toHttpUrlOrNull()
+        if (target == null || (target.scheme != "http" && target.scheme != "https")) {
+            update { it.copy(importNote = "Enter a valid http or https playlist URL", statusMessage = "Import failed") }
+            return
+        }
+        scope.launch {
+            var fetchedText: String? = null
+            var fetchedUrl: String? = null
+            var fetchError: String? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val client = http.newBuilder().callTimeout(25, TimeUnit.SECONDS).build()
+                    val request = Request.Builder().url(target)
+                        .header("User-Agent", "RadioDroidDesktop/1.0")
+                        .header("Accept", "*/*").get().build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful || response.body == null) {
+                            fetchError = "HTTP ${response.code}"
+                        } else {
+                            val body = response.body!!
+                            if (body.source().request(4L * 1024 * 1024 + 1)) {
+                                fetchError = "Playlist is larger than 4 MB"
+                            } else {
+                                fetchedText = body.string()
+                                fetchedUrl = response.request.url.toString()
+                            }
+                        }
+                    }
+                }
+            } catch (failure: Throwable) {
+                fetchError = failure.message ?: failure.javaClass.simpleName
+            }
+            val text = fetchedText
+            if (text == null) {
+                val message = "Import failed: ${fetchError ?: "unreachable"}"
+                update { it.copy(importNote = message, statusMessage = message) }
+                return@launch
+            }
+            val summary = importContent(text, fetchedUrl, "URL playlist")
+            update { it.copy(importNote = summary, statusMessage = summary) }
+        }
+    }
+
+    private fun importContent(text: String, baseUrl: String?, fileNameHint: String?): String {
+        val format = PlaylistFormatDetector.detect(text, fileNameHint)
+        val candidates = ArrayList<DesktopStation>()
+        var skipped = 0
+        if (format == PlaylistFormat.UNKNOWN) {
+            return "Unrecognised playlist format (supported: M3U, PLS, OPML, JSON)"
+        }
+        if (format == PlaylistFormat.JSON) {
+            candidates.addAll(RadioBrowserClient.parseStations(text))
+        } else {
+            val parsed: List<ImportStation> = try {
+                when (format) {
+                    PlaylistFormat.M3U -> M3uImportParser.parse(text, baseUrl)
+                    PlaylistFormat.PLS -> PlsImportParser.parse(text, baseUrl)
+                    PlaylistFormat.OPML -> OpmlImportParser.parse(text, baseUrl)
+                    else -> emptyList()
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            for (entry in parsed) {
+                if (!entry.isUsable()) { skipped++; continue }
+                entry.ensureUuid()
+                val station = DesktopStation.fromJson(JSONObject()
+                    .put("stationuuid", entry.stationUuid)
+                    .put("name", entry.getDisplayName())
+                    .put("url", entry.streamUrl)
+                    .put("url_resolved", entry.streamUrl)
+                    .put("homepage", "")
+                    .put("favicon", entry.logoUrl ?: "")
+                    .put("tags", entry.tags ?: "")
+                    .put("country", entry.country ?: "")
+                    .put("language", entry.language ?: "")
+                    .put("codec", entry.codec ?: "")
+                    .put("bitrate", entry.bitrate)
+                    .put("lastcheckok", 1)
+                    .put("hls", if (entry.hls) 1 else 0))
+                candidates.add(station)
+            }
+        }
+        var added = 0
+        synchronized(dataLock) {
+            val existingKeys = importedStations.map { it.key().lowercase() }.toMutableSet()
+            val existingStreams = importedStations.map { it.playbackUrl.trim().lowercase() }.toMutableSet()
+            for (station in candidates) {
+                val key = station.key().lowercase()
+                val stream = station.playbackUrl.trim().lowercase()
+                if (key.isEmpty() || key in existingKeys || stream in existingStreams) {
+                    skipped++
+                    continue
+                }
+                importedStations.add(station)
+                importedKeys.add(station.key())
+                catalog[station.key()] = station
+                existingKeys.add(key)
+                existingStreams.add(stream)
+                added++
+            }
+            if (added > 0) store.saveImportedStations(importedStations)
+        }
+        update {
+            it.copy(
+                importedStations = importedStationsUi(),
+                stations = if (_state.value.tab == AppTab.IMPORTED || _state.value.browseKind == BrowseKind.LOCAL) {
+                    if (_state.value.browseKind == BrowseKind.LOCAL) localStationsUi() else it.stations
+                } else it.stations
+            )
+        }
+        return "Imported $added stations from ${fileNameHint ?: "playlist"} (${format.key}); skipped $skipped"
+    }
+
+    override fun addStation(name: String, url: String, homepage: String) {
+        val cleanName = name.trim()
+        val parsed = url.trim().toHttpUrlOrNull()
+        if (cleanName.isEmpty() || parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) {
+            update { it.copy(importNote = "Enter a station name and a valid http/https stream URL", statusMessage = "Station not added") }
+            return
+        }
+        val stream = parsed.toString()
+        val uuid = UUID.nameUUIDFromBytes("radiodroid-import:$stream".toByteArray(Charsets.UTF_8)).toString()
+        synchronized(dataLock) {
+            if (importedStations.any { it.playbackUrl.equals(stream, ignoreCase = true) || it.key() == uuid }) {
+                update { it.copy(importNote = "That station is already in Imported Stations", statusMessage = "Station already imported") }
+                return
+            }
+            val station = DesktopStation.fromJson(JSONObject()
+                .put("stationuuid", uuid)
+                .put("name", cleanName)
+                .put("url", stream)
+                .put("url_resolved", stream)
+                .put("homepage", homepage.trim())
+                .put("favicon", "")
+                .put("lastcheckok", 1))
+            importedStations.add(station)
+            importedKeys.add(station.key())
+            catalog[station.key()] = station
+            store.saveImportedStations(importedStations)
+        }
+        val message = "Added station: $cleanName"
+        update { it.copy(importedStations = importedStationsUi(), importNote = message, statusMessage = message) }
+    }
+
+    override fun removeImportedStation(key: String) {
+        val wasCurrent = currentStation?.key() == key
+        synchronized(dataLock) {
+            importedStations.removeAll { it.key() == key }
+            importedKeys.remove(key)
+            store.saveImportedStations(importedStations)
+        }
+        val removedFavorite = synchronized(favoriteKeys) { favoriteKeys.remove(key) }
+        if (removedFavorite) store.saveFavorites(favoriteKeys.mapNotNull { catalog[it] })
+        synchronized(foldersLock) {
+            folderAssignments.remove(key)
+            store.saveFolderAssignments(folderAssignments)
+        }
+        catalog.remove(key)
+        if (wasCurrent) stopPlayback()
+        update {
+            it.copy(
+                importedStations = importedStationsUi(),
+                favorites = favoriteStationsUi(),
+                favoriteKeys = favoriteKeys.toSet(),
+                folders = foldersUi(),
+                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+                statusMessage = "Imported station removed"
+            )
+        }
+    }
+
+    override fun setSleepTimer(minutes: Int) {
+        if (minutes <= 0) {
+            sleepTimerEndsAt = 0L
+            update { it.copy(sleepTimerRemainingSeconds = 0, statusMessage = "Sleep timer off") }
+        } else {
+            sleepTimerEndsAt = System.currentTimeMillis() + minutes * 60_000L
+            update {
+                it.copy(
+                    sleepTimerRemainingSeconds = minutes * 60,
+                    statusMessage = "Sleep timer set for $minutes min"
+                )
+            }
+        }
+    }
+
+    private fun tickTimers(now: Long) {
+        // Sleep timer
+        if (sleepTimerEndsAt > 0L) {
+            val remaining = ((sleepTimerEndsAt - now + 999L) / 1000L).toInt().coerceAtLeast(0)
+            if (remaining <= 0) {
+                sleepTimerEndsAt = 0L
+                update { it.copy(sleepTimerRemainingSeconds = 0, statusMessage = "Sleep timer stopped playback") }
+                stopPlayback()
+            } else if (remaining != _state.value.sleepTimerRemainingSeconds) {
+                update { it.copy(sleepTimerRemainingSeconds = remaining) }
+            }
+        }
+        // Recording elapsed display
+        val active = recordingSession
+        if (active != null) {
+            val elapsed = ((now - active.record.startedAtMillis) / 1000L).toInt().coerceAtLeast(0)
+            val bytes = active.handle?.bytesWritten() ?: 0L
+            if (elapsed != _state.value.recordingElapsedSeconds || bytes != _state.value.recordingBytes) {
+                update { it.copy(recordingElapsedSeconds = elapsed, recordingBytes = bytes) }
+            }
+            if (active.stopAtMillis > 0L && now >= active.stopAtMillis) {
+                stopRecording()
+            }
+        }
+        checkSchedules(now)
+        checkAlarms(now)
+    }
+
+    private fun checkSchedules(now: Long) {
+        val zone = TimeZone.getDefault()
+        val since = lastScheduleCheckAt
+        lastScheduleCheckAt = now
+        var changed = false
+        synchronized(dataLock) {
+            if (schedules.isEmpty()) return
+            var nextDue: ScheduledRecording? = null
+            var nextFire = 0L
+            for (schedule in schedules) {
+                if (!schedule.enabled || !schedule.isUsable() || schedule.inProgress) continue
+                val next = ScheduleOccurrence.nextFireAt(schedule.getKind(), schedule.startMinuteOfDay,
+                    schedule.daysOfWeek, schedule.oneTimeAt, since, zone)
+                if (next == ScheduleOccurrence.NONE) continue
+                val startAt = next - schedule.paddingBeforeSeconds * 1000L
+                if (startAt <= now && next != schedule.lastStartedAt) {
+                    if (nextDue == null || next < nextFire) {
+                        nextDue = schedule
+                        nextFire = next
+                    }
+                }
+            }
+            if (nextDue == null) return
+            val schedule = nextDue!!
+            schedule.lastStartedAt = nextFire
+            if (recordingSession != null) {
+                schedule.lastResult = ScheduleResult.DEFERRED.code
+                changed = true
+                return@synchronized
+            }
+            val station = stationForSchedule(schedule)
+            val stopAt = nextFire + schedule.durationMinutes * 60_000L + schedule.paddingAfterSeconds * 1000L
+            val title = if (schedule.title.isBlank()) schedule.stationName else schedule.title
+            val ok = beginRecording(station, title, schedule.uid, stopAt, manual = false)
+            schedule.inProgress = ok
+            if (!ok) schedule.lastResult = ScheduleResult.FAILED.code
+            if (ok && schedule.getKind() == ScheduleKind.ONE_TIME) schedule.enabled = false
+            changed = true
+        }
+        if (changed) {
+            synchronized(dataLock) { store.saveSchedules(schedules) }
+            update { it.copy(schedules = schedulesUi()) }
+        }
+    }
+
+    private fun checkAlarms(now: Long) {
+        val zone = TimeZone.getDefault()
+        val since = lastAlarmCheckAt
+        lastAlarmCheckAt = now
+        var fired: DesktopAlarm? = null
+        var fireAt = 0L
+        synchronized(dataLock) {
+            for (alarm in alarms) {
+                if (!alarm.enabled) continue
+                val next = alarm.nextFireAt(since, zone)
+                if (next == ScheduleOccurrence.NONE || next > now || next <= since) continue
+                fired = alarm
+                fireAt = next
+                break
+            }
+            val alarm = fired ?: return
+            alarm.lastFiredAt = fireAt
+            if (!alarm.repeating) alarm.enabled = false
+            store.saveAlarms(alarms)
+        }
+        val alarm = fired ?: return
+        val station = catalog[alarm.stationKey] ?: DesktopStation.fromJson(JSONObject()
+            .put("stationuuid", alarm.stationKey)
+            .put("name", alarm.stationName.ifBlank { alarm.stationKey })
+            .put("url", alarm.streamUrl)
+            .put("url_resolved", alarm.streamUrl)).also { catalog[it.key()] = it }
+        update { it.copy(alarms = alarmsUi(), statusMessage = "Alarm: playing ${station.name}") }
+        selectStation(station.key())
+    }
+
+    private object ScheduleOccurrenceDays {
+        fun shortNames(mask: Int, locale: Locale): String {
+            val bits = intArrayOf(ScheduleOccurrence.MONDAY, ScheduleOccurrence.TUESDAY,
+                ScheduleOccurrence.WEDNESDAY, ScheduleOccurrence.THURSDAY, ScheduleOccurrence.FRIDAY,
+                ScheduleOccurrence.SATURDAY, ScheduleOccurrence.SUNDAY)
+            val names = ArrayList<String>()
+            for (bit in bits) if ((mask and bit) != 0) names.add(ScheduleText.dayShortName(bit, locale))
+            return if (names.isEmpty()) "No days" else names.joinToString(", ")
+        }
+    }
 
     // ------------------------------------------------------------------ helpers
 
@@ -1643,12 +2862,15 @@ class DesktopBackend : UiActions {
     )
 
     private fun favoriteStationsUi(): List<StationUi> =
-        favoriteKeys.mapNotNull { catalog[it]?.toUi() }
+        synchronized(favoriteKeys) { favoriteKeys.mapNotNull { catalog[it]?.let { s -> stationToUi(s) } } }
+
+    private fun importedStationsUi(): List<StationUi> =
+        synchronized(dataLock) { importedStations.map { stationToUi(it) } }
 
     private fun historyUi(): List<HistoryUi> {
         synchronized(dataLock) {
             return history.asReversed().take(250).map {
-                HistoryUi(it.stationName, it.artist, it.title, it.album,
+                HistoryUi(it.stationId, it.stationName, it.artist, it.title, it.album,
                     it.source, it.rule, it.startedAtMillis)
             }
         }
@@ -1663,19 +2885,48 @@ class DesktopBackend : UiActions {
         }
     }
 
-    private fun DesktopStation.toUi(): StationUi = StationUi(
-        key = key(),
-        name = name,
-        subtitle = describe(),
-        tags = tags,
-        country = country,
-        codec = codec,
-        bitrate = bitrate,
-        votes = votes,
-        clickCount = clickCount,
-        hls = isHls,
-        favicon = favicon
-    )
+    private fun stationToUi(station: DesktopStation): StationUi {
+        val favicon = station.favicon
+        val cached = if (favicon.isNotBlank()) iconCache[favicon] else null
+        if (favicon.isNotBlank() && cached == null && iconLoading.add(favicon)) {
+            scope.launch {
+                val path = try {
+                    withContext(Dispatchers.IO) { artwork.fetchToCache(favicon) }
+                } catch (_: Throwable) {
+                    null
+                }
+                iconLoading.remove(favicon)
+                if (path != null) {
+                    iconCache[favicon] = path
+                    update { s ->
+                        s.copy(
+                            stations = s.stations.map { if (it.favicon == favicon) it.copy(iconPath = path) else it },
+                            favorites = s.favorites.map { if (it.favicon == favicon) it.copy(iconPath = path) else it },
+                            importedStations = s.importedStations.map { if (it.favicon == favicon) it.copy(iconPath = path) else it }
+                        )
+                    }
+                }
+            }
+        }
+        return StationUi(
+            key = station.key(),
+            name = station.name,
+            subtitle = station.describe(),
+            tags = station.tags,
+            country = station.country,
+            countryCode = station.getCountryCode(),
+            state = station.getState(),
+            language = station.getLanguage(),
+            codec = station.codec,
+            bitrate = station.bitrate,
+            votes = station.votes,
+            clickCount = station.clickCount,
+            hls = station.isHls,
+            favicon = favicon,
+            iconPath = cached,
+            imported = importedKeys.contains(station.key())
+        )
+    }
 
     @Synchronized
     fun shutdown() {
@@ -1686,6 +2937,12 @@ class DesktopBackend : UiActions {
         reconnectJob?.cancel()
         customJob?.cancel()
         discoveryJob?.cancel()
+        sleepTimerEndsAt = 0L
+        try {
+            recordingSession?.handle?.stop()
+            recordingSession?.icy?.stop()
+        } catch (_: Throwable) {
+        }
         try {
             icy.stop()
         } catch (_: Throwable) {

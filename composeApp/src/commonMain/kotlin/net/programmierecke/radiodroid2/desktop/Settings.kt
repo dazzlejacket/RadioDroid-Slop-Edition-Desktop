@@ -1,0 +1,438 @@
+package net.programmierecke.radiodroid2.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun SettingsScreen(state: UiState, actions: UiActions) {
+    val settings = state.settings
+    val auth = state.auth
+    var filter by remember { mutableStateOf("") }
+    fun show(title: String, keywords: String = ""): Boolean {
+        if (filter.isBlank()) return true
+        val q = filter.trim().lowercase()
+        return title.lowercase().contains(q) || keywords.lowercase().contains(q)
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            value = filter,
+            onValueChange = { filter = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(50),
+            placeholder = { Text("Search settings...") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
+        )
+
+        if (show("Playback", "volume sleep timer audio backend vlc")) {
+            SettingsCard("Playback", Icons.Filled.MusicNote) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (state.vlcAvailable) Icons.Filled.Check else Icons.Filled.Error,
+                        contentDescription = null,
+                        tint = if (state.vlcAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(state.vlcBackend, style = MaterialTheme.typography.bodyMedium)
+                        state.vlcError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                        Text("Playback uses libVLC (VLCJ); stream recovery is owned by RadioDroid's ReconnectController.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { actions.setMuted(!state.muted) }) {
+                        Icon(if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                            contentDescription = if (state.muted) "Unmute" else "Mute")
+                    }
+                    Slider(value = state.volume.toFloat(), onValueChange = { actions.setVolume(it.toInt()) },
+                        valueRange = 0f..100f, modifier = Modifier.weight(1f))
+                    Text("${state.volume}%", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(42.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("Sleep timer", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (state.sleepTimerRemainingSeconds > 0) "Stops playback in ${formatDuration(state.sleepTimerRemainingSeconds)}"
+                    else "Stops playback after the chosen time",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    listOf(15, 30, 60).forEach { minutes ->
+                        FilledTonalButton(onClick = { actions.setSleepTimer(minutes) }, shape = RoundedCornerShape(50)) {
+                            Text("$minutes min")
+                        }
+                    }
+                    if (state.sleepTimerRemainingSeconds > 0) {
+                        OutlinedButton(onClick = { actions.setSleepTimer(0) }, shape = RoundedCornerShape(50)) { Text("Off") }
+                    }
+                }
+                if (state.platformNote.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(state.platformNote, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        if (show("Metadata", "scrobblradio discovery last.fm listenbrainz artwork lyrics separators scrobbling")) {
+            SettingsCard("Metadata", Icons.Filled.Album) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Use Last.fm for album artwork", style = MaterialTheme.typography.titleSmall)
+                        Text("Falls back to MusicBrainz Cover Art Archive when Last.fm has no cover.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = settings.useLastFmArtwork,
+                        onCheckedChange = { actions.updateSettings(settings.copy(useLastFmArtwork = it)) })
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("ScrobbleRadio station connectors", style = MaterialTheme.typography.titleSmall)
+                        Text("Automatic mode uses the bundled 119-station catalogue (exact stream URL or unambiguous homepage host) with its metadata cleaning and filter words. SRM_ONLY is disabled and never falls back to channel metadata.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = settings.scrobbleRadioEnabled,
+                        onCheckedChange = { actions.updateSettings(settings.copy(scrobbleRadioEnabled = it)) })
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Scrobble after ${settings.minimumListeningSeconds} seconds of a track",
+                    style = MaterialTheme.typography.titleSmall)
+                Slider(
+                    value = settings.minimumListeningSeconds.toFloat(),
+                    onValueChange = { value ->
+                        val rounded = ((value.toInt() + 2) / 5) * 5
+                        actions.updateSettings(settings.copy(minimumListeningSeconds = rounded.coerceIn(15, 120)))
+                    },
+                    valueRange = 15f..120f,
+                    steps = 20
+                )
+                Text("The ported RadioDroid scrobble policy also requires at least half the track length when a service reports one.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SettingsCard("Last.fm scrobbling", Icons.Filled.LibraryMusic) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (auth.lastFmConnected) "Connected as ${auth.lastFmUsername.ifBlank { "Last.fm user" }}" else "Not connected",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            if (auth.lastFmHasApiKey) "Last.fm API key is configured in this build."
+                            else "No Last.fm API key configured. Provide LASTFM_API_KEY or local.properties.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = settings.lastFmEnabled,
+                        onCheckedChange = { actions.updateSettings(settings.copy(lastFmEnabled = it)) },
+                        enabled = auth.lastFmConnected || settings.lastFmEnabled)
+                }
+                if (!auth.lastFmConnected) {
+                    Spacer(Modifier.height(8.dp))
+                    LastFmLoginForm(auth, actions)
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Session key stored in ${auth.vaultDescription.ifBlank { "the local credential vault" }}.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { actions.disconnectLastFm() }, enabled = !auth.busy) {
+                            Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Disconnect")
+                        }
+                    }
+                }
+                if (auth.lastFmNote.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(auth.lastFmNote, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            SettingsCard("ListenBrainz", Icons.Filled.Public) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (auth.listenBrainzConnected) "Connected${if (auth.listenBrainzUsername.isNotBlank()) " as ${auth.listenBrainzUsername}" else ""}"
+                            else "Not connected",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text("Submit now-playing and single listens using a ListenBrainz user token.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = settings.listenBrainzEnabled,
+                        onCheckedChange = { actions.updateSettings(settings.copy(listenBrainzEnabled = it)) },
+                        enabled = auth.listenBrainzConnected || settings.listenBrainzEnabled)
+                }
+                if (!auth.listenBrainzConnected) {
+                    Spacer(Modifier.height(8.dp))
+                    ListenBrainzLoginForm(auth, actions)
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Text("User token stored in ${auth.vaultDescription.ifBlank { "the local credential vault" }}.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { actions.disconnectListenBrainz() }, enabled = !auth.busy) {
+                            Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Disconnect")
+                        }
+                    }
+                }
+                if (auth.listenBrainzNote.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(auth.listenBrainzNote, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            SettingsCard("Scrobble activity", Icons.Filled.Check) {
+                if (state.scrobbles.isEmpty()) {
+                    Text("No now-playing or scrobble requests have been sent yet.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Most recent ${minOf(state.scrobbles.size, 12)} of ${state.scrobbles.size} requests",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f))
+                        TextButton(onClick = { actions.clearScrobbles() }) { Text("Clear") }
+                    }
+                    state.scrobbles.take(12).forEach { record ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (record.status == "accepted") Icons.Filled.Check else Icons.Filled.Error,
+                                contentDescription = null, modifier = Modifier.size(16.dp),
+                                tint = if (record.status == "accepted") Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${record.service} · ${record.action} · ${record.status}", style = MaterialTheme.typography.labelMedium)
+                                Text("${record.artist} - ${record.title}", style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (record.detail.isNotBlank()) {
+                                    Text(record.detail, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            Text(formatTimestamp(record.timestampMillis), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (show("Imports & Stations", "backup import folders imported add station playlist")) {
+            SettingsCard("Imports & Stations", Icons.Filled.FileDownload) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { actions.selectTab(AppTab.IMPORT) }, shape = RoundedCornerShape(50)) {
+                        Text("Import (${state.importedStations.size})")
+                    }
+                    OutlinedButton(onClick = { actions.selectTab(AppTab.FOLDERS) }, shape = RoundedCornerShape(50)) {
+                        Text("Folders (${state.folders.size})")
+                    }
+                    OutlinedButton(onClick = { actions.selectTab(AppTab.IMPORTED) }, shape = RoundedCornerShape(50)) {
+                        Text("Imported Stations")
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Android and desktop migration", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text("Export a RadioDroid portable backup (.rdbackup): favorites and metadata source settings plus desktop settings and history, readable by RadioDroid on Android. Passwords, session keys and tokens are never exported; Android's encrypted credential section is not imported, so sign in again on a new device.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { actions.exportBackup() }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export backup")
+                    }
+                    OutlinedButton(onClick = { actions.importBackup() }) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import backup or settings")
+                    }
+                }
+                if (state.backupNote.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(state.backupNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+
+        if (show("Recording & Rewind", "recording rewind cue schedule timeline mic pre-recording")) {
+            SettingsCard("Recording & Rewind", Icons.Filled.Mic) {
+                Text("Desktop records the live stream (MP3, AAC, Ogg, FLAC) into the recordings/ folder with a .cue.txt track timeline and plays recordings back through libVLC. Scheduled recordings persist and run while the app is running. HLS recording, rewind/time-shift buffering and pre-recording are not implemented in this desktop build (Android-only).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { actions.selectTab(AppTab.RECORDINGS) }, shape = RoundedCornerShape(50)) {
+                        Text("Recordings (${state.recordings.size})")
+                    }
+                    OutlinedButton(onClick = { actions.selectTab(AppTab.SCHEDULED) }, shape = RoundedCornerShape(50)) {
+                        Text("Scheduled (${state.schedules.size})")
+                    }
+                    OutlinedButton(onClick = { actions.selectTab(AppTab.ALARM) }, shape = RoundedCornerShape(50)) {
+                        Text("Alarm (${state.alarms.size})")
+                    }
+                }
+            }
+        }
+
+        if (show("Appearance", "theme dark light colors wallpaper")) {
+            SettingsCard("Appearance", Icons.Filled.Tune) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Dark theme", style = MaterialTheme.typography.titleSmall)
+                        Text("Follow RadioDroid Slop Edition's light (default) or dark Material 3 palette. Wallpaper dynamic colors are Android-only.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = settings.darkTheme,
+                        onCheckedChange = { actions.updateSettings(settings.copy(darkTheme = it)) })
+                }
+            }
+        }
+
+        if (show("Android Auto", "car cast android auto")) {
+            SettingsCard("Android Auto", Icons.Filled.Info) {
+                Text("Android Auto, Google Cast and the home-screen widget are Android platform integrations and are not available on desktop. The desktop app provides a native menu bar, tray/menu-bar icon, mini player and media keys instead.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        if (show("Advanced", "custom metadata srm suzuki recognition lyrics equalizer storage")) {
+            SettingsCard("Advanced", Icons.Filled.Tune) {
+                Text("Each station can use Automatic (ICY/ID3 plus bundled ScrobbleRadio connectors), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY. SRM_ONLY (Suzuki Recognition) is disabled in this desktop build and never substitutes stream or channel metadata.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Text("Lyrics lookup, the equalizer and rewind/time-shift settings from Android are not yet ported to this desktop build. No disabled placeholder controls are shown for them.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LastFmLoginForm(auth: AuthUi, actions: UiActions) {
+    var username by remember { mutableStateOf(auth.lastFmUsername) }
+    var password by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = username, onValueChange = { username = it },
+            label = { Text("Last.fm username") }, singleLine = true, modifier = Modifier.weight(1f))
+        OutlinedTextField(value = password, onValueChange = { password = it },
+            label = { Text("Password") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.weight(1f))
+        Button(
+            onClick = { actions.connectLastFm(username.trim(), password); password = "" },
+            enabled = !auth.busy && username.isNotBlank() && password.isNotEmpty()
+        ) {
+            if (auth.busy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            else Text("Connect")
+        }
+    }
+}
+
+@Composable
+private fun ListenBrainzLoginForm(auth: AuthUi, actions: UiActions) {
+    var username by remember { mutableStateOf(auth.listenBrainzUsername) }
+    var token by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = username, onValueChange = { username = it },
+            label = { Text("Username (optional)") }, singleLine = true, modifier = Modifier.weight(1f))
+        OutlinedTextField(value = token, onValueChange = { token = it },
+            label = { Text("User token") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.weight(1f))
+        Button(
+            onClick = { actions.connectListenBrainz(username.trim(), token.trim()); token = "" },
+            enabled = !auth.busy && token.isNotBlank()
+        ) {
+            if (auth.busy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            else Text("Connect")
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(title: String, icon: ImageVector, content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(10.dp))
+            content()
+        }
+    }
+}

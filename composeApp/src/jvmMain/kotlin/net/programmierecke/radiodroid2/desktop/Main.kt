@@ -135,9 +135,14 @@ fun main() = application {
             }
             Menu("View") {
                 Menu("Section") {
-                    Item("Browse", shortcut = KeyShortcut(Key.One, ctrl = true), onClick = { backend.selectTab(AppTab.BROWSE) })
-                    Item("Favourites", shortcut = KeyShortcut(Key.Two, ctrl = true), onClick = { backend.selectTab(AppTab.FAVORITES) })
+                    Item("Stations", shortcut = KeyShortcut(Key.One, ctrl = true), onClick = { backend.selectTab(AppTab.STATIONS) })
+                    Item("Favorites", shortcut = KeyShortcut(Key.Two, ctrl = true), onClick = { backend.selectTab(AppTab.FAVORITES) })
                     Item("History", shortcut = KeyShortcut(Key.Three, ctrl = true), onClick = { backend.selectTab(AppTab.HISTORY) })
+                    Item("Alarm", shortcut = KeyShortcut(Key.Five, ctrl = true), onClick = { backend.selectTab(AppTab.ALARM) })
+                    Item("Recordings", onClick = { backend.selectTab(AppTab.RECORDINGS) })
+                    Item("Scheduled recordings", onClick = { backend.selectTab(AppTab.SCHEDULED) })
+                    Item("Folders", onClick = { backend.selectTab(AppTab.FOLDERS) })
+                    Item("Import", onClick = { backend.selectTab(AppTab.IMPORT) })
                     Item("Settings", shortcut = KeyShortcut(Key.Four, ctrl = true), onClick = { backend.selectTab(AppTab.SETTINGS) })
                 }
                 Item(
