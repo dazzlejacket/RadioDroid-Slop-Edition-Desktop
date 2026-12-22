@@ -484,8 +484,7 @@ Full matrix and honest gap list: [`../docs/ANDROID_PARITY.md`](../docs/ANDROID_P
 - **Android APK (built from current `radiodroid-modern` working tree, not
   installed/modified):** `app/build/outputs/apk/free/debug/RadioDroid-free-debug-DEV-0.86.913-morckx-68a082f1.apk`,
   **20,754,160 bytes**, SHA-256
-  `FAA16869FCEAA955F304B5AFD9161CAF820D1C23060E08BF1156CCC5586517C3`;
-  build log `android-build.txt`.
+  `FAA16869FCEAA955F304B5AFD9161CAF820D1C23060E08BF1156CCC5586517C3` at the end of that build; build log `android-build.txt`. A concurrent Android session later rebuilt over the same output path (observed immediately after: 20,578,952 bytes, SHA-256 `46D4981DF34460280CC00CCF6D3B6B11F7F62B7E01FCD4E28B1480D555B53D97`), so the APK file may not match the build hash recorded here.
 - **Android running screenshots:** `android-main.png` (History),
   `android-stations-topclick.png`, `android-favorites.png`,
   `android-settings.png`, `android-settings-playback.png`,
