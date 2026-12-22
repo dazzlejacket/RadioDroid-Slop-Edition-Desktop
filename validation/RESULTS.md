@@ -521,3 +521,68 @@ Full matrix and honest gap list: [`../docs/ANDROID_PARITY.md`](../docs/ANDROID_P
   (including new KEXP discovery files); this phase did not edit, stage or commit
   them. The Android APK was built from that working tree.
 
+
+---
+
+## 7. Real parity phase (2026-12-22)
+
+The previous section called the state "parity" with a list of unported features. This phase implemented them, tested them against the real world, and reports the failures it found. Matrix and remaining gaps: [`../docs/ANDROID_PARITY.md`](../docs/ANDROID_PARITY.md).
+
+### 7.1 Unit tests
+
+Command: `:core:test :composeApp:jvmTest --console=plain` (log: [`unit-tests-final.txt`](unit-tests-final.txt)).
+
+- `:core:test` — **23 suites, 92 tests, 0 failures**. New suites: `KexpPlaySynchronizerTest` (6, ported from the Android working tree with the registry assertions), `HlsStreamRecorderTest` (6: ended TS playlist, master?variant fMP4 with init segment, live-edge following with a sliding window, encrypted refusal, parser rules), `TimeshiftSpoolTest` (2: spool + frame-aligned snapshot/tail bytes), `SrmConfirmationTest` (5, incl. the bundled engine fingerprinting a synthetic window deterministically), `EqualizerBandLevelsTest` (4), `LyricsTest` (5, against a local LRCLIB mock), `DiagnosticsLogTest` (15, ported redaction rules + ring buffer + DIAG line), `XtreamClientTest` (5, against a local mock account), plus the UTF-8-BOM test in `AppStoreTest`.
+- `:composeApp:jvmTest` — 1 suite, 3 tests, 0 failures.
+
+### 7.2 KEXP (jumping metadata)
+
+Root cause (found with the Android fix this workspace already had in its tree): the connector polled `/v2/plays/?limit=1` and published `results[0]` against the wall clock, so titles jumped ahead, regressed on jitter and scrobbled unplayed tracks. The desktop now ports `KexpPlayTimeline` + `KexpPlaySynchronizer` (5-play timeline, `now - 15 s` transport latency, monotonic watermark, airbreak without failure, 12-minute lease, direct archive.org artwork) and the registry points at `limit=5&format=json` with the `kexp.org` homepage match.
+
+Live proof ([`livecheck-kexp.txt`](livecheck-kexp.txt), 75 s on the 160 k AAC mount): a **real on-air track transition** — `Broken Bells - Good Luck` ? `Yeah Yeah Yeahs - Down Boy` at t=61 s — with `LIVE_KEXP_RESULT ok=true titles=2 jumping=false`. The MP3 mount run ([`livecheck-kexp-mp3-mount-502.txt`](livecheck-kexp-mp3-mount-502.txt)) shows that endpoint answering **HTTP 502 server-side**; the timeline still emitted clean titles.
+
+### 7.3 Melodía + HLS recording
+
+The three stable CDN playlists (`idCDN=90/60/50`) are in the registry. Live proof:
+
+- 75 s run ([`livecheck-melodia-hls.txt`](livecheck-melodia-hls.txt)): `LIVE_CHECK_RESULT ok=true` — HLS playback, the equalizer applied with the pipeline running, **HLS recording 199,656 bytes `.ts` from the live CDN, played back through libVLC** (`LIVE_HLS_PLAYBACK ok=true`), no invented track titles.
+- Extended playback: 590 s ([`livecheck-melodia-extended-segment1.txt`](livecheck-melodia-extended-segment1.txt)) + 570 s ([`-segment2.txt`](livecheck-melodia-extended-segment2.txt)) of continuous Playing; the split is the harness tool's timeout cap, not a stream failure. The instant.audio record stays ahead of the audio and the freshness rule refuses it — as on Android.
+
+### 7.4 Rewind, time shift, pre-recording, name format
+
+Live proof ([`livecheck-combined.txt`](livecheck-combined.txt), Radio Paradise): the rewind went behind live at t=18 s (snapshot playback observed in the audio counters), returned to live at t=28 s, and the time-shift clip saved (`… - 0.54.aac`, the `M:SS` colon cleaned for Windows file names — a live-run defect, fixed). The five Android recording settings (Name format, Pre recording, Enable rewind, Rewind button in mini player, Time shift buffer) carry Android's exact labels.
+
+### 7.5 OS-scheduled recordings (survive app closure)
+
+- In-process headless capture (combined run): `LIVE_HEADLESS_RESULT ok=true` — 2,797,002-byte AAC + `.cue.txt`, schedule result RECORDED.
+- **Packaged-app proof** ([`os-schedule-proof.txt`](os-schedule-proof.txt), via `scripts/verify-os-schedule.ps1`): a real Task Scheduler entry fired the packaged `RadioDroid.exe` with `--headless-record 1 --data-dir <temp>` **while no RadioDroid app was running**; the headless process recorded one minute of the live KEXP AAC stream — `OS Task Probe (2026-12-22_09-06-48).aac` = **1,378,459 bytes** + `.cue.txt` — and wrote `lastResult=1` (RECORDED). Two earlier attempts failed for honest reasons now fixed in the product: PowerShell's UTF-8 BOM broke the JSON seed (the store now skips a BOM, unit-tested), and the first probe stream was KEXP's broken MP3 mount (server-side 502).
+
+### 7.6 Xtream and top categories
+
+Live proof in the combined run: `LIVE_XTREAM_RESULT ok=true` — mock account (auth, catalogue, category labels, m3u8 flag) imported under `Imported Playlists / 127.0.0.1 / Radio` with folder assignment; `Imported 2 and updated 0`. Top categories read the four Radio Browser lists into one import with one sub-folder per list. No real provider account was used — the account is the user's to supply.
+
+### 7.7 Equalizer, lyrics, statistics, log
+
+- Equalizer: `LIVE_EQUALIZER_RESULT ok=true` on both the Radio Paradise and the Melodía runs (decoded audio kept flowing after the gains were applied). Storage rules unit-tested; libVLC's ten bands, off by default, no presets — as Android.
+- Lyrics: unit-tested against a local LRCLIB mock (exact match only, search scoring, LRC time codes stripped); the sheet and the settings entries carry Android's wording.
+- Statistics: the Radio Browser `json/stats` screen behind Settings > Advanced — captured on the device (`fresh-android/android-fresh-statistics.png`).
+- Log: 15 DiagnosticsLogTest assertions over the ported LogRedactor rules; the screen carries Android's wording (All/Verbose filter chips were captured on the device: `fresh-android/android-fresh-log.png`).
+
+### 7.8 Suzuki Recognition — implemented core, open PCM tap
+
+Engine (C-ABI `songrecfp.dll`, 223,744 bytes, SHA-256 `C81A4B16…`), provider, two-window confirmation and publication are implemented and unit-tested. The live runs found the honest blocker: **libVLC 3.0.24 never delivers decoded PCM to the audio callbacks on this host** — the listener starts, amem is accepted, the media plays, and `chunks=0` across three wirings (shared factory `setOutput("amem")`, dedicated `--aout=amem` factory, per-media `:aout=amem`). Log: [`livecheck-srm-engine.txt`](livecheck-srm-engine.txt). No on-air recognition is claimed; SRM_ONLY stations stay metadata-clean. A likely fix is feeding the fingerprinter from the on-disk time-shift spool instead of a libVLC callback.
+
+### 7.9 Package and visual comparison
+
+- Windows portable zip: **171,226,759 bytes**, SHA-256 `6249ADE68F3E56057A550EE458EA875F6A7DD69C25804F60AD411308A64EF922`.
+- Desktop screens captured from the running app into `fresh-desktop/` (12 screens via shortcuts and rail clicks). Android references: the committed 2026-12-21 set plus three 2026-12-22 binary-safe `adb pull` captures (`fresh-android/`). A first batch of 14 on-device captures was corrupted by PowerShell's binary-unsafe `adb exec-out` redirection — a tooling defect, documented, and the three surviving captures were re-taken with `adb pull`.
+- `scripts/compare-screens.py` on the four main pairs: **palette match 1.00 / 0.96 / 0.95 / 0.92** (the share of the desktop palette with a close Android colour); row-profile correlation honestly near zero (portrait phone vs wide window — geometry, not colour). Composites: `parity-fresh-*.png`.
+
+### 7.10 Honest limits of this phase
+
+1. The SRM live PCM tap is an open defect (above).
+2. macOS/Linux unverified; the CI workflow is prepared on current runners (macos-15/macos-26) and builds the SongRec dylib on the runner, but was never triggered from this Windows host.
+3. KEXP's MP3 mount is broken server-side (502); the AAC mounts answer.
+4. No real Last.fm/ListenBrainz and no real Xtream provider account were contacted.
+5. The equalizer sliders, the lyrics sheet and the Statistics/Show log buttons were not click-through automated on the desktop; their backends are unit/live-verified.
+6. WebDAV, MPD, proxy, external player, Android Auto/Cast/widget, xmplaylist/StellarTunerLog remain unported; the launchd/systemd halves of OS scheduling follow the contract but are not wired.

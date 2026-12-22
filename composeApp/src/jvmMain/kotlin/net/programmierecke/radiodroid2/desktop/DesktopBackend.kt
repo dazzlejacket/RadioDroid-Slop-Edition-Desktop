@@ -816,7 +816,8 @@ class DesktopBackend : UiActions {
     fun srmEngineAvailable(): Boolean = vlc.srmEngineAvailable
 
     /** Last SRM window outcome (diagnostics; no secrets). */
-    fun srmDiagnostic(): String = srmLastResult
+    fun srmDiagnostic(): String =
+        "$srmLastResult listener=${if (vlc.srmListenerRunning()) vlc.srmListenerState() else "none"}"
 
     private fun srmActive(): Boolean =
         srmExecutor != null || nextSrmWindow != 0L || vlc.srmListenerRunning()

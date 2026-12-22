@@ -19,8 +19,10 @@ if (-not $exe) { throw "RadioDroid.exe not found in the package" }
 $dataDir = Join-Path $work "data"
 New-Item -ItemType Directory -Force -Path (Join-Path $dataDir "recordings") | Out-Null
 
-# A reliable, codec-simple live stream for the probe recording.
-$streamUrl = "https://kexp-mp3-128.streamguys1.com/kexp128.mp3"
+# A reliable live stream for the probe recording. The KEXP MP3 mount is
+# currently broken server-side (502 at the time of writing); its AAC mount
+# answers.
+$streamUrl = "https://kexp.streamguys1.com/kexp160.aac"
 
 # Seed one schedule a few minutes ahead (Task Scheduler granularity is a
 # minute; the headless process waits the exact seconds itself).
@@ -32,10 +34,23 @@ $schedule = @"
 "@
 # kind 0 = ONE_TIME in the desktop schedule model (ScheduleKind.java).
 Set-Content -Path (Join-Path $dataDir "recording_schedules.json") -Value $schedule -Encoding UTF8
+# PowerShell 5's -Encoding UTF8 writes a BOM that org.json cannot parse;
+# rewrite the seed without one.
+[System.IO.File]::WriteAllText((Join-Path $dataDir "recording_schedules.json"), $schedule, (New-Object System.Text.UTF8Encoding($false)))
 
 $action = '"' + $exe.FullName + '" --headless-record 1 --data-dir "' + $dataDir + '"'
 $taskName = "RadioDroidDesktop-Recording-1"
-schtasks /Create /F /TN $taskName /TR $action /SC ONCE /SD $fire.ToString("yyyy/MM/dd") /ST $fire.ToString("HH:mm") | Out-Null
+# schtasks reads /SD in the format of the system's locale; this host wants
+# MM/dd/yyyy, and a registration that fails is fatal for the proof, so both
+# common shapes are tried and the exit code is checked.
+$registered = $false
+foreach ($format in @("MM/dd/yyyy", "yyyy/MM/dd")) {
+    $date = $fire.ToString($format)
+    $out = schtasks /Create /F /TN $taskName /TR $action /SC ONCE /SD $date /ST $fire.ToString("HH:mm") 2>&1
+    if ($LASTEXITCODE -eq 0) { $registered = $true; break }
+    Write-Output "SCHTASKS_CREATE_RETRY format=$format exit=$LASTEXITCODE message=$out"
+}
+if (-not $registered) { throw "schtasks refused the task in both date formats" }
 Write-Output "TASK_REGISTERED $taskName fires at $($fire.ToString('yyyy-MM-dd HH:mm')) action=$action"
 
 # The desktop app must be closed for this proof; make sure no instance runs.

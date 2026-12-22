@@ -402,8 +402,27 @@ class VlcAudioPlayer(private val listener: Listener) {
 
     private var srmPlayer: MediaPlayer? = null
 
+    /** True when the amem audio output was accepted for the listener. */
+    @Volatile private var srmOutputOk = false
+
+    /** How many PCM chunks the recognition callback received (diagnostics). */
+    private val srmChunks = java.util.concurrent.atomic.AtomicLong(0)
+
+    /** Its own libVLC instance with the amem audio output forced. */
+    private var srmFactory: MediaPlayerFactory? = null
+
     /** True while the silent recognition listener is running. */
     fun srmListenerRunning(): Boolean = srmPlayer != null
+
+    /** The recognition listener's media state (diagnostics). */
+    fun srmListenerState(): String {
+        val p = srmPlayer ?: return "none"
+        return try {
+            "amem=$srmOutputOk chunks=${srmChunks.get()} " + p.media().info().state().toString()
+        } catch (_: Throwable) {
+            "amem=$srmOutputOk chunks=${srmChunks.get()} unknown"
+        }
+    }
 
     /**
      * Starts the silent recognition listener for a stream: a second media
@@ -412,15 +431,32 @@ class VlcAudioPlayer(private val listener: Listener) {
      * playback is never audible.
      */
     fun startSrmListener(url: String, sampleRate: Int): Boolean {
-        val f = factory ?: return false
         if (!available || !srmEngineAvailable) return false
         stopSrmListener()
         return try {
+            // The recognition listener gets its own libVLC instance with the
+            // amem audio output forced at the factory level - libVLC 3 does
+            // not reliably hand PCM to callbacks when amem is selected on an
+            // existing instance (the main player keeps the normal output).
+            val f = srmFactory ?: MediaPlayerFactory(
+                "--aout=amem",
+                "--no-video",
+                "--no-video-title-show",
+                "--no-osd",
+                "--quiet",
+                "--intf=dummy"
+            ).also { srmFactory = it }
             val listenerPlayer = f.mediaPlayers().newMediaPlayer()
+            srmOutputOk = try {
+                listenerPlayer.audio().setOutput("amem")
+            } catch (_: Throwable) {
+                false
+            }
             listenerPlayer.audio().callback("S16N", sampleRate, 1,
                 object : DefaultAudioCallbackAdapter(4096) {
                     override fun onPlay(mediaPlayer: MediaPlayer?, data: ByteArray?, dataSize: Int, pts: Long) {
                         if (data == null || dataSize < 2) return
+                        srmChunks.incrementAndGet()
                         val samples = ShortArray(dataSize / 2)
                         ByteBuffer.wrap(data, 0, dataSize - dataSize % 2)
                             .order(ByteOrder.nativeOrder()).asShortBuffer().get(samples)
@@ -428,7 +464,7 @@ class VlcAudioPlayer(private val listener: Listener) {
                     }
                 })
             srmTap.arm(sampleRate)
-            listenerPlayer.media().play(url, ":network-caching=1500", ":no-video")
+            listenerPlayer.media().play(url, ":aout=amem", ":network-caching=1500", ":no-video")
             srmPlayer = listenerPlayer
             true
         } catch (_: Throwable) {
@@ -453,6 +489,13 @@ class VlcAudioPlayer(private val listener: Listener) {
             current?.release()
         } catch (_: Throwable) {
         }
+        try {
+            srmFactory?.release()
+        } catch (_: Throwable) {
+        }
+        srmFactory = null
+        srmChunks.set(0)
+        srmOutputOk = false
         srmTap.cancel()
     }
 }

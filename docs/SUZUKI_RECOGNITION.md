@@ -1,7 +1,9 @@
-# Suzuki / SongRec recognition on desktop — implemented and honest
+# Suzuki / SongRec recognition on desktop — implemented core, open PCM tap
 
-**Status (2026-12-22): implemented on Windows and unit-verified; a live on-air
-confirmation is not guaranteed inside a short listening window.**
+**Status (2026-12-22): the engine, provider, confirmation and publication
+pipeline are implemented and unit-verified; the live PCM tap is an open
+defect on this host (libVLC never delivers decoded audio to the callbacks),
+so no live on-air recognition is claimed.**
 
 SRM_ONLY (Recognition Only) is no longer a disabled mode. The desktop runs
 Android's recognition pipeline with the same rules:
@@ -42,11 +44,17 @@ Android's recognition pipeline with the same rules:
 - `SrmConfirmationTest` ports Android's two-window confirmation tests and
   adds provider validation and tap-window rules; the bundled engine
   fingerprints a synthetic 12-second window deterministically on this host.
-- The SRM live check runs the invariants on air: no stream/channel metadata
-  for the station, history only ever from source SRM, engine-aware editor
-  behaviour, and the diagnostic trail of windows (ready / no_match / match /
-  candidate_waiting / confirmed). A live confirmation inside a short window
-  is **not** asserted, because the catalogue may simply not answer for the
-  minutes the harness listens; the run log states what happened.
-- Recognition depends on a third-party public endpoint answering, exactly as
-  the Android feature does; no offline matching is claimed.
+- The SRM live check runs the invariants on air: the listener starts and
+  plays the stream, no stream/channel metadata is published for the station,
+  the editor behaviour follows engine availability — and the diagnostic
+  carries the honest bad news: `listener=amem=true chunks=0 PLAYING`.
+  **libVLC 3.0.24 accepts the amem audio output, plays the media, and never
+  calls the audio callbacks on this host.** Three wirings were tried —
+  shared factory with `setOutput("amem")`, a dedicated `MediaPlayerFactory`
+  with `--aout=amem`, and a per-media `:aout=amem` option — all with the
+  same result. Until that is solved (a likely path is feeding the
+  fingerprinter from the on-disk time-shift spool instead of a libVLC
+  callback), SRM_ONLY stations stay metadata-clean, nothing is faked, and no
+  recognition is claimed.
+- Recognition would also depend on a third-party public endpoint answering,
+  exactly as the Android feature does; no offline matching is claimed.

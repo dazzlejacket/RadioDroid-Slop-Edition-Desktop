@@ -310,6 +310,11 @@ public final class AppStore {
         if (!file.exists()) return null;
         try {
             String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            // A file that Windows Notepad or PowerShell wrote can start with
+            // a byte order mark, which the JSON parser refuses to read.
+            if (!text.isEmpty() && text.charAt(0) == (char) 0xFEFF) {
+                text = text.substring(1);
+            }
             if (text.trim().isEmpty()) return null;
             return new JSONObject(text);
         } catch (Exception invalid) {

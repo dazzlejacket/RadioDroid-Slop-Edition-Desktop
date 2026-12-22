@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -86,5 +87,20 @@ class AppStoreTest {
                 .put("minimumListeningSeconds", 0));
         assertEquals(100, s.volume);
         assertEquals(1, s.minimumListeningSeconds);
+    }
+
+    @Test
+    void loadSettingsSurvivesAByteOrderMark() throws Exception {
+        AppStore store = new AppStore(tempDir.toFile());
+        DesktopSettings settings = new DesktopSettings();
+        settings.volume = 55;
+        store.saveSettings(settings);
+        // Simulate the byte order mark that Windows tools (Notepad,
+        // PowerShell 5) write in front of a UTF-8 file.
+        java.nio.file.Files.write(new File(tempDir.toFile(), "settings.json").toPath(),
+                new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF},
+                java.nio.file.StandardOpenOption.APPEND);
+        DesktopSettings loaded = store.loadSettings();
+        assertEquals(55, loaded.volume);
     }
 }
