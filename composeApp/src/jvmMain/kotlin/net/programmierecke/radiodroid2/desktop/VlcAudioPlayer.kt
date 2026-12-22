@@ -201,19 +201,31 @@ class VlcAudioPlayer(private val listener: Listener) {
     private fun isMac(): Boolean = System.getProperty("os.name", "").lowercase().contains("mac")
 
     fun play(url: String, generation: Long, volume: Int, muted: Boolean): Boolean {
+        return play(url, generation, volume, muted, 0.0)
+    }
+
+    /**
+     * Starts playback, optionally at [startSeconds] into the media. A rewind
+     * snapshot of the time shift is played this way; live streams pass 0.
+     */
+    fun play(url: String, generation: Long, volume: Int, muted: Boolean, startSeconds: Double): Boolean {
         val p = player ?: return false
         if (!available) return false
         return try {
             currentGeneration.set(generation)
             p.audio().setVolume(volume.coerceIn(0, 100))
             p.audio().setMute(muted)
-            val started = p.media().play(
-                url,
+            val options = mutableListOf(
                 ":network-caching=1500",
                 ":live-caching=1500",
                 ":http-reconnect=true",
                 ":no-video"
             )
+            if (startSeconds > 0.0) {
+                options.add(":start-time=" + java.math.BigDecimal.valueOf(startSeconds)
+                    .toPlainString())
+            }
+            val started = p.media().play(url, *options.toTypedArray())
             if (!started) {
                 currentGeneration.set(0)
                 listener.onVlcError(generation, "VLC rejected the stream address")

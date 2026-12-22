@@ -197,6 +197,29 @@ public final class AudioFrameTiming {
     }
 
     /**
+     * The place where the first frame begins whose time has reached a moment.
+     *
+     * <p>Used by the desktop time shift to start a copied span on a frame
+     * boundary, so a player never begins in the middle of a frame.</p>
+     *
+     * @param millis the moment from the beginning of the file.
+     * @return the byte offset of that frame, or the end of what was read when
+     *         no frame reached the moment.
+     */
+    public long byteOffsetAtOrAfter(long millis) {
+        if (millis <= 0L) {
+            return 0L;
+        }
+        for (int i = 0; i < frames.size(); i++) {
+            final Frame frame = frames.get(i);
+            if (frame.millis >= millis) {
+                return frame.byteOffset;
+            }
+        }
+        return bytesSeen;
+    }
+
+    /**
      * The length of the frame that begins at the place.
      *
      * @return the number of bytes of the frame, or -1 when the bytes there

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
@@ -282,6 +283,8 @@ private fun AlarmEditorDialog(state: UiState, actions: UiActions, existing: Alar
 @Composable
 internal fun RecordingsScreen(state: UiState, actions: UiActions) {
     var programTitle by remember { mutableStateOf("") }
+    var saveMenuOpen by remember { mutableStateOf(false) }
+    val buffered = state.timeshiftBufferedMillis
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp,
             modifier = Modifier.fillMaxWidth()) {
@@ -342,6 +345,53 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
             }
         }
         Spacer(Modifier.height(10.dp))
+        // The time shift panel, as the Recordings page of the Android player.
+        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Time shift", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    if (!state.timeshiftOn) "The buffer of the time shift is switched off"
+                    else if (buffered >= 1000L) "${formatTimeshift(buffered)} in the buffer"
+                    else "Nothing in the buffer yet",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (state.timeshiftOn && buffered >= 30_000L) {
+                    Box {
+                        OutlinedButton(onClick = { saveMenuOpen = true }, shape = RoundedCornerShape(50)) {
+                            Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save part of the stream")
+                        }
+                        DropdownMenu(expanded = saveMenuOpen, onDismissRequest = { saveMenuOpen = false }) {
+                            for (minutes in listOf(5, 10, 15)) {
+                                if (buffered >= minutes * 60_000L) {
+                                    DropdownMenuItem(
+                                        text = { Text("Save the last $minutes min") },
+                                        onClick = {
+                                            saveMenuOpen = false
+                                            actions.saveTimeshiftClip(minutes)
+                                        }
+                                    )
+                                }
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Save everything in the buffer (${formatTimeshift(buffered)})") },
+                                onClick = {
+                                    saveMenuOpen = false
+                                    actions.saveTimeshiftClip(0)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         if (state.recordings.isEmpty()) {
             EmptyState(Icons.Filled.Mic, "No recordings yet",
                 "Record a live station from this screen. You can play and delete recordings here and inspect their cue-sheet timeline.")
@@ -352,6 +402,16 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                 }
             }
         }
+    }
+}
+
+internal fun formatTimeshift(millis: Long): String {
+    val totalSeconds = millis / 1000L
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        minutes >= 1L && seconds == 0L -> "${minutes} min"
+        else -> "${minutes}:${pad2(seconds.toInt())}"
     }
 }
 

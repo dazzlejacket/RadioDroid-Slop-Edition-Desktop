@@ -47,6 +47,7 @@ import net.programmierecke.radiodroid2.recording.RecordingFileNaming
 import net.programmierecke.radiodroid2.recording.RecordingSideCar
 import net.programmierecke.radiodroid2.recording.RecordingTimeline
 import net.programmierecke.radiodroid2.recording.hls.HlsStreamRecorder
+import net.programmierecke.radiodroid2.recording.timeshift.TimeshiftSpool
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleKind
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleOccurrence
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleResult
@@ -161,6 +162,16 @@ class DesktopBackend : UiActions {
     @Volatile
     private var srmLastResult = "not-started"
 
+    // -------------------------------------------------- time shift / rewind
+    @Volatile
+    private var spoolHandle: TimeshiftSpool.Handle? = null
+    @Volatile
+    private var spoolStationKey: String = ""
+    @Volatile
+    private var behindLive = false
+    @Volatile
+    private var rewindSnapshotFile: File? = null
+
     private class RecordingSession(
         val record: RecordingRecord,
         val timeline: RecordingTimeline,
@@ -169,7 +180,9 @@ class DesktopBackend : UiActions {
         val programTitle: String = "",
         val stopAtMillis: Long = 0L,
         /** True when the session runs its own metadata reader (scheduled captures). */
-        val ownMetadataReader: Boolean = false
+        val ownMetadataReader: Boolean = false,
+        /** How much pre-recorded audio sits in front of the live capture. */
+        val timelineOffsetMillis: Long = 0L
     ) {
         @Volatile
         var controls: RecorderControls? = null
@@ -218,7 +231,12 @@ class DesktopBackend : UiActions {
                     }
                 }
                 VlcAudioPlayer.VlcState.ENDED -> {
-                    if (!userPaused && desiredPlaying) {
+                    if (behindLive) {
+                        // A rewind snapshot is finite: when it runs out, the
+                        // listener returns to the live stream by themselves.
+                        val station = currentStation
+                        if (station != null) goLive(station)
+                    } else if (!userPaused && desiredPlaying) {
                         handleFailure(generation, "The stream ended; reconnecting")
                     }
                 }
@@ -411,6 +429,7 @@ class DesktopBackend : UiActions {
         discoveryEntryId = ""
         icy.stop()
         vlc.stop()
+        stopSpool()
         resetSrm(clearMetadata = false)
         activeGeneration = generationCounter.incrementAndGet()
         failureHandledGeneration = -1L
@@ -491,6 +510,8 @@ class DesktopBackend : UiActions {
         val started = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
         if (!started) {
             handleFailure(generation, "VLC could not start this station")
+        } else if (!station.isHls) {
+            startSpoolIfNeeded(station)
         }
     }
 
@@ -898,6 +919,223 @@ class DesktopBackend : UiActions {
         acceptMetadata(station, result, null, "Audio verified · 2 independent matches")
     }
 
+    // ------------------------------------------------------ time shift
+
+    /** The spool of the current station, or null. */
+    private fun spoolFor(station: DesktopStation?): TimeshiftSpool.Handle? {
+        if (station == null || spoolHandle == null) return null
+        return if (spoolStationKey == station.key()) spoolHandle else null
+    }
+
+    /**
+     * Starts the rolling on-disk capture for a progressive stream. The spool
+     * serves the -15 s rewind, "save part of the stream" and the
+     * pre-recording; the window follows the time-shift setting, and a window
+     * of one minute is kept when only the rewind is switched on.
+     */
+    private fun startSpoolIfNeeded(station: DesktopStation) {
+        stopSpool()
+        if (shutDown || station.isHls) return
+        val minutes = when {
+            settings.timeshiftMinutes > 0 -> settings.timeshiftMinutes
+            settings.rewindEnabled -> 1
+            else -> 0
+        }
+        if (minutes <= 0) return
+        val dir = File(store.getDataDir(), "timeshift")
+        spoolHandle = TimeshiftSpool.start(http, station.playbackUrl, dir, minutes,
+            object : TimeshiftSpool.Listener {
+                override fun onSpoolStarted(container: AudioContainer, contentType: String) {
+                }
+
+                override fun onSpoolStopped(message: String) {
+                }
+            })
+        spoolStationKey = station.key()
+    }
+
+    private fun stopSpool() {
+        try {
+            spoolHandle?.stop()
+        } catch (_: Throwable) {
+        }
+        spoolHandle = null
+        spoolStationKey = ""
+        cleanRewindSnapshot()
+        behindLive = false
+    }
+
+    private fun cleanRewindSnapshot() {
+        val snapshot = rewindSnapshotFile
+        rewindSnapshotFile = null
+        try {
+            snapshot?.delete()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** True when the rewind is possible for the current station right now. */
+    fun canRewind(): Boolean {
+        if (behindLive) return true
+        val station = currentStation ?: return false
+        if (station.isHls || !settings.rewindEnabled) return false
+        if (!_state.value.nowPlaying.isPlaying) return false
+        val spool = spoolFor(station) ?: return false
+        return TimeshiftSpool.bufferedMillis(spool) >= TimeshiftSpool.REWIND_MILLIS + 2_000L
+    }
+
+    /**
+     * The single rewind control, exactly as on Android: a tap at the live
+     * edge jumps 15 s into the past; a tap while behind live returns to the
+     * live stream. The jump plays a frame-aligned snapshot of the time shift,
+     * and when the snapshot runs out the listener returns to live by itself.
+     */
+    override fun rewindOrGoLive() {
+        val station = currentStation ?: return
+        if (behindLive) {
+            goLive(station)
+            return
+        }
+        if (!settings.rewindEnabled) return
+        val spool = spoolFor(station) ?: return
+        val buffered = TimeshiftSpool.bufferedMillis(spool)
+        if (buffered < TimeshiftSpool.REWIND_MILLIS + 2_000L) {
+            update { it.copy(statusMessage = "Not enough audio buffered to rewind yet") }
+            return
+        }
+        val snapshotMillis = minOf(buffered, TimeshiftSpool.REWIND_RUNWAY_MILLIS)
+        val dir = File(store.getDataDir(), "rewind")
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs()
+        val baseName = "Rewind - ${station.name}"
+        val snapshot = TimeshiftSpool.snapshot(spool, snapshotMillis, dir, baseName) ?: run {
+            update { it.copy(statusMessage = "The rewind could not be prepared") }
+            return
+        }
+        cleanRewindSnapshot()
+        rewindSnapshotFile = snapshot
+        val startSeconds = maxOf(0.0, (snapshotMillis - TimeshiftSpool.REWIND_MILLIS) / 1000.0)
+        behindLive = true
+        // While listening to the past, no live metadata is published.
+        icy.stop()
+        resetSrm(clearMetadata = false)
+        val generation = activeGeneration
+        val ok = vlc.play(fileUriOf(snapshot), generation, settings.volume, settings.muted, startSeconds)
+        if (!ok) {
+            behindLive = false
+            cleanRewindSnapshot()
+            goLive(station)
+            return
+        }
+        update { s ->
+            s.copy(
+                nowPlaying = s.nowPlaying.copy(
+                    playbackState = "Behind live (-15s)",
+                    isPlaying = true,
+                    isPaused = false,
+                    behindLive = true,
+                    metadataNote = "Listening 15 seconds in the past; tap the button again to go back to live."
+                ),
+                statusMessage = "Rewound 15 seconds"
+            )
+        }
+    }
+
+    /** Returns to the live stream after a rewind. */
+    private fun goLive(station: DesktopStation) {
+        behindLive = false
+        cleanRewindSnapshot()
+        userPaused = false
+        val generation = activeGeneration
+        val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+        if (mode == StationMetadataConfig.Mode.AUTOMATIC) {
+            icy.start(station.playbackUrl, icyListenerFor(station, generation))
+        }
+        val ok = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
+        if (ok) {
+            update { s ->
+                s.copy(
+                    nowPlaying = s.nowPlaying.copy(
+                        playbackState = "Connecting",
+                        isPlaying = false,
+                        isPaused = false,
+                        behindLive = false,
+                        metadataNote = ""
+                    ),
+                    statusMessage = "Back to live"
+                )
+            }
+        }
+    }
+
+    /**
+     * "Save part of the stream": copies the last minutes of the time shift
+     * into the recordings folder. [minutes] of 0 saves everything buffered.
+     */
+    override fun saveTimeshiftClip(minutes: Int) {
+        val station = currentStation
+        val spool = spoolFor(station)
+        if (station == null || spool == null || settings.timeshiftMinutes <= 0) {
+            update { it.copy(recordingNote = "The buffer of the time shift is switched off") }
+            return
+        }
+        val buffered = TimeshiftSpool.bufferedMillis(spool)
+        val wantedMillis = if (minutes <= 0) buffered else minutes * 60_000L
+        if (buffered < 30_000L || (minutes > 0 && wantedMillis > buffered)) {
+            update {
+                it.copy(
+                    recordingNote = "The buffer does not hold enough yet",
+                    statusMessage = "The buffer does not hold enough yet"
+                )
+            }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val baseName = RecordingFileNaming.buildClipName(station.name, wantedMillis, now)
+        val file = TimeshiftSpool.snapshot(spool, wantedMillis, store.getRecordingsDir(), baseName)
+        if (file == null) {
+            update {
+                it.copy(
+                    recordingNote = "The part of the stream could not be saved",
+                    statusMessage = "The part of the stream could not be saved"
+                )
+            }
+            return
+        }
+        val record = RecordingRecord().apply {
+            id = UUID.randomUUID().toString()
+            stationKey = station.key()
+            stationName = station.name
+            streamUrl = station.playbackUrl
+            title = file.name
+            fileName = file.name
+            container = spool.container().getExtension().ifBlank { file.extension }
+            startedAtMillis = now - buffered
+            endedAtMillis = now
+            sizeBytes = file.length()
+            status = "RECORDED"
+            detail = "Saved from the time shift buffer"
+        }
+        synchronized(dataLock) {
+            recordings.add(record)
+            store.saveRecordings(recordings)
+        }
+        update {
+            it.copy(
+                recordings = recordingsUi(),
+                recordingNote = "Saved ${file.name}",
+                statusMessage = "Saved ${file.name}"
+            )
+        }
+    }
+
+    private fun fileUriOf(file: File): String {
+        val uri = file.toURI().toString()
+        return if (uri.startsWith("file:/") && !uri.startsWith("file:///")) {
+            "file:///" + uri.removePrefix("file:/")
+        } else uri
+    }
+
     private fun acceptMetadata(
         station: DesktopStation,
         result: MetadataPipeline.Result,
@@ -907,6 +1145,10 @@ class DesktopBackend : UiActions {
         // SRM_ONLY stations receive only their recognition results: the ICY
         // reader, the custom poller and the discovery poller are never started
         // for them, so nothing but publishSrmMatch() can arrive here.
+        // While the listener sits behind live in a rewind snapshot, no live
+        // metadata is published either - the titles would run ahead of the
+        // audio the listener actually hears.
+        if (behindLive) return
         val config = configs[station.key()]
         val metadata = result.metadata
         val hasSong = metadata.hasSong()
@@ -944,7 +1186,8 @@ class DesktopBackend : UiActions {
                 && artist.isNotBlank() && title.isNotBlank() && !session.ownMetadataReader
             ) {
                 synchronized(session.timeline) {
-                    session.timeline.add(now - session.record.startedAtMillis, artist, title)
+                    session.timeline.add(now - session.record.startedAtMillis + session.timelineOffsetMillis,
+                        artist, title)
                 }
             }
         }
@@ -1223,6 +1466,8 @@ class DesktopBackend : UiActions {
         discoveryEntryId = ""
         icy.stop()
         vlc.stop()
+        stopSpool()
+        resetSrm(clearMetadata = true)
         activeGeneration = generationCounter.incrementAndGet()
         failureHandledGeneration = -1L
         currentStation = null
@@ -1463,9 +1708,20 @@ class DesktopBackend : UiActions {
         s.useLastFmArtwork = settingsUi.useLastFmArtwork
         s.scrobbleRadioEnabled = settingsUi.scrobbleRadioEnabled
         s.srmEnabled = settingsUi.srmEnabled
+        s.rewindEnabled = settingsUi.rewindEnabled
+        s.rewindInMiniPlayer = settingsUi.rewindInMiniPlayer
+        s.timeshiftMinutes = settingsUi.timeshiftMinutes.coerceIn(0, 30)
+        s.prerecordSeconds = settingsUi.prerecordSeconds.coerceIn(0, 600)
+        if (settingsUi.recordNameFormat.isNotBlank()) s.recordNameFormat = settingsUi.recordNameFormat
         s.minimumListeningSeconds = settingsUi.minimumListeningSeconds.coerceIn(1, 3600)
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
         reconfigureScrobble()
+        // A changed time-shift window takes effect on the next station start;
+        // a switched-off buffer stops the capture of the current station.
+        if (s.timeshiftMinutes <= 0 && !s.rewindEnabled) {
+            val station = currentStation
+            if (station != null && spoolFor(station) != null) stopSpool()
+        }
         if (srmChanged) {
             // The SRM ticker starts or stops the recognition listener on its
             // next tick; a disabled setting also clears SRM metadata.
@@ -2322,10 +2578,32 @@ class DesktopBackend : UiActions {
         val np = _state.value.nowPlaying
         val artist = if (np.stationKey == station.key()) np.artist else ""
         val song = if (np.stationKey == station.key()) np.title else ""
-        val baseName = if (programTitle.isNotBlank()) {
-            RecordingFileNaming.buildNameOfAProgram(programTitle, artist, song, now)
-        } else {
-            RecordingFileNaming.buildName(station.name, artist, song, now)
+        // RadioDroid's naming chain: a named programme first, then the
+        // station-reported artist and track, otherwise the format of the
+        // settings with the running number.
+        val baseName = when {
+            programTitle.isNotBlank() ->
+                RecordingFileNaming.buildNameOfAProgram(programTitle, artist, song, now)
+            artist.isNotBlank() && song.isNotBlank() ->
+                RecordingFileNaming.buildName(station.name, artist, song, now)
+            else -> {
+                settings.recordNum += 1
+                scope.launch(Dispatchers.IO) { store.saveSettings(settings) }
+                RecordingFileNaming.buildNameFromTemplate(
+                    settings.recordNameFormat, station.name, artist, song, now, settings.recordNum)
+            }
+        }
+        // Pre recording: the seconds before the start of the recording that
+        // are written into the file. It needs the time shift, exactly as
+        // Android needs the rewind ring buffer.
+        var prerecordMillis = 0L
+        var prefixBytes: ByteArray? = null
+        if (settings.prerecordSeconds > 0) {
+            val spool = spoolFor(station)
+            if (spool != null) {
+                prefixBytes = TimeshiftSpool.tailBytes(spool, settings.prerecordSeconds * 1000L)
+                if (prefixBytes != null) prerecordMillis = settings.prerecordSeconds * 1000L
+            }
         }
         val record = RecordingRecord().apply {
             id = UUID.randomUUID().toString()
@@ -2333,16 +2611,20 @@ class DesktopBackend : UiActions {
             stationName = station.name
             streamUrl = station.playbackUrl
             title = baseName
+            // The file's audio starts prerecordMillis earlier; the timeline
+            // offsets carry that shift so the cue sheet matches the file.
             startedAtMillis = now
             status = "RECORDING"
-            detail = "Recording..."
+            detail = if (prerecordMillis > 0L)
+                "Recording... (includes ${settings.prerecordSeconds}s of pre recording)"
+            else "Recording..."
         }
         val timeline = RecordingTimeline()
         if (manual && artist.isNotBlank() && song.isNotBlank()) {
             timeline.add(0L, artist, song)
         }
         val session = RecordingSession(record, timeline, station, scheduleUid, programTitle, stopAtMillis,
-            ownMetadataReader = !manual)
+            ownMetadataReader = !manual, timelineOffsetMillis = prerecordMillis)
         synchronized(dataLock) { recordings.add(record) }
         recordingSession = session
         mappingSaveRecordings()
@@ -2426,7 +2708,7 @@ class DesktopBackend : UiActions {
                 }
             }
             val handle = StreamRecorder.start(http, station.playbackUrl, store.getRecordingsDir(),
-                baseName, station.codec, listener)
+                baseName, station.codec, prefixBytes, listener)
             session.controls = RecorderControls(
                 stop = { handle.stop() },
                 bytes = { handle.bytesWritten() },
@@ -2467,7 +2749,7 @@ class DesktopBackend : UiActions {
                         )
                         if (result.newEvent && result.metadata.hasSong()) {
                             synchronized(session.timeline) {
-                                session.timeline.add(now - session.record.startedAtMillis,
+                                session.timeline.add(now - session.record.startedAtMillis + session.timelineOffsetMillis,
                                     result.metadata.getSongArtist(), result.metadata.getSongTitle())
                             }
                         }
@@ -2513,7 +2795,7 @@ class DesktopBackend : UiActions {
                 val metadata = result.metadata
                 if (!metadata.hasSong()) return
                 synchronized(session.timeline) {
-                    session.timeline.add(now - session.record.startedAtMillis,
+                    session.timeline.add(now - session.record.startedAtMillis + session.timelineOffsetMillis,
                         metadata.getSongArtist(), metadata.getSongTitle())
                 }
             }
@@ -3112,6 +3394,21 @@ class DesktopBackend : UiActions {
     }
 
     private fun tickTimers(now: Long) {
+        // Time shift buffer status for the recordings screen and the rewind.
+        val spool = spoolFor(currentStation)
+        val buffered = if (spool != null) TimeshiftSpool.bufferedMillis(spool) else 0L
+        if (_state.value.timeshiftBufferedMillis / 500L != buffered / 500L
+            || _state.value.timeshiftOn != (spool != null)
+            || _state.value.nowPlaying.behindLive != behindLive
+        ) {
+            update { s ->
+                s.copy(
+                    timeshiftBufferedMillis = buffered,
+                    timeshiftOn = spool != null,
+                    nowPlaying = s.nowPlaying.copy(behindLive = behindLive)
+                )
+            }
+        }
         // Sleep timer
         if (sleepTimerEndsAt > 0L) {
             val remaining = ((sleepTimerEndsAt - now + 999L) / 1000L).toInt().coerceAtLeast(0)
@@ -3254,6 +3551,11 @@ class DesktopBackend : UiActions {
         useLastFmArtwork = settings.useLastFmArtwork,
         scrobbleRadioEnabled = settings.scrobbleRadioEnabled,
         srmEnabled = settings.srmEnabled,
+        rewindEnabled = settings.rewindEnabled,
+        rewindInMiniPlayer = settings.rewindInMiniPlayer,
+        timeshiftMinutes = settings.timeshiftMinutes,
+        prerecordSeconds = settings.prerecordSeconds,
+        recordNameFormat = settings.recordNameFormat,
         minimumListeningSeconds = settings.minimumListeningSeconds
     )
 

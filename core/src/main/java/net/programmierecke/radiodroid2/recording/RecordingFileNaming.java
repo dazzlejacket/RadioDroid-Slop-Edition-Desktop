@@ -136,6 +136,91 @@ public final class RecordingFileNaming {
     }
 
     /**
+     * The name formats that the settings offer, with the exact stored values of
+     * RadioDroid so a backup keeps the user's choice.
+     */
+    public static final String NAME_FORMAT_STATION_ARTIST_TRACK_DATE_TIME =
+            "${station}_${artist}_${track}_${date}_${time}";
+    public static final String NAME_FORMAT_STATION_ARTIST_TRACK = "${station}_${artist}_${track}";
+    public static final String NAME_FORMAT_STATION_DATE_TIME = "${station}_${date}_${time}";
+    public static final String NAME_FORMAT_INDEX_STATION_DATE = "${index}_${station}_${date}";
+
+    /**
+     * Builds the name of a recording file from the format of the settings.
+     *
+     * <p>RadioDroid uses this format when the station reports no artist and no
+     * track; the tokens take the values as they are, an empty artist or track
+     * leaves the place empty, exactly as RadioDroid's named-args formatter
+     * does. The result is cleaned of the characters that a file name must not
+     * carry and shortened to the limits of the file system.</p>
+     *
+     * @param template   one of the {@code NAME_FORMAT_*} values.
+     * @param stationName the name of the station.
+     * @param artist      the artist of the track, or {@code null}.
+     * @param track       the title of the track, or {@code null}.
+     * @param timestamp   the time of the recording.
+     * @param index       the running number of the recording.
+     * @return the name of the file, without a file extension.
+     */
+    @NotNull
+    public static String buildNameFromTemplate(@Nullable String template, @Nullable String stationName,
+                                               @Nullable String artist, @Nullable String track,
+                                               long timestamp, int index) {
+        String chosen = template == null || template.trim().isEmpty()
+                ? NAME_FORMAT_STATION_ARTIST_TRACK_DATE_TIME : template.trim();
+        String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(timestamp));
+        String time = new SimpleDateFormat("HH-mm", Locale.US).format(new Date(timestamp));
+        String name = chosen
+                .replace("${station}", stationName == null ? "" : stationName)
+                .replace("${artist}", artist == null ? "" : artist)
+                .replace("${track}", track == null ? "" : track)
+                .replace("${date}", date)
+                .replace("${time}", time)
+                .replace("${index}", Integer.toString(Math.max(0, index)));
+        if (name.trim().isEmpty()) {
+            return buildName(stationName, artist, track, timestamp);
+        }
+        return trimToLimit(clean(name));
+    }
+
+    /**
+     * Builds the name of a saved part of the stream (the time shift clip).
+     *
+     * <p>RadioDroid names a clip after the station, the moment and the length,
+     * so a saved part can be found again later.</p>
+     *
+     * @param stationName the name of the station.
+     * @param lengthMillis how much audio the clip holds.
+     * @param timestamp    the time the clip was saved.
+     * @return the name of the file, without a file extension.
+     */
+    @NotNull
+    public static String buildClipName(@Nullable String stationName, long lengthMillis,
+                                       long timestamp) {
+        String stationPart = clean(stationName);
+        if (stationPart.isEmpty()) {
+            stationPart = "RadioDroid";
+        }
+        String stamp = new SimpleDateFormat("yyyy-MM-dd - HH-mm", Locale.US)
+                .format(new Date(timestamp));
+        return trimToLimit(stationPart + " - " + stamp + " - " + formatClipLength(lengthMillis));
+    }
+
+    /**
+     * The length of a clip the way RadioDroid writes it: whole minutes as
+     * "N min", anything else as "M:SS".
+     */
+    @NotNull
+    public static String formatClipLength(long lengthMillis) {
+        long seconds = Math.max(0L, lengthMillis) / 1000L;
+        long minutes = seconds / 60L;
+        if (minutes > 0L && seconds % 60L == 0L) {
+            return minutes + " min";
+        }
+        return minutes + ":" + String.format(Locale.US, "%02d", seconds % 60L);
+    }
+
+    /**
      * Removes the characters that a file name must not carry.
      */
     @NotNull

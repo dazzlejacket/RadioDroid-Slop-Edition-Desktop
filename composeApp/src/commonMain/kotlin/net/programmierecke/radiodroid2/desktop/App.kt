@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
@@ -1137,6 +1138,20 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                 }
                 IconButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
                     Icon(Icons.Filled.Stop, contentDescription = "Stop")
+                }
+                if (!np.recordingPlayback) {
+                    IconButton(
+                        onClick = { actions.rewindOrGoLive() },
+                        enabled = np.stationKey != null
+                            && (np.behindLive || state.timeshiftBufferedMillis >= 17_000L)
+                    ) {
+                        Icon(
+                            if (np.behindLive) Icons.Filled.SkipNext else Icons.Filled.History,
+                            contentDescription = if (np.behindLive) "Go to live" else "Rewind 15 seconds",
+                            tint = if (np.behindLive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null && !np.recordingPlayback) {
                     Icon(Icons.Filled.Replay, contentDescription = "Reconnect")

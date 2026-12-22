@@ -67,7 +67,9 @@ data class NowPlayingUi(
     val streamTitle: String = "",
     val metadataNote: String = "",
     val customActive: Boolean = false,
-    val recordingPlayback: Boolean = false
+    val recordingPlayback: Boolean = false,
+    /** True while listening to a rewind snapshot behind the live stream. */
+    val behindLive: Boolean = false
 )
 
 data class HistoryUi(
@@ -98,6 +100,11 @@ data class SettingsUi(
     val useLastFmArtwork: Boolean = true,
     val scrobbleRadioEnabled: Boolean = true,
     val srmEnabled: Boolean = false,
+    val rewindEnabled: Boolean = true,
+    val rewindInMiniPlayer: Boolean = false,
+    val timeshiftMinutes: Int = 5,
+    val prerecordSeconds: Int = 0,
+    val recordNameFormat: String = "",
     val minimumListeningSeconds: Int = 30
 )
 
@@ -246,7 +253,11 @@ data class UiState(
     val miniPlayerOpen: Boolean = false,
     val platformNote: String = "",
     /** True when the bundled Suzuki Recognition fingerprint engine is usable. */
-    val srmEngineAvailable: Boolean = false
+    val srmEngineAvailable: Boolean = false,
+    /** How much audio the time shift buffer of the current station holds. */
+    val timeshiftBufferedMillis: Long = 0L,
+    /** True when the time shift buffer captures the current station. */
+    val timeshiftOn: Boolean = false
 )
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
@@ -300,4 +311,8 @@ interface UiActions {
     fun addStation(name: String, url: String, homepage: String)
     fun removeImportedStation(key: String)
     fun setSleepTimer(minutes: Int)
+    /** The -15 s rewind / back-to-live control of the player. */
+    fun rewindOrGoLive()
+    /** "Save part of the stream": minutes of the time shift, 0 = everything. */
+    fun saveTimeshiftClip(minutes: Int)
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -346,9 +348,98 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             }
         }
 
-        if (show("Recording & Rewind", "recording rewind cue schedule timeline mic pre-recording")) {
+        if (show("Recording & Rewind", "recording rewind cue schedule timeline mic pre-recording timeshift name format")) {
             SettingsCard("Recording & Rewind", Icons.Filled.Mic) {
-                Text("Desktop records the live stream (MP3, AAC, Ogg, FLAC) into the recordings/ folder with a .cue.txt track timeline and plays recordings back through libVLC. Scheduled recordings persist and run while the app is running. HLS recording, rewind/time-shift buffering and pre-recording are not implemented in this desktop build (Android-only).",
+                Spacer(Modifier.height(8.dp))
+                // 1. Name format
+                Text("Name format", style = MaterialTheme.typography.titleSmall)
+                Text("The pattern of the file name when the station reports no artist and track.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val formats = listOf(
+                    "\${station}_\${artist}_\${track}_\${date}_\${time}" to "Station, artist, track, date, time",
+                    "\${station}_\${artist}_\${track}" to "Station, artist, track",
+                    "\${station}_\${date}_\${time}" to "Station, date, time",
+                    "\${index}_\${station}_\${date}" to "Index, station, date"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    formats.forEach { (value, label) ->
+                        FilterChip(
+                            selected = settings.recordNameFormat == value,
+                            onClick = { actions.updateSettings(settings.copy(recordNameFormat = value)) },
+                            label = { Text(label, maxLines = 1) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                // 2. Pre recording
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Pre recording", style = MaterialTheme.typography.titleSmall)
+                        Text("The number of seconds before the start of the recording that are written into the file. It needs the rewind to be switched on",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedTextField(
+                        value = settings.prerecordSeconds.toString(),
+                        onValueChange = { text ->
+                            val seconds = text.filter(Char::isDigit).take(3).toIntOrNull() ?: 0
+                            actions.updateSettings(settings.copy(prerecordSeconds = seconds.coerceIn(0, 600)))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.width(90.dp),
+                        label = { Text("s") }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                // 3. Enable rewind
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable rewind", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (settings.rewindEnabled) "A −15 s rewind / back-to-live button is available while listening to live radio (uses a small audio buffer)"
+                            else "No rewind buffer is kept; saves a little memory",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = settings.rewindEnabled,
+                        onCheckedChange = { actions.updateSettings(settings.copy(rewindEnabled = it)) })
+                }
+                // 4. Rewind button in mini player
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Rewind button in mini player", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (settings.rewindInMiniPlayer) "The rewind / back-to-live button is shown in the collapsed mini player"
+                            else "The rewind / back-to-live button is only shown in the full player",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = settings.rewindInMiniPlayer,
+                        onCheckedChange = { actions.updateSettings(settings.copy(rewindInMiniPlayer = it)) },
+                        enabled = settings.rewindEnabled)
+                }
+                Spacer(Modifier.height(8.dp))
+                // 5. Time shift buffer
+                Text("Time shift buffer", style = MaterialTheme.typography.titleSmall)
+                Text("How much of the stream is kept on disk so a part of it can be saved (Settings apply to the next station).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0 to "Switched off", 1 to "1 minute", 5 to "5 minutes",
+                        10 to "10 minutes", 15 to "15 minutes", 30 to "30 minutes").forEach { (minutes, label) ->
+                        FilterChip(
+                            selected = settings.timeshiftMinutes == minutes,
+                            onClick = { actions.updateSettings(settings.copy(timeshiftMinutes = minutes)) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("The desktop records progressive streams (MP3, AAC, Ogg, FLAC) and HLS playlists (TS, fMP4, AAC) into the recordings/ folder with a .cue.txt track timeline, plays recordings back through libVLC, keeps a rolling on-disk time shift for the −15 s rewind and 'Save part of the stream', and writes the pre-recorded seconds in front of a recording. Scheduled recordings persist and run while the app is running.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

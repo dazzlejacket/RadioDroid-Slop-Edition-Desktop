@@ -103,9 +103,22 @@ public final class StreamRecorder {
     public static Handle start(OkHttpClient baseClient, String streamUrl, File recordingsDir,
                                String baseNameWithoutExtension, String codecHint,
                                Listener listener) {
+        return start(baseClient, streamUrl, recordingsDir, baseNameWithoutExtension, codecHint,
+                null, listener);
+    }
+
+    /**
+     * Starts the recorder with an optional block of audio bytes that belongs
+     * in front of the live capture (the pre-recording from the time shift).
+     * The prefix bytes are the same stream's earlier audio and are written
+     * before the live bytes, so the file stays one continuous stream.
+     */
+    public static Handle start(OkHttpClient baseClient, String streamUrl, File recordingsDir,
+                               String baseNameWithoutExtension, String codecHint,
+                               byte[] prefixBytes, Listener listener) {
         Handle handle = new Handle();
         Thread worker = new Thread(() -> run(baseClient, streamUrl, recordingsDir,
-                baseNameWithoutExtension, codecHint, listener, handle), "RadioDroidRecorder");
+                baseNameWithoutExtension, codecHint, prefixBytes, listener, handle), "RadioDroidRecorder");
         worker.setDaemon(true);
         handle.thread = worker;
         worker.start();
@@ -113,7 +126,8 @@ public final class StreamRecorder {
     }
 
     private static void run(OkHttpClient baseClient, String streamUrl, File recordingsDir,
-                            String baseName, String codecHint, Listener listener, Handle handle) {
+                            String baseName, String codecHint, byte[] prefixBytes,
+                            Listener listener, Handle handle) {
         File partFile = null;
         long saved = 0L;
         boolean clean = false;
@@ -154,14 +168,25 @@ public final class StreamRecorder {
                     int headLength = 0;
                     AudioContainer container = AudioContainer.UNKNOWN;
                     FileOutputStream output = null;
-                    try {
+                    // The pre-recording bytes are the file's first audio; the
+                    // container is sniffed from them when they are present.
+                    byte[] sniffSource;
+                    int sniffLength;
+                    if (prefixBytes != null && prefixBytes.length > 0) {
+                        sniffSource = prefixBytes;
+                        sniffLength = Math.min(prefixBytes.length, AudioContainerSniffer.SNIFF_LENGTH);
+                    } else {
                         while (!handle.stopRequested.get() && headLength < head.length) {
                             int read = input.read(head, headLength, head.length - headLength);
                             if (read < 0) break;
                             headLength += read;
                             if (headLength >= 64) break;
                         }
-                        container = AudioContainerSniffer.sniffFirstFrame(head, 0, headLength);
+                        sniffSource = head;
+                        sniffLength = headLength;
+                    }
+                    try {
+                        container = AudioContainerSniffer.sniffFirstFrame(sniffSource, 0, sniffLength);
                         if (!container.isKnown()) container = AudioContainer.fromMimeType(handle.contentType);
                         if (!container.isKnown()) container = AudioContainer.fromExtension(codecHint);
                         if (!container.isKnown()) {
@@ -176,7 +201,13 @@ public final class StreamRecorder {
                         handle.targetFile = target;
                         listener.onTarget(target, container, handle.contentType);
                         output = new FileOutputStream(partFile);
-                        if (headLength > 0) {
+                        if (prefixBytes != null && prefixBytes.length > 0) {
+                            output.write(prefixBytes);
+                            saved += prefixBytes.length;
+                            handle.bytes.set(saved);
+                            listener.onProgress(saved);
+                        }
+                        if (sniffSource == head && headLength > 0) {
                             output.write(head, 0, headLength);
                             saved += headLength;
                             handle.bytes.set(saved);

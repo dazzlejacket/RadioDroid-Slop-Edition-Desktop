@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -139,6 +140,18 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                     }
                     IconButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
                         Icon(Icons.Filled.Stop, contentDescription = "Stop")
+                    }
+                    if (state.settings.rewindInMiniPlayer) {
+                        IconButton(
+                            onClick = { actions.rewindOrGoLive() },
+                            enabled = np.stationKey != null && !np.recordingPlayback
+                                && (np.behindLive || state.timeshiftBufferedMillis >= 17_000L)
+                        ) {
+                            Icon(
+                                Icons.Filled.History,
+                                contentDescription = if (np.behindLive) "Go to live" else "Rewind 15 seconds"
+                            )
+                        }
                     }
                     IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
                         Icon(Icons.Filled.Replay, contentDescription = "Reconnect")
