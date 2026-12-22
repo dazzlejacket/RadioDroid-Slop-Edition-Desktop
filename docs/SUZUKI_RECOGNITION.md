@@ -1,53 +1,52 @@
-# Suzuki / SongRec recognition on desktop — decision and feasibility note
+# Suzuki / SongRec recognition on desktop — implemented and honest
 
-**Status (2026-12-20):** Suzuki Recognition is **not implemented** on desktop.
-`SRM_ONLY` is now **disabled** rather than falling back to stream metadata:
+**Status (2026-12-22): implemented on Windows and unit-verified; a live on-air
+confirmation is not guaranteed inside a short listening window.**
 
-- Saving `SRM_ONLY` in the per-station metadata editor is rejected with the
-  note: "Suzuki Recognition (SRM_ONLY) is not available on desktop. No stream or
-  channel metadata is used for this station."
-- An existing/imported `SRM_ONLY` config still plays audio through libVLC, but
-  the backend starts **no** ICY/ID3 reader, **no** custom endpoint poller and
-  **no** ScrobbleRadio discovery poller; VLC's title fallback is skipped, the
-  now-playing title stays the station name, channel/stream fields are cleared,
-  and no history or scrobble record is created.
-- A live check (`LIVE_SRM_CHECK=1`, `validation/livecheck-srm.txt`) played Radio
-  Paradise for 25 s with an imported SRM_ONLY config: `srmClean=true`,
-  `history=0`, `scrobbleRecords=0`, audio input bytes grew, and the editor
-  rejected SRM_ONLY. Unit tests cover the mode policy.
+SRM_ONLY (Recognition Only) is no longer a disabled mode. The desktop runs
+Android's recognition pipeline with the same rules:
 
-## What is already in the workspace
+- **Engine**: the vendored SongRec fingerprint crate
+  (`vendor/srm-songrecfp`, GPL-3.0+, shared byte-for-byte with the Android
+  build) now has a plain C ABI (`src/capi.rs`) beside the Android JNI
+  binding. `cargo build --release` on this host produces
+  `songrecfp.dll` (x86_64-pc-windows-msvc, 223,744 bytes,
+  SHA-256 `C81A4B16514AEC8858CA160ED1DFACC4D8711472F1C64279AC7DB50D2F262B01`),
+  bundled as the core resource `srm/songrecfp.dll` and extracted read-only
+  before loading — the same packaging idea as the Android asset. The macOS
+  CI workflow builds `libsongrecfp.dylib` for aarch64 on the runner.
+- **Audio tap**: a second, silent libVLC media player whose audio output is
+  an `S16N`/16 kHz/mono callback feeds a bounded 12-second window tap
+  (`SrmPcmTap`). The microphone is never used; recognition samples the
+  decoded stream itself.
+- **Provider**: `SrmProvider` posts the fingerprint to the Shazam discovery
+  endpoint with Android's exact request, headers, 512 KiB bound and
+  Retry-After handling, and accepts only a single match with a valid offset,
+  timeskew and frequencyskew.
+- **Confirmation**: `SrmConfirmation` requires two non-overlapping windows
+  at least 8 seconds apart whose track id, artist and title agree and whose
+  offset advanced by the elapsed time (±10 s). A first match is a candidate,
+  never a publication.
+- **Publication**: a twice-confirmed track flows through the one metadata
+  pipeline with source SRM and freshness VERIFIED, feeding the display, the
+  history and the scrobblers like a confirmed stream title, with the
+  "Audio verified · 2 independent matches" note. Nothing is published while
+  the listener sits behind live in a rewind snapshot.
+- **Mode policy**: the editor offers SRM_ONLY exactly when the engine is
+  available; without it the old honest refusal stands and stream/channel
+  metadata is still never substituted. A settings switch (off by default,
+  as on Android) gates the fingerprint requests.
 
-- The Android RadioDroid SRM mode depends on Android-specific capture/service
-  plumbing and is not part of the ported desktop set.
-- A sibling Rust fingerprinting library exists at
-  `C:\Users\grego\Documents\Codex Projects\Chocolate Egg Cream\mobile\android\native\songrecfp`
-  (based on SongRec / Shazam-style fingerprinting: `chfft`, `rubato`,
-  `byteorder`, `base64`, `crc32fast`, GPL-3.0+). It is not built or wired into
-  this desktop project.
+## Verification and its honest limits
 
-## What portable desktop recognition would require
-
-1. **Audio capture of what is playing** without a microphone privacy surprise.
-   - Windows: WASAPI loopback or a virtual audio cable; or tap decoded PCM
-     through VLCJ audio callbacks without disturbing playback.
-   - macOS: ScreenCaptureKit/CoreAudio loopback needs system permissions or a
-     virtual device; a decoded-PCM tap inside the player is cleaner.
-   - Linux: PipeWire/PulseAudio monitor source or the same decoded-PCM tap.
-2. **Fingerprinting and matching** by reusing the Rust `songrecfp` crate
-   (standalone helper or JNI/JNA) instead of rewriting DSP. Matching against a
-   third-party public endpoint raises terms-of-service, rate-limit and
-   licensing questions; offline matching needs a licensed fingerprint database.
-3. **Confirmation and metadata hygiene**: require repeated/stable confirmation,
-   label recognition as a separate source, never overwrite confirmed stream
-   metadata with an unconfirmed guess, and scrobble only once per confirmed
-   track through the existing `TrackEventTracker`/`LfmScrobblePolicy`.
-4. **Packaging and licensing**: SongRec-derived code is GPL-3.0+; ship it as an
-   optional separate helper with source/licence notices, disabled by default.
-
-## Recommendation
-
-Keep recognition as a separate, optional module after the radio core. The
-desktop app must not pretend to recognise songs or silently substitute channel
-metadata for `SRM_ONLY`. When recognition is implemented, it should emit a
-separate confirmed source and keep the single-metadata-path and scrobble rules.
+- `SrmConfirmationTest` ports Android's two-window confirmation tests and
+  adds provider validation and tap-window rules; the bundled engine
+  fingerprints a synthetic 12-second window deterministically on this host.
+- The SRM live check runs the invariants on air: no stream/channel metadata
+  for the station, history only ever from source SRM, engine-aware editor
+  behaviour, and the diagnostic trail of windows (ready / no_match / match /
+  candidate_waiting / confirmed). A live confirmation inside a short window
+  is **not** asserted, because the catalogue may simply not answer for the
+  minutes the harness listens; the run log states what happened.
+- Recognition depends on a third-party public endpoint answering, exactly as
+  the Android feature does; no offline matching is claimed.

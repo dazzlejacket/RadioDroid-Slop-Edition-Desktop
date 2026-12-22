@@ -25,15 +25,23 @@ path with platform packaging.
   URL or unambiguous homepage-host matching, the ported JSON-path, Spinitron,
   NPR Cadence/Composer, KEXP, Icecast/SHOUTcast, SecureNet WHSN and Melodía
   parsers, metadata cleaning and connector filter words. Records that are
-  stale or need unproven audio identity are not published.
+  stale or need unproven audio identity are not published. The KEXP connector
+  follows the station's official 5-play timeline synchronized with the
+  buffered audio (no jumping titles), and the Melodía connector is bound to
+  the three verified stable LETio CDN playlists.
 - **Custom per-station metadata** (JSON/XML/TEXT, field mappings, refresh and
   freshness limits) through the ported `CustomMetadataParser`.
-- **SRM_ONLY (Suzuki Recognition) is explicitly disabled.** It never falls back
-  to stream or channel metadata: no ICY reader, no VLC title fallback and no
-  history/scrobble records are used for an SRM_ONLY station.
+- **Suzuki Recognition (SRM_ONLY) is implemented**: the vendored SongRec
+  fingerprint engine builds as a C-ABI `songrecfp.dll` (bundled as a resource,
+  extracted read-only), a silent libVLC tap samples the decoded stream as
+  mono PCM16, and Android's two-window confirmation publishes only
+  twice-confirmed matches. It never substitutes stream or channel metadata,
+  and it is off by default.
 - **Favourites, history, artwork cache and settings** persisted locally.
 - **Album artwork**: custom artwork hint, Last.fm / MusicBrainz search via the
   ported `TrackMetadataSearcher`, and station favicon fallback.
+- **Lyrics (LRCLIB)**: the ported provider and strict matcher serve a lyrics
+  sheet in the full player; only an exact artist+title match is accepted.
 - **Last.fm and ListenBrainz** connection flows and scrobbling using the ported
   `LfmScrobblePolicy`, `LfmApiClient` and `ListenBrainzApiClient`.
 - **Cross-platform credential vault**: Windows DPAPI (current user), macOS
@@ -41,16 +49,15 @@ path with platform packaging.
   Secret Service (`secret-tool`), with an owner-only POSIX 600 file fallback
   whose description says it is unencrypted. Secrets are cached in memory so a
   session does not repeatedly ask the keychain.
-- **Android <-> desktop migration**: Settings > *Android and desktop migration*
+- **Android <-> desktop migration**: Settings > *Imports & Stations*
   exports/imports a RadioDroid portable backup (`.rdbackup`, `backup.json`
   format `radiodroid-portable-backup` version 1) with favourites, settings,
   per-station metadata sources and track history; settings-only JSON import is
   accepted too. Passwords, session keys and tokens are never exported, and
   Android's `encryptedCredentials` section is never decrypted (reported as
   skipped).
-- **RadioDroid Slop Edition UI, aligned with Android:** light Material 3 Expressive palette by default (dark toggle), top app bar with rounded logo and large title, pill search, category chips (Local, Top Click, Top Vote, Changed Lately, Trending), station cards with favicons/flags/tags, navigation rail mirroring the Android drawer, Android-style now-playing bar, always-on-top mini player, native menu bar and tray/menu-bar icon, Windows global media keys (`RegisterHotKey`).
-- **Favorites folders, alarms, recordings and schedules:** nested folders with create/rename/delete/cycle-safe move and per-station assignment; favorites Undo; radio alarms; manual stream recording with `.cue.txt` track timelines, container sniffing and recorded-file playback; daily/weekly/one-time scheduled recordings with padding, edit/delete and Record now; playlist import/Add station/Imported Stations. Timers run while the desktop app is running (unlike Android's system alarms); HLS recording is not supported and is reported as such.
-- **Android <-> desktop migration:** Settings > *Imports & Stations* exports/imports a RadioDroid portable backup (`.rdbackup`, `backup.json` format `radiodroid-portable-backup` version 1) with favorites, imported stations, settings, folders/assignments, per-station metadata sources, track history, recording schedules and a desktop-alarms extension; settings-only JSON import is accepted too. Passwords, session keys and tokens are never exported, and Android's `encryptedCredentials` section is never decrypted (reported as skipped).
+- **RadioDroid Slop Edition UI, aligned with Android:** light Material 3 Expressive palette by default (dark toggle), top app bar with rounded logo and large title, pill search, category chips, station cards with favicons/flags/tags, navigation rail **in the Android drawer's order**, Android-style now-playing bar, always-on-top mini player, native menu bar and tray/menu-bar icon, Windows global media keys (`RegisterHotKey`).
+- **Favorites folders, alarms, recordings and schedules:** nested folders with cycle-safe rules and per-station assignment; favorites Undo; radio alarms; progressive and **HLS recording** with `.cue.txt` track timelines, container sniffing and recorded-file playback; **−15 s rewind and an on-disk time shift window** ("Save part of the stream", pre-recording); the five Android recording settings with their exact labels; **OS-scheduled recordings** that fire through Windows Task Scheduler even when the app is closed (a headless capture process records the schedule and writes file, cue sheet and result); playlist import/Add station/Imported Stations/**Xtream Codes accounts**/**Radio Browser top categories**; Search; **Statistics** (the directory's support metrics) and the redacted in-app **log viewer** (Android's diagnostics).
 - **Stream recovery** through the ported `ReconnectController` / `RetryPolicy`.
 
 ## Build and run
@@ -104,7 +111,10 @@ export RADIODROID_VLC_MAC_DIR="/Applications/VLC.app/Contents/MacOS"
 `plugins/` from VLC.app; `addBundledVlcToMacApp` copies them to
 `RadioDroid.app/Contents/Resources/vlc`, and `packageDmg` depends on it. The
 GitHub Actions workflow `.github/workflows/macos-ci.yml` runs the unit tests,
-builds the `.dmg` for `macos-13` and `macos-14`, verifies the bundled VLC files
+builds the SongRec fingerprint dylib (`cargo build --release --target
+aarch64-apple-darwin`) so the recognition engine is present, builds the `.dmg`
+for the **current** runners `macos-15` and `macos-26` (the retired `macos-13`
+label is gone), verifies the bundled VLC and SRM files
 and uploads the DMG + SHA-256. The workflow has **not been triggered from this
 Windows workspace**, and the macOS runtime behaviour is **unverified on this
 host**; signing/notarisation is required for distribution.
@@ -168,8 +178,8 @@ application logs.
   what was reused, what was adapted, and what is desktop-native.
 - [docs/PLATFORM_FEASIBILITY.md](docs/PLATFORM_FEASIBILITY.md) — macOS, Windows
   and Linux build/runtime notes and gaps.
-- [docs/SUZUKI_RECOGNITION.md](docs/SUZUKI_RECOGNITION.md) — SRM_ONLY disabled
-  policy and the separate portable recognition investigation.
+- [docs/SUZUKI_RECOGNITION.md](docs/SUZUKI_RECOGNITION.md) — the implemented
+  SRM_ONLY recognition pipeline and its honest limits.
 - [validation/RESULTS.md](validation/RESULTS.md) — commands, live evidence,
   unit tests, package hashes and honest limits.
 
