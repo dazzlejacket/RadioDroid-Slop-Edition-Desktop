@@ -114,6 +114,7 @@ class DesktopBackend : UiActions {
     private val icy = IcyMetadataReader()
     private val scrobbleRadio = ScrobbleRadioService(http)
     private val searcher = TrackMetadataSearcher(http)
+    private val lyrics = net.programmierecke.radiodroid2.lyrics.LyricsRepository.defaultRepository(http)
     private val vault = CredentialVault(store.dataDir)
 
     @Volatile
@@ -203,6 +204,13 @@ class DesktopBackend : UiActions {
         override fun onVlcState(generation: Long, vlcState: VlcAudioPlayer.VlcState) {
             if (generation == 0L || generation != activeGeneration) return
             val now = System.currentTimeMillis()
+            if (vlcState != VlcAudioPlayer.VlcState.PLAYING
+                && vlcState != VlcAudioPlayer.VlcState.BUFFERING
+            ) {
+                diagnostics.summary("Player", "playback_state", mapOf(
+                    "state" to vlcState.name, "station" to currentStation?.name.orEmpty()
+                ))
+            }
             when (vlcState) {
                 VlcAudioPlayer.VlcState.CONNECTING -> {
                     if (!_state.value.nowPlaying.isPlaying) updatePlaybackState("Connecting", false, false)
@@ -342,6 +350,10 @@ class DesktopBackend : UiActions {
         }
 
         reconfigureScrobble()
+        vlc.setEqualizerSignal(
+            settings.equalizerEnabled, settings.equalizerPreamp,
+            net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.decode(settings.equalizerLevels).toList()
+        )
 
         _state.value = UiState(
             stationsLoading = false,
@@ -873,6 +885,9 @@ class DesktopBackend : UiActions {
         val window = vlc.srmTap.take() ?: return
         vlc.srmTap.arm(srmSampleRate)
         srmLastResult = "window=ready samples=${window.pcm.size} rate=${window.rate}"
+        diagnostics.summary("SRM", "srm", mapOf(
+            "window" to "ready", "samples" to window.pcm.size.toString(), "rate" to window.rate.toString()
+        ))
         val executor = srmExecutor ?: java.util.concurrent.Executors
             .newSingleThreadExecutor().also { srmExecutor = it }
         val provider = SrmProvider(http)
@@ -897,10 +912,19 @@ class DesktopBackend : UiActions {
                 answer != null -> "match id=$id"
                 else -> "no_match id=$id"
             }
+            diagnostics.summary("SRM", "srm", mapOf(
+                "result" to when {
+                    failed -> "provider_error"
+                    answer != null -> "match"
+                    else -> "no_match"
+                },
+                "id" to id.toString()
+            ))
             if (!failed) {
                 val confirmed = srmConfirmation.observe(id, window.start, window.end, answer)
                 if (confirmed != null) {
                     srmLastResult = "confirmed id=$id"
+                    diagnostics.summary("SRM", "srm", mapOf("result" to "confirmed", "id" to id.toString()))
                     publishSrmMatch(station, confirmed)
                 } else if (answer != null) {
                     srmLastResult = "candidate_waiting id=$id"
@@ -1016,6 +1040,9 @@ class DesktopBackend : UiActions {
         rewindSnapshotFile = snapshot
         val startSeconds = maxOf(0.0, (snapshotMillis - TimeshiftSpool.REWIND_MILLIS) / 1000.0)
         behindLive = true
+        diagnostics.summary("Rewind", "rewind", mapOf(
+            "action" to "behind_live", "snapshot_ms" to snapshotMillis.toString()
+        ))
         // While listening to the past, no live metadata is published.
         icy.stop()
         resetSrm(clearMetadata = false)
@@ -1044,6 +1071,7 @@ class DesktopBackend : UiActions {
     /** Returns to the live stream after a rewind. */
     private fun goLive(station: DesktopStation) {
         behindLive = false
+        diagnostics.summary("Rewind", "rewind", java.util.Collections.singletonMap("action", "go_live"))
         cleanRewindSnapshot()
         userPaused = false
         val generation = activeGeneration
@@ -1136,6 +1164,167 @@ class DesktopBackend : UiActions {
         } else uri
     }
 
+    // ------------------------------------------------------------- lyrics
+
+    /**
+     * Opens the lyrics sheet of the current track. The lookup runs through
+     * the ported LRCLIB provider with its strict exact-match rule; while it
+     * runs the sheet shows "Looking up the lyrics...".
+     */
+    override fun openLyrics() {
+        val np = _state.value.nowPlaying
+        val artist = np.artist.trim()
+        val track = np.title.trim()
+        if (artist.isBlank() || track.isBlank() || np.recordingPlayback) {
+            update {
+                it.copy(
+                    lyrics = LyricsUi(open = true, note = "No lyrics were found for this track"),
+                    statusMessage = "No track is playing"
+                )
+            }
+            return
+        }
+        update {
+            it.copy(lyrics = LyricsUi(
+                open = true, artist = artist, track = track,
+                loading = true, note = ""
+            ))
+        }
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { lyrics.fetch(artist, track, null) }
+            } catch (_: Throwable) {
+                null
+            }
+            update { s ->
+                if (!s.lyrics.open || s.lyrics.artist != artist || s.lyrics.track != track) s
+                else s.copy(lyrics = s.lyrics.copy(
+                    loading = false,
+                    text = result?.displayText() ?: "",
+                    instrumental = result?.instrumental == true,
+                    found = result != null,
+                    note = when {
+                        result == null -> "No lyrics were found for this track"
+                        result.instrumental -> "This track is instrumental."
+                        else -> ""
+                    }
+                ))
+            }
+        }
+    }
+
+    override fun closeLyrics() {
+        update { it.copy(lyrics = it.lyrics.copy(open = false)) }
+    }
+
+    /**
+     * Prefetches the lyrics of a new track into the repository cache when the
+     * user has the lookup switched on, so the sheet opens instantly.
+     */
+    private fun prefetchLyrics(artist: String, track: String) {
+        if (!settings.lyricsEnabled || artist.isBlank() || track.isBlank()) return
+        val key = artist.trim() to track.trim()
+        if (lyricsPrefetched == key) return
+        lyricsPrefetched = key
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { lyrics.fetch(artist.trim(), track.trim(), null) }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private var lyricsPrefetched: Pair<String, String>? = null
+
+    // ------------------------------------------------- statistics / log
+
+    /** The in-app log: redacted, bounded, readable in the Diagnostics screen. */
+    private val diagnostics = net.programmierecke.radiodroid2.logging.DiagnosticsLog()
+
+    init {
+        diagnostics.setLevel(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Level.fromName(settings.logLevel))
+    }
+
+    /** Number of captured log lines (diagnostics). */
+    fun diagnosticsSize(): Int = diagnostics.size()
+
+    override fun openStatistics() {
+        selectTab(AppTab.STATISTICS)
+        update { it.copy(statistics = it.statistics.copy(loading = true, error = null)) }
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { directory.statistics() }
+            } catch (_: Throwable) {
+                null
+            }
+            if (result == null) {
+                update { it.copy(statistics = it.statistics.copy(loading = false,
+                    error = "Radio Browser is unreachable right now. Check your connection and try again.")) }
+                return@launch
+            }
+            diagnostics.summary("Directory", "stats",
+                java.util.Collections.singletonMap("mirror", result.mirror ?: ""))
+            update {
+                it.copy(statistics = StatisticsUi(
+                    loading = false,
+                    error = result.error,
+                    mirror = result.mirror,
+                    rows = result.rows.map { row -> StatisticUi(row[0], row[1]) }
+                ))
+            }
+        }
+    }
+
+    override fun openDiagnostics() {
+        selectTab(AppTab.DIAGNOSTICS)
+        refreshDiagnostics()
+    }
+
+    override fun refreshDiagnostics() {
+        update { s ->
+            s.copy(diagnostics = s.diagnostics.copy(
+                lines = diagnostics.snapshotNewestFirst(600).map { entry ->
+                    DiagnosticsUi(entry.formatted(), entry.severity.name, entry.timestampMillis)
+                }
+            ))
+        }
+    }
+
+    override fun clearDiagnostics() {
+        diagnostics.clear()
+        update { s -> s.copy(diagnostics = s.diagnostics.copy(lines = emptyList())) }
+    }
+
+    override fun shareDiagnostics() {
+        val chooser = JFileChooser()
+        chooser.dialogTitle = "Save the log"
+        chooser.fileFilter = FileNameExtensionFilter("Log file (*.txt)", "txt")
+        chooser.selectedFile = File("radiodroid-log.txt")
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return
+        var target = chooser.selectedFile ?: return
+        if (!target.name.contains('.')) {
+            target = target.parentFile?.let { File(it, target.name + ".txt") } ?: File(target.name + ".txt")
+        }
+        try {
+            target.writeText(diagnostics.shareText())
+            update { it.copy(statusMessage = "The log was saved to ${target.name}") }
+        } catch (failure: Throwable) {
+            update {
+                it.copy(statusMessage = "The log could not be saved: " +
+                    (failure.message ?: failure.javaClass.simpleName))
+            }
+        }
+    }
+
+    override fun setDiagnosticsLevel(level: String) {
+        val parsed = net.programmierecke.radiodroid2.logging.DiagnosticsLog.Level.fromName(level)
+        settings.logLevel = parsed.name.lowercase(Locale.ROOT)
+        diagnostics.setLevel(parsed)
+        scope.launch(Dispatchers.IO) { store.saveSettings(settings) }
+        update { s -> s.copy(diagnostics = s.diagnostics.copy(level = parsed.name.lowercase(Locale.ROOT))) }
+        refreshDiagnostics()
+    }
+
     private fun acceptMetadata(
         station: DesktopStation,
         result: MetadataPipeline.Result,
@@ -1177,6 +1366,14 @@ class DesktopBackend : UiActions {
 
         if (!newEvent) return
 
+        diagnostics.summary("Metadata", "metadata", mapOf(
+            "source" to metadata.getSource().name,
+            "freshness" to metadata.getFreshness().name,
+            "rule" to metadata.getRuleDescription(),
+            "artist" to (if (hasSong) metadata.getSongArtist() else ""),
+            "title" to (if (hasSong) metadata.getSongTitle() else "")
+        ))
+
         val artist = if (hasSong) metadata.getSongArtist() else ""
         val title = if (hasSong) metadata.getSongTitle() else ""
         val album = if (hasSong) metadata.getAlbum() else ""
@@ -1213,6 +1410,7 @@ class DesktopBackend : UiActions {
             }
             update { it.copy(history = historyUi()) }
             requestArtwork(station, artist, title, album, artworkHint, null)
+            prefetchLyrics(artist, title)
         } else {
             requestArtwork(station, "", "", "", station.favicon, "station icon")
         }
@@ -1713,9 +1911,17 @@ class DesktopBackend : UiActions {
         s.timeshiftMinutes = settingsUi.timeshiftMinutes.coerceIn(0, 30)
         s.prerecordSeconds = settingsUi.prerecordSeconds.coerceIn(0, 600)
         if (settingsUi.recordNameFormat.isNotBlank()) s.recordNameFormat = settingsUi.recordNameFormat
+        s.equalizerEnabled = settingsUi.equalizerEnabled
+        s.equalizerLevels = settingsUi.equalizerLevels
+        s.equalizerPreamp = settingsUi.equalizerPreamp.coerceIn(-1500, 1500)
+        s.lyricsEnabled = settingsUi.lyricsEnabled
         s.minimumListeningSeconds = settingsUi.minimumListeningSeconds.coerceIn(1, 3600)
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
         reconfigureScrobble()
+        vlc.setEqualizerSignal(
+            s.equalizerEnabled, s.equalizerPreamp,
+            net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.decode(s.equalizerLevels).toList()
+        )
         // A changed time-shift window takes effect on the next station start;
         // a switched-off buffer stops the capture of the current station.
         if (s.timeshiftMinutes <= 0 && !s.rewindEnabled) {
@@ -2625,6 +2831,12 @@ class DesktopBackend : UiActions {
         }
         val session = RecordingSession(record, timeline, station, scheduleUid, programTitle, stopAtMillis,
             ownMetadataReader = !manual, timelineOffsetMillis = prerecordMillis)
+        diagnostics.summary("Recording", "recording_start", mapOf(
+            "station" to station.name,
+            "kind" to if (station.isHls) "hls" else "progressive",
+            "schedule" to (if (scheduleUid >= 0) scheduleUid.toString() else "manual"),
+            "prerecord_ms" to prerecordMillis.toString()
+        ))
         synchronized(dataLock) { recordings.add(record) }
         recordingSession = session
         mappingSaveRecordings()
@@ -2856,6 +3068,11 @@ class DesktopBackend : UiActions {
         }
         if (recordingSession === session) recordingSession = null
         synchronized(dataLock) { store.saveRecordings(recordings) }
+        diagnostics.summary("Recording", "recording_end", mapOf(
+            "status" to record.status,
+            "bytes" to finalBytes.toString(),
+            "schedule" to (if (session.scheduleUid >= 0) session.scheduleUid.toString() else "manual")
+        ))
         update {
             it.copy(
                 recordingActive = recordingSession != null,
@@ -3462,6 +3679,11 @@ class DesktopBackend : UiActions {
             if (nextDue == null) return
             val schedule = nextDue!!
             schedule.lastStartedAt = nextFire
+            diagnostics.summary("Schedule", "schedule_fire", mapOf(
+                "uid" to schedule.uid.toString(),
+                "station" to schedule.stationName,
+                "at" to nextFire.toString()
+            ))
             if (recordingSession != null) {
                 schedule.lastResult = ScheduleResult.DEFERRED.code
                 changed = true
@@ -3556,6 +3778,10 @@ class DesktopBackend : UiActions {
         timeshiftMinutes = settings.timeshiftMinutes,
         prerecordSeconds = settings.prerecordSeconds,
         recordNameFormat = settings.recordNameFormat,
+        equalizerEnabled = settings.equalizerEnabled,
+        equalizerLevels = settings.equalizerLevels,
+        equalizerPreamp = settings.equalizerPreamp,
+        lyricsEnabled = settings.lyricsEnabled,
         minimumListeningSeconds = settings.minimumListeningSeconds
     )
 

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +67,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
     val settings = state.settings
     val auth = state.auth
     var filter by remember { mutableStateOf("") }
+    var equalizerOpen by remember { mutableStateOf(false) }
     fun show(title: String, keywords: String = ""): Boolean {
         if (filter.isBlank()) return true
         val q = filter.trim().lowercase()
@@ -133,7 +135,27 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                     Text(state.platformNote, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Equalizer", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (settings.equalizerEnabled) "The ten-band equalizer is active."
+                            else "A ten-band equalizer for the playback (off by default, as on Android).",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(onClick = { equalizerOpen = true }, shape = RoundedCornerShape(50)) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Equalizer")
+                    }
+                }
             }
+        }
+
+        if (equalizerOpen) {
+            EqualizerDialog(settings, actions, onDismiss = { equalizerOpen = false })
         }
 
         if (show("Metadata", "scrobblradio discovery last.fm listenbrainz artwork lyrics separators scrobbling")) {
@@ -167,6 +189,19 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                         onCheckedChange = { actions.updateSettings(settings.copy(srmEnabled = it)) },
                         enabled = state.srmEngineAvailable)
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Look up the lyrics of the current track", style = MaterialTheme.typography.titleSmall)
+                        Text("The lookup is done in the background and only for the track that is playing",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = settings.lyricsEnabled,
+                        onCheckedChange = { actions.updateSettings(settings.copy(lyricsEnabled = it)) })
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("Lyrics source: LRCLIB (https://lrclib.net), the open lyrics API RadioDroid asks; a candidate is accepted only when artist and title both match exactly.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -481,9 +516,28 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             SettingsCard("Advanced", Icons.Filled.Tune) {
                 Text("Each station can use Automatic (ICY/ID3 plus bundled ScrobbleRadio connectors), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY (Suzuki Recognition). SRM_ONLY fingerprints the built-in player's audio when the engine and the setting are available, and never substitutes stream or channel metadata.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Text("Lyrics lookup and the equalizer are on the Playback screen; Statistics and the log are below.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Statistics", style = MaterialTheme.typography.titleSmall)
+                        Text("The support metrics of the community directory.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = { actions.openStatistics() }, shape = RoundedCornerShape(50)) {
+                        Text("Statistics")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Show log", style = MaterialTheme.typography.titleSmall)
+                        Text("Read the log of the app. Privacy: the log can contain the name of the station and the title of the song. It stays on this device unless you share it yourself.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = { actions.openDiagnostics() }, shape = RoundedCornerShape(50)) {
+                        Text("Show log")
+                    }
+                }
             }
         }
     }
@@ -527,6 +581,110 @@ private fun ListenBrainzLoginForm(auth: AuthUi, actions: UiActions) {
             else Text("Connect")
         }
     }
+}
+
+@Composable
+private fun EqualizerDialog(settings: SettingsUi, actions: UiActions, onDismiss: () -> Unit) {
+    val bands = net.programmierecke.radiodroid2.equalizer.DesktopEqualizer.BAND_COUNT
+    val frequencies = net.programmierecke.radiodroid2.equalizer.DesktopEqualizer.BAND_FREQUENCIES_HZ
+    val range = net.programmierecke.radiodroid2.equalizer.DesktopEqualizer.RANGE_MILLIBEL
+    var enabled by remember { mutableStateOf(settings.equalizerEnabled) }
+    var levels by remember { mutableStateOf(
+        net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.fitToBands(
+            net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.decode(settings.equalizerLevels),
+            bands, -range, range).toList()
+    ) }
+    var preamp by remember { mutableStateOf(settings.equalizerPreamp.coerceIn(-range, range)) }
+
+    fun persist() {
+        actions.updateSettings(settings.copy(
+            equalizerEnabled = enabled,
+            equalizerLevels = net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.encode(
+                levels.toIntArray()),
+            equalizerPreamp = preamp
+        ))
+    }
+
+    AlertDialog(
+        onDismissRequest = { onDismiss() },
+        title = { Text("Equalizer") },
+        text = {
+            Column(
+                modifier = Modifier.width(560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable the equalizer", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Switch(checked = enabled, onCheckedChange = {
+                        enabled = it
+                        persist()
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Pre-amplification", style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.width(150.dp))
+                    Slider(
+                        value = preamp.toFloat(),
+                        onValueChange = { preamp = it.toInt() },
+                        onValueChangeFinished = { persist() },
+                        valueRange = -range.toFloat()..range.toFloat()
+                    )
+                    Text(
+                        (if (preamp >= 0) "+" else "") + "%.1f dB".format(preamp / 100.0),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(64.dp)
+                    )
+                }
+                for (band in 0 until bands) {
+                    val level = levels.getOrElse(band) { 0 }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (band < frequencies.size) {
+                                val hz = frequencies[band]
+                                if (hz >= 1000.0) {
+                                    val khz = hz / 1000.0
+                                    if (khz == khz.toLong().toDouble()) "${khz.toLong()} kHz" else "$khz kHz"
+                                } else "${hz.toLong()} Hz"
+                            } else "Band ${band + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(150.dp)
+                        )
+                        Slider(
+                            value = level.toFloat(),
+                            onValueChange = { value ->
+                                levels = levels.toMutableList().also { list ->
+                                    while (list.size <= band) list.add(0)
+                                    list[band] = value.toInt()
+                                }
+                            },
+                            onValueChangeFinished = { persist() },
+                            valueRange = -range.toFloat()..range.toFloat(),
+                            enabled = enabled
+                        )
+                        Text(
+                            (if (level >= 0) "+" else "") + "%.1f".format(level / 100.0),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.width(64.dp)
+                        )
+                    }
+                }
+                Text("The levels are stored in millibel like on Android; the ten bands are the frequencies libVLC's equalizer offers.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { persist(); onDismiss() }) { Text("Close") } },
+        dismissButton = {
+            TextButton(onClick = {
+                enabled = false
+                levels = List(bands) { 0 }
+                preamp = 0
+                persist()
+            }) { Text("Reset") }
+        }
+    )
 }
 
 @Composable

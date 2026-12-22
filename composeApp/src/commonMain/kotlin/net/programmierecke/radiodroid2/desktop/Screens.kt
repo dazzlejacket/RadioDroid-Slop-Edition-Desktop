@@ -35,11 +35,15 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -631,6 +635,125 @@ private fun ScheduleEditorDialog(state: UiState, actions: UiActions, existing: S
 }
 
 // ------------------------------------------------------- import / add ------
+
+/** The Radio Browser directory statistics, as Android's Statistics screen. */
+@Composable
+internal fun StatisticsScreen(state: UiState, actions: UiActions) {
+    val statistics = state.statistics
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Support metrics of the community directory", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { actions.openStatistics() }, shape = RoundedCornerShape(50)) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Refresh")
+            }
+        }
+        if (!statistics.mirror.isNullOrBlank()) {
+            Text("Mirror: ${statistics.mirror}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        when {
+            statistics.loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            statistics.error != null -> EmptyState(Icons.Filled.Error, "Radio Browser could not be reached",
+                statistics.error)
+            statistics.rows.isEmpty() -> EmptyState(Icons.Filled.Public, "No statistics yet",
+                "Press Refresh to load the support metrics of the Radio Browser directory.")
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                items(statistics.rows, key = { it.name }) { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(row.name, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f))
+                        Text(row.value, style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** The in-app log viewer, as Android's "Show log" screen. */
+@Composable
+internal fun DiagnosticsScreen(state: UiState, actions: UiActions) {
+    val diagnostics = state.diagnostics
+    var filter by remember { mutableStateOf(diagnostics.filter) }
+    val visible = remember(diagnostics.lines, filter) {
+        if (filter.isBlank()) diagnostics.lines
+        else diagnostics.lines.filter { it.text.contains(filter.trim(), ignoreCase = true) }
+    }
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Log", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text("Log level", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listOf(
+                "off" to "Off", "normal" to "Normal",
+                "verbose" to "Verbose", "all" to "All"
+            ).forEach { (value, label) ->
+                FilterChip(
+                    selected = diagnostics.level == value,
+                    onClick = { actions.setDiagnosticsLevel(value) },
+                    label = { Text(label) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                placeholder = { Text("Filter by tag or text") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
+            )
+            OutlinedButton(onClick = { actions.refreshDiagnostics() }, shape = RoundedCornerShape(50)) {
+                Text("Refresh")
+            }
+            OutlinedButton(onClick = { actions.clearDiagnostics() }, shape = RoundedCornerShape(50)) {
+                Text("Clear")
+            }
+            OutlinedButton(onClick = { actions.shareDiagnostics() }, shape = RoundedCornerShape(50)) {
+                Text("Share")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Privacy: the log can contain the name of the station and the title of the song. It stays on this device unless you share it yourself.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        if (visible.isEmpty()) {
+            EmptyState(Icons.Filled.Info,
+                if (filter.isBlank()) "The log is empty.\nPlay something and come back."
+                else "Nothing in the log matches the filter.",
+                if (filter.isBlank()) "The lines of the app land here, redacted: no account, no key, no stream address."
+                else "Try another word or clear the filter.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(visible, key = { "${it.timestampMillis}-${it.text.hashCode()}" }) { line ->
+                    Text(
+                        line.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (line.severity) {
+                            "ERROR" -> MaterialTheme.colorScheme.error
+                            "WARN" -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ImportScreen(state: UiState, actions: UiActions) {

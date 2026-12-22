@@ -13,7 +13,11 @@ enum class AppTab(val label: String) {
     IMPORT("Import"),
     IMPORTED("Imported Stations"),
     ADD_STATION("Add station"),
-    SEARCH("Search")
+    SEARCH("Search"),
+    /** The Radio Browser directory statistics (Settings > Advanced on Android). */
+    STATISTICS("Statistics"),
+    /** The in-app log viewer (Settings > Advanced > "Show log" on Android). */
+    DIAGNOSTICS("Log")
 }
 
 /** How the live Radio Browser catalogue is ordered or filtered. */
@@ -105,6 +109,10 @@ data class SettingsUi(
     val timeshiftMinutes: Int = 5,
     val prerecordSeconds: Int = 0,
     val recordNameFormat: String = "",
+    val equalizerEnabled: Boolean = false,
+    val equalizerLevels: String = "",
+    val equalizerPreamp: Int = 0,
+    val lyricsEnabled: Boolean = false,
     val minimumListeningSeconds: Int = 30
 )
 
@@ -118,6 +126,43 @@ data class AuthUi(
     val lastFmNote: String = "",
     val listenBrainzNote: String = "",
     val busy: Boolean = false
+)
+
+/** The lyrics sheet of the current track. */
+data class LyricsUi(
+    val open: Boolean = false,
+    val artist: String = "",
+    val track: String = "",
+    val loading: Boolean = false,
+    val text: String = "",
+    val instrumental: Boolean = false,
+    val found: Boolean = false,
+    val note: String = ""
+)
+
+/** One name/value row of the Radio Browser statistics. */
+data class StatisticUi(val name: String, val value: String)
+
+/** The Radio Browser directory statistics screen. */
+data class StatisticsUi(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val mirror: String? = null,
+    val rows: List<StatisticUi> = emptyList()
+)
+
+/** One line of the in-app log. */
+data class DiagnosticsUi(
+    val text: String,
+    val severity: String,
+    val timestampMillis: Long
+)
+
+/** The in-app log viewer. */
+data class DiagnosticsState(
+    val level: String = "normal",
+    val lines: List<DiagnosticsUi> = emptyList(),
+    val filter: String = ""
 )
 
 /** Values of the per-station metadata source editor. */
@@ -257,7 +302,13 @@ data class UiState(
     /** How much audio the time shift buffer of the current station holds. */
     val timeshiftBufferedMillis: Long = 0L,
     /** True when the time shift buffer captures the current station. */
-    val timeshiftOn: Boolean = false
+    val timeshiftOn: Boolean = false,
+    /** The lyrics sheet of the current track. */
+    val lyrics: LyricsUi = LyricsUi(),
+    /** The Radio Browser directory statistics. */
+    val statistics: StatisticsUi = StatisticsUi(),
+    /** The in-app log viewer. */
+    val diagnostics: DiagnosticsState = DiagnosticsState()
 )
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
@@ -315,4 +366,17 @@ interface UiActions {
     fun rewindOrGoLive()
     /** "Save part of the stream": minutes of the time shift, 0 = everything. */
     fun saveTimeshiftClip(minutes: Int)
+    /** Opens the lyrics sheet of the current track. */
+    fun openLyrics()
+    fun closeLyrics()
+    /** Opens the Radio Browser statistics screen (Settings > Advanced). */
+    fun openStatistics()
+    /** Opens the in-app log viewer (Settings > Advanced > "Show log"). */
+    fun openDiagnostics()
+    fun refreshDiagnostics()
+    fun clearDiagnostics()
+    /** Saves the log as a text file, as Android's "Share log" does. */
+    fun shareDiagnostics()
+    /** Sets how much of the log is kept: off, normal, verbose or all. */
+    fun setDiagnosticsLevel(level: String)
 }

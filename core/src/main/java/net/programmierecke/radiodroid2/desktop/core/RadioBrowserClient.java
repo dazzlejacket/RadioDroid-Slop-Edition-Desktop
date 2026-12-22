@@ -175,6 +175,47 @@ public final class RadioBrowserClient {
         return new StationsResult(stations, answer.getMirror(), answer.isFromCache(), null);
     }
 
+    public static final class StatisticsResult {
+        public final List<String[]> rows;
+        public final String mirror;
+        public final String error;
+
+        StatisticsResult(List<String[]> rows, String mirror, String error) {
+            this.rows = rows;
+            this.mirror = mirror;
+            this.error = error;
+        }
+    }
+
+    /**
+     * The community directory's own statistics ({@code json/stats}), as the
+     * Statistics screen of RadioDroid shows them: every top-level name and
+     * value of the answer, in the order the server wrote them.
+     */
+    public StatisticsResult statistics() {
+        DirectoryAccess.Answer answer = directory.ask("stats", mirrors,
+                mirror -> askMirror(mirror, "json/stats", ""),
+                () -> null);
+        if (answer == null || answer.getBody() == null) {
+            return new StatisticsResult(Collections.<String[]>emptyList(), null,
+                    "Radio Browser is unreachable right now. Check your connection and try again.");
+        }
+        List<String[]> rows = new ArrayList<>();
+        try {
+            JSONObject object = new JSONObject(answer.getBody());
+            java.util.Iterator<String> keys = object.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                Object value = object.opt(key);
+                rows.add(new String[]{key, value == null ? "" : String.valueOf(value)});
+            }
+        } catch (Exception invalid) {
+            return new StatisticsResult(Collections.<String[]>emptyList(), answer.getMirror(),
+                    "Radio Browser returned an invalid answer.");
+        }
+        return new StatisticsResult(rows, answer.getMirror(), null);
+    }
+
     private DirectoryAccess.Result askMirror(String mirror, String path, String query) throws Exception {
         String url = "https://" + mirror + "/" + path + (query.isEmpty() ? "" : "?" + query);
         Request request = new Request.Builder()

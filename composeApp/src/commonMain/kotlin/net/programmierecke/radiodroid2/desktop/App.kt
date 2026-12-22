@@ -180,6 +180,8 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
                         AppTab.IMPORTED -> ImportedStationsScreen(state, actions)
                         AppTab.ADD_STATION -> AddStationScreen(state, actions)
                         AppTab.SEARCH -> SearchScreen(state, actions)
+                        AppTab.STATISTICS -> StatisticsScreen(state, actions)
+                        AppTab.DIAGNOSTICS -> DiagnosticsScreen(state, actions)
                     }
                 }
             }
@@ -189,6 +191,9 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
         }
         if (state.customMetadata.open) {
             CustomMetadataDialog(state, actions)
+        }
+        if (state.lyrics.open) {
+            LyricsDialog(state.lyrics, actions)
         }
     }
 }
@@ -253,18 +258,22 @@ private data class NavEntry(val tab: AppTab, val icon: ImageVector, val primary:
 
 @Composable
 private fun AppNavigationRail(state: UiState, actions: UiActions) {
+    // The order and the grouping mirror Android's navigation drawer
+    // (menu_drawer.xml): Favorites first, Settings last in its own group.
+    // "Near me" is genuinely Android-only (it needs the device location) and
+    // is the one drawer item the desktop rail cannot offer; the desktop's
+    // Recordings entry sits beside the recording items.
     val entries = listOf(
-        NavEntry(AppTab.STATIONS, Icons.Filled.List, true),
         NavEntry(AppTab.FAVORITES, Icons.Filled.Favorite, true),
+        NavEntry(AppTab.STATIONS, Icons.Filled.List, true),
         NavEntry(AppTab.HISTORY, Icons.Filled.History, true),
         NavEntry(AppTab.ALARM, Icons.Filled.AccessAlarm, true),
-        NavEntry(AppTab.SETTINGS, Icons.Filled.Tune, true),
-        NavEntry(AppTab.FOLDERS, Icons.Filled.Folder, false),
-        NavEntry(AppTab.RECORDINGS, Icons.Filled.Mic, false),
         NavEntry(AppTab.SCHEDULED, Icons.Filled.LibraryMusic, false),
+        NavEntry(AppTab.ADD_STATION, Icons.Filled.Add, false),
         NavEntry(AppTab.IMPORT, Icons.Filled.FileDownload, false),
         NavEntry(AppTab.IMPORTED, Icons.Filled.Storefront, false),
-        NavEntry(AppTab.ADD_STATION, Icons.Filled.Add, false),
+        NavEntry(AppTab.RECORDINGS, Icons.Filled.Mic, false),
+        NavEntry(AppTab.FOLDERS, Icons.Filled.Folder, false),
         NavEntry(AppTab.SEARCH, Icons.Filled.Search, false)
     )
     Surface(color = MaterialTheme.colorScheme.surface) {
@@ -274,10 +283,6 @@ private fun AppNavigationRail(state: UiState, actions: UiActions) {
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
             entries.forEachIndexed { index, entry ->
-                if (index == 5) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant)
-                }
                 val selected = state.tab == entry.tab
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -307,6 +312,42 @@ private fun AppNavigationRail(state: UiState, actions: UiActions) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+                if (index == entries.size - 1) {
+                    // Settings closes the drawer on Android; it closes the
+                    // rail here.
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant)
+                    val settingsSelected = state.tab == AppTab.SETTINGS
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (settingsSelected) MaterialTheme.colorScheme.secondaryContainer
+                        else Color.Transparent,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clickable {
+                            actions.selectTab(AppTab.SETTINGS)
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.Tune,
+                                contentDescription = AppTab.SETTINGS.label,
+                                modifier = Modifier.size(21.dp),
+                                tint = if (settingsSelected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                AppTab.SETTINGS.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (settingsSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (settingsSelected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -1312,6 +1353,13 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                         Spacer(Modifier.width(6.dp))
                         Text("Refresh metadata")
                     }
+                    if (np.artist.isNotBlank() && np.title.isNotBlank() && !np.recordingPlayback) {
+                        OutlinedButton(onClick = { actions.openLyrics() }) {
+                            Icon(Icons.Filled.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Lyrics")
+                        }
+                    }
                     OutlinedButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null && !np.recordingPlayback) {
                         Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1329,6 +1377,53 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     }
                     TextButton(onClick = { actions.setNowPlayingExpanded(false) }) { Text("Close") }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsDialog(lyrics: LyricsUi, actions: UiActions) {
+    Dialog(onDismissRequest = { actions.closeLyrics() }) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier.width(560.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Lyrics", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                val header = if (lyrics.artist.isNotBlank()) "${lyrics.artist} - ${lyrics.track}"
+                else lyrics.track
+                Text(header, style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(14.dp))
+                when {
+                    lyrics.loading -> {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Looking up the lyrics...", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    lyrics.instrumental -> Text("This track is instrumental.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    lyrics.text.isNotBlank() -> Text(
+                        lyrics.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    else -> Text(lyrics.note.ifBlank { "No lyrics were found for this track" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(16.dp))
+                TextButton(onClick = { actions.closeLyrics() }) { Text("Close") }
             }
         }
     }

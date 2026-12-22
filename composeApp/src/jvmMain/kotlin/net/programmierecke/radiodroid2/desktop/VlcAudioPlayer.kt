@@ -215,6 +215,9 @@ class VlcAudioPlayer(private val listener: Listener) {
             currentGeneration.set(generation)
             p.audio().setVolume(volume.coerceIn(0, 100))
             p.audio().setMute(muted)
+            applyEqualizer(
+                equalizerEnabledSignal, equalizerPreampSignal, equalizerLevelsSignal
+            )
             val options = mutableListOf(
                 ":network-caching=1500",
                 ":live-caching=1500",
@@ -338,6 +341,57 @@ class VlcAudioPlayer(private val listener: Listener) {
     }
 
     // -------------------------------------------------------------- SRM tap
+
+    /** libVLC's equalizer has these ten fixed bands (31.25 Hz .. 16 kHz). */
+    val equalizerBandCount = 10
+
+    /** The centre frequencies of libVLC's ten bands, in Hz. */
+    val equalizerBandFrequencies: List<Double> = listOf(
+        31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0
+    )
+
+    /** The level range the sliders offer, in millibel, as Android's default. */
+    val equalizerRangeMillibel = 1500
+
+    private var equalizer: uk.co.caprica.vlcj.player.base.Equalizer? = null
+
+    /** The stored equalizer state the backend hands over before each play. */
+    @Volatile private var equalizerEnabledSignal = false
+    @Volatile private var equalizerPreampSignal = 0
+    @Volatile private var equalizerLevelsSignal: List<Int> = emptyList()
+
+    /** Gives the player the stored equalizer state to apply on each play. */
+    fun setEqualizerSignal(enabled: Boolean, preampMillibel: Int, levelsMillibel: List<Int>) {
+        equalizerEnabledSignal = enabled
+        equalizerPreampSignal = preampMillibel
+        equalizerLevelsSignal = levelsMillibel
+        applyEqualizer(enabled, preampMillibel, levelsMillibel)
+    }
+
+    /**
+     * Applies the stored equalizer to the player. Levels are millibel
+     * relative to zero, converted to the decibel values libVLC wants; an
+     * empty or missing list leaves every band at zero.
+     */
+    fun applyEqualizer(enabled: Boolean, preampMillibel: Int, levelsMillibel: List<Int>) {
+        val p = player
+        if (p == null || !available) return
+        try {
+            if (!enabled) {
+                p.audio().setEqualizer(null)
+                return
+            }
+            val eq = equalizer ?: uk.co.caprica.vlcj.player.base.Equalizer(equalizerBandCount)
+                .also { equalizer = it }
+            eq.setPreamp(preampMillibel / 100f)
+            for (band in 0 until equalizerBandCount) {
+                val level = levelsMillibel.getOrElse(band) { 0 }
+                eq.setAmp(band, level / 100f)
+            }
+            p.audio().setEqualizer(eq)
+        } catch (_: Throwable) {
+        }
+    }
 
     /** True when the bundled SongRec fingerprint engine can be loaded. */
     val srmEngineAvailable: Boolean

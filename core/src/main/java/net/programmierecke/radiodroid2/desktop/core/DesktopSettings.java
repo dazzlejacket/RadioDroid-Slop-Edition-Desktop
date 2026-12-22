@@ -24,6 +24,16 @@ public final class DesktopSettings {
             net.programmierecke.radiodroid2.recording.RecordingFileNaming.NAME_FORMAT_STATION_ARTIST_TRACK_DATE_TIME;
     /** The running number of recordings, as Android's record_num. */
     public int recordNum = 0;
+    /** The equalizer switch of the playback settings (Android default: off). */
+    public boolean equalizerEnabled = false;
+    /** The stored band levels in millibel, comma separated, as on Android. */
+    public String equalizerLevels = "";
+    /** The stored pre-amplification in millibel. */
+    public int equalizerPreamp = 0;
+    /** Look up the lyrics of the current track in the background. */
+    public boolean lyricsEnabled = false;
+    /** How much of the log is kept: off, normal, verbose or all. */
+    public String logLevel = "normal";
     public int minimumListeningSeconds = 30;
     public String lastFmUsername = "";
     public String listenBrainzUsername = "";
@@ -44,6 +54,11 @@ public final class DesktopSettings {
                 .put("prerecordSeconds", Math.max(0, Math.min(600, prerecordSeconds)))
                 .put("recordNameFormat", recordNameFormat == null ? "" : recordNameFormat)
                 .put("recordNum", Math.max(0, recordNum))
+                .put("equalizerEnabled", equalizerEnabled)
+                .put("equalizerLevels", equalizerLevels == null ? "" : equalizerLevels)
+                .put("equalizerPreamp", Math.max(-1500, Math.min(1500, equalizerPreamp)))
+                .put("lyricsEnabled", lyricsEnabled)
+                .put("logLevel", logLevel == null ? "normal" : logLevel)
                 .put("minimumListeningSeconds", Math.max(1, minimumListeningSeconds))
                 .put("lastFmUsername", lastFmUsername == null ? "" : lastFmUsername)
                 .put("listenBrainzUsername", listenBrainzUsername == null ? "" : listenBrainzUsername)
@@ -67,6 +82,11 @@ public final class DesktopSettings {
         s.recordNameFormat = o.optString("recordNameFormat",
                 net.programmierecke.radiodroid2.recording.RecordingFileNaming.NAME_FORMAT_STATION_ARTIST_TRACK_DATE_TIME);
         s.recordNum = Math.max(0, o.optInt("recordNum", 0));
+        s.equalizerEnabled = o.optBoolean("equalizerEnabled", false);
+        s.equalizerLevels = o.optString("equalizerLevels", "");
+        s.equalizerPreamp = Math.max(-1500, Math.min(1500, o.optInt("equalizerPreamp", 0)));
+        s.lyricsEnabled = o.optBoolean("lyricsEnabled", false);
+        s.logLevel = o.optString("logLevel", "normal");
         s.minimumListeningSeconds = Math.max(1, o.optInt("minimumListeningSeconds", 30));
         s.lastFmUsername = o.optString("lastFmUsername", "");
         s.listenBrainzUsername = o.optString("listenBrainzUsername", "");
