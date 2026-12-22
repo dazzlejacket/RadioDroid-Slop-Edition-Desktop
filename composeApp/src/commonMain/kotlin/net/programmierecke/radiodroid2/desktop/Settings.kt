@@ -148,8 +148,28 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("Suzuki Recognition", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            when {
+                                !state.srmEngineAvailable ->
+                                    "The bundled recognition engine is not available in this build. Recognition Only stations stay without track names; stream and channel metadata are never substituted."
+                                settings.srmEnabled ->
+                                    "Recognition Only (SRM_ONLY) stations fingerprint the built-in player's audio and ask the Shazam catalogue. It uses no microphone. A track is shown only after two independent 12-second windows agree."
+                                else ->
+                                    "Recognition Only (SRM_ONLY) stations fingerprint the built-in player's audio and ask the Shazam catalogue. It uses no microphone. Turn this on to run recognition for those stations."
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = settings.srmEnabled,
+                        onCheckedChange = { actions.updateSettings(settings.copy(srmEnabled = it)) },
+                        enabled = state.srmEngineAvailable)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("ScrobbleRadio station connectors", style = MaterialTheme.typography.titleSmall)
-                        Text("Automatic mode uses the bundled 119-station catalogue (exact stream URL or unambiguous homepage host) with its metadata cleaning and filter words. SRM_ONLY is disabled and never falls back to channel metadata.",
+                        Text("Automatic mode uses the bundled 119-station catalogue (exact stream URL or unambiguous homepage host) with its metadata cleaning and filter words. The KEXP connector follows the station's 5-play timeline synchronized with the buffered audio.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = settings.scrobbleRadioEnabled,
@@ -366,12 +386,12 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             }
         }
 
-        if (show("Advanced", "custom metadata srm suzuki recognition lyrics equalizer storage")) {
+        if (show("Advanced", "custom metadata srm suzuki recognition lyrics equalizer storage statistics log")) {
             SettingsCard("Advanced", Icons.Filled.Tune) {
-                Text("Each station can use Automatic (ICY/ID3 plus bundled ScrobbleRadio connectors), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY. SRM_ONLY (Suzuki Recognition) is disabled in this desktop build and never substitutes stream or channel metadata.",
+                Text("Each station can use Automatic (ICY/ID3 plus bundled ScrobbleRadio connectors), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY (Suzuki Recognition). SRM_ONLY fingerprints the built-in player's audio when the engine and the setting are available, and never substitutes stream or channel metadata.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
-                Text("Lyrics lookup, the equalizer and rewind/time-shift settings from Android are not yet ported to this desktop build. No disabled placeholder controls are shown for them.",
+                Text("Lyrics lookup and the equalizer are on the Playback screen; Statistics and the log are below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

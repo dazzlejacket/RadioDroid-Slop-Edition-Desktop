@@ -46,14 +46,30 @@ public final class StationMetadataConfig {
         return mode == Mode.SRM_ONLY;
     }
 
-    /** Suzuki Recognition is not available in the desktop build. */
-    public static boolean desktopAvailable(Mode mode) {
-        return mode != Mode.SRM_ONLY;
+    /**
+     * Whether a metadata mode can be used on the desktop. SRM_ONLY (Suzuki
+     * Recognition) needs the bundled fingerprint engine; without it the mode
+     * stays unavailable and never falls back to stream or channel metadata.
+     */
+    public static boolean desktopAvailable(Mode mode, boolean recognitionEngineAvailable) {
+        return mode != Mode.SRM_ONLY || recognitionEngineAvailable;
     }
 
-    /** The note shown for SRM_ONLY; it is disabled and never falls back. */
+    /** Kept for callers without an engine signal: SRM_ONLY is unavailable. */
+    public static boolean desktopAvailable(Mode mode) {
+        return desktopAvailable(mode, false);
+    }
+
+    /** The note shown for SRM_ONLY when the engine is missing. */
     public static String desktopUnavailableNote() {
         return "Suzuki Recognition (SRM_ONLY) is not available on desktop. No stream or channel metadata is used for this station.";
+    }
+
+    /** The note shown for SRM_ONLY when the engine is present. */
+    public static String desktopRecognitionNote() {
+        return "Suzuki Recognition sends fingerprints of the built-in player's audio to the Shazam catalogue. "
+                + "It uses no microphone and never reads stream or channel metadata; a track is shown only after "
+                + "two independent windows agree.";
     }
 
     public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title) {

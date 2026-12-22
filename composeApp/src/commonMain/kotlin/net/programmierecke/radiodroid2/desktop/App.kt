@@ -187,7 +187,7 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
             NowPlayingDialog(state, actions)
         }
         if (state.customMetadata.open) {
-            CustomMetadataDialog(state.customMetadata, actions)
+            CustomMetadataDialog(state, actions)
         }
     }
 }
@@ -1332,7 +1332,8 @@ private fun MetaBadge(label: String, value: String) {
 }
 
 @Composable
-private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions) {
+private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
+    val metadata = state.customMetadata
     var mode by remember(metadata.stationKey) { mutableStateOf(metadata.mode) }
     var format by remember(metadata.stationKey) { mutableStateOf(metadata.format) }
     var url by remember(metadata.stationKey) { mutableStateOf(metadata.url) }
@@ -1343,6 +1344,7 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
     var timestamp by remember(metadata.stationKey) { mutableStateOf(metadata.timestamp) }
     var refresh by remember(metadata.stationKey) { mutableStateOf(metadata.refreshSeconds.toString()) }
     var maxAge by remember(metadata.stationKey) { mutableStateOf(metadata.maxAgeSeconds.toString()) }
+    val srmAvailable = state.srmEngineAvailable
 
     AlertDialog(
         onDismissRequest = { actions.closeMetadataEditor() },
@@ -1355,8 +1357,8 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                 Text(
                     "Automatic uses the stream's own ICY/ID3 metadata and, when matched exactly, a " +
                         "bundled ScrobbleRadio station connector. CUSTOM polls a JSON, XML or text endpoint " +
-                        "(the same parser as RadioDroid). SRM_ONLY (Suzuki Recognition) is disabled in this " +
-                        "desktop build and never substitutes stream or channel metadata.",
+                        "(the same parser as RadioDroid). SRM_ONLY (Suzuki Recognition) fingerprints the " +
+                        "built-in player's audio and never reads stream or channel metadata.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1365,15 +1367,33 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                     listOf("AUTOMATIC", "CUSTOM", "SRM_ONLY").forEach { option ->
                         FilterChip(
                             selected = mode == option,
-                            onClick = { if (option != "SRM_ONLY") mode = option },
-                            enabled = option != "SRM_ONLY",
-                            label = { Text(if (option == "SRM_ONLY") "SRM_ONLY unavailable" else option) }
+                            onClick = { mode = option },
+                            enabled = option != "SRM_ONLY" || srmAvailable,
+                            label = {
+                                Text(
+                                    when {
+                                        option != "SRM_ONLY" -> option
+                                        srmAvailable -> "SRM_ONLY"
+                                        else -> "SRM_ONLY unavailable"
+                                    }
+                                )
+                            }
                         )
                     }
                 }
                 if (mode == "SRM_ONLY") {
-                    Text("SRM_ONLY is disabled: no recognition is performed and no channel metadata is used. Choose AUTOMATIC or CUSTOM.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(
+                        if (srmAvailable) {
+                            "Suzuki Recognition sends fingerprints of the built-in player's audio to the Shazam catalogue. " +
+                                "It uses no microphone and never reads stream or channel metadata; a track is shown only after " +
+                                "two independent windows agree." +
+                                if (!state.settings.srmEnabled) " Enable Suzuki Recognition in Settings > Metadata to run it." else ""
+                        } else {
+                            "SRM_ONLY needs the bundled recognition engine, which is not available. No stream or channel metadata is used for this station."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (srmAvailable) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                    )
                 }
                 if (mode == "CUSTOM") {
                     Text("Format", style = MaterialTheme.typography.labelMedium)
@@ -1433,7 +1453,7 @@ private fun CustomMetadataDialog(metadata: CustomMetadataUi, actions: UiActions)
                         )
                     )
                 },
-                enabled = mode != "SRM_ONLY" && (mode != "CUSTOM" || url.isNotBlank())
+                enabled = (mode != "SRM_ONLY" || srmAvailable) && (mode != "CUSTOM" || url.isNotBlank())
             ) { Text("Save") }
         },
         dismissButton = {

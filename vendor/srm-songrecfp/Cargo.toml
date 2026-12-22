@@ -1,0 +1,29 @@
+[package]
+name = "songrecfp"
+description = "Fingerprinting module based on SongRec (https://github.com/marin-m/SongRec)"
+license = "GPL-3.0+"
+version = "1.0.0"
+rust-version = "1.88"
+authors = ["marin-m", "aleksey-saenko"]
+edition = "2024"
+
+[lib]
+name = "songrecfp"
+crate-type = ["cdylib"]
+
+[dependencies]
+chfft = "=0.3.4"
+rubato = { version = "=5.0.1", default-features = false }
+byteorder = "1.5.0"
+base64 = "0.22.1"
+crc32fast = "1.5.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true
+# panic = "abort"

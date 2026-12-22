@@ -97,6 +97,7 @@ data class SettingsUi(
     val listenBrainzEnabled: Boolean = false,
     val useLastFmArtwork: Boolean = true,
     val scrobbleRadioEnabled: Boolean = true,
+    val srmEnabled: Boolean = false,
     val minimumListeningSeconds: Int = 30
 )
 
@@ -243,7 +244,9 @@ data class UiState(
     val nowPlayingExpanded: Boolean = false,
     val backupNote: String = "",
     val miniPlayerOpen: Boolean = false,
-    val platformNote: String = ""
+    val platformNote: String = "",
+    /** True when the bundled Suzuki Recognition fingerprint engine is usable. */
+    val srmEngineAvailable: Boolean = false
 )
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */

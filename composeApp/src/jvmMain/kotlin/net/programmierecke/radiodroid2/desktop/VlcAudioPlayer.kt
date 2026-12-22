@@ -4,7 +4,10 @@ import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import uk.co.caprica.vlcj.player.base.callback.DefaultAudioCallbackAdapter
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Real audio playback through VLCJ / libVLC.
@@ -12,6 +15,10 @@ import java.io.File
  * The desktop app deliberately uses libVLC's native network/audio stack
  * instead of a hand-written demuxer. Stream recovery is still owned by one
  * place (the backend's ported ReconnectController), not by VLC's retry loop.
+ *
+ * A second, silent media player feeds the Suzuki Recognition tap: libVLC
+ * converts the decoded audio of the stream to mono PCM16 at the requested
+ * rate and hands it to the audio callback instead of an audio device.
  */
 class VlcAudioPlayer(private val listener: Listener) {
 
@@ -304,6 +311,7 @@ class VlcAudioPlayer(private val listener: Listener) {
 
     fun release() {
         stop()
+        stopSrmListener()
         try {
             player?.release()
         } catch (_: Throwable) {
@@ -315,5 +323,70 @@ class VlcAudioPlayer(private val listener: Listener) {
         player = null
         factory = null
         available = false
+    }
+
+    // -------------------------------------------------------------- SRM tap
+
+    /** True when the bundled SongRec fingerprint engine can be loaded. */
+    val srmEngineAvailable: Boolean
+        get() = net.programmierecke.radiodroid2.station.live.metadata.srm.SongRecSignature.available()
+
+    /** The armed PCM window collector for Suzuki Recognition. */
+    val srmTap = net.programmierecke.radiodroid2.station.live.metadata.srm.SrmPcmTap()
+
+    private var srmPlayer: MediaPlayer? = null
+
+    /** True while the silent recognition listener is running. */
+    fun srmListenerRunning(): Boolean = srmPlayer != null
+
+    /**
+     * Starts the silent recognition listener for a stream: a second media
+     * player whose audio output is an audio callback that converts the stream
+     * to mono PCM16 at [sampleRate] and feeds [srmTap]. The listener's own
+     * playback is never audible.
+     */
+    fun startSrmListener(url: String, sampleRate: Int): Boolean {
+        val f = factory ?: return false
+        if (!available || !srmEngineAvailable) return false
+        stopSrmListener()
+        return try {
+            val listenerPlayer = f.mediaPlayers().newMediaPlayer()
+            listenerPlayer.audio().callback("S16N", sampleRate, 1,
+                object : DefaultAudioCallbackAdapter(4096) {
+                    override fun onPlay(mediaPlayer: MediaPlayer?, data: ByteArray?, dataSize: Int, pts: Long) {
+                        if (data == null || dataSize < 2) return
+                        val samples = ShortArray(dataSize / 2)
+                        ByteBuffer.wrap(data, 0, dataSize - dataSize % 2)
+                            .order(ByteOrder.nativeOrder()).asShortBuffer().get(samples)
+                        srmTap.feed(samples, 0, samples.size)
+                    }
+                })
+            srmTap.arm(sampleRate)
+            listenerPlayer.media().play(url, ":network-caching=1500", ":no-video")
+            srmPlayer = listenerPlayer
+            true
+        } catch (_: Throwable) {
+            try {
+                srmPlayer?.release()
+            } catch (_: Throwable) {
+            }
+            srmPlayer = null
+            false
+        }
+    }
+
+    /** Stops the recognition listener and drops any armed window. */
+    fun stopSrmListener() {
+        val current = srmPlayer
+        srmPlayer = null
+        try {
+            current?.controls()?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            current?.release()
+        } catch (_: Throwable) {
+        }
+        srmTap.cancel()
     }
 }

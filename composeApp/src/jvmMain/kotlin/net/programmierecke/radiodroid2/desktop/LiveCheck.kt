@@ -53,8 +53,10 @@ fun main() {
     val recordingStop = System.getenv("LIVE_RECORDING_STOP_SECONDS")?.toIntOrNull() ?: 30
     val keepData = System.getenv("LIVE_KEEP_DATA") == "1"
     if (srmCheck) {
-        // SRM_ONLY must never substitute channel metadata; disable discovery
-        // checks for this mode and require no metadata events at all.
+        // SRM_ONLY now runs the real recognition engine when it is available:
+        // the invariants are "no stream/channel metadata" and "only SRM-sourced
+        // history"; a confirmed match is logged but not required within the
+        // short window of a live check.
     }
     val effectiveCustomCheck = customCheck && !srmCheck
 
@@ -81,6 +83,7 @@ fun main() {
     seeded.volume = 22
     seeded.muted = false
     seeded.useLastFmArtwork = true
+    seeded.srmEnabled = srmCheck
     seeded.minimumListeningSeconds = minScrobble
     seeded.lastFmEnabled = captureScrobble
     seeded.listenBrainzEnabled = captureScrobble
@@ -176,10 +179,8 @@ fun main() {
 
         if (srmCheck) {
             // Simulate an existing SRM_ONLY per-station config (as imported
-            // from an Android backup) before playback starts. Saving SRM_ONLY
-            // through the editor is rejected, so the config is seeded through
-            // the portable backup importer.
-            val keyJson = org.json.JSONObject.quote(station.key)
+            // from an Android backup) before playback starts. The config is
+            // seeded through the portable backup importer.
             val srmConfig = "[\"SRM_ONLY\",\"JSON\",\"\",\"artist\",\"title\",\"\",\"\",\"\",60,90]"
             val seedJson = "{\"format\":\"radiodroid-portable-backup\",\"version\":1,\"settings\":{" +
                 "\"station_metadata_config_${station.key.replace("\"", "\\\"")}\":" +
@@ -188,13 +189,20 @@ fun main() {
             seedFile.writeText(seedJson)
             val seedSummary = backend.importBackupFrom(seedFile)
             println("LIVE_CHECK srm seed '$seedSummary'")
-            // The editor must reject saving SRM_ONLY directly.
+            // Saving SRM_ONLY through the editor is accepted exactly when the
+            // bundled recognition engine is available.
+            val engineAvailable = backend.srmEngineAvailable()
             backend.openMetadataEditor(station.key)
             backend.saveCustomMetadata(backend.state.value.customMetadata.copy(
                 mode = "SRM_ONLY", format = "JSON", url = "", artist = "artist", title = "title"
             ))
-            val rejectedNote = backend.state.value.customMetadata.note
-            println("LIVE_CHECK srm editorRejected=${rejectedNote.contains("SRM_ONLY")} note='$rejectedNote' keyQuote=$keyJson")
+            val editorState = backend.state.value.customMetadata
+            val editorAccepted = !editorState.open && editorState.configured
+            println("LIVE_CHECK srm engineAvailable=$engineAvailable editorAccepted=$editorAccepted" +
+                " expectedAccepted=$engineAvailable note='${editorState.note}'")
+            if (engineAvailable != editorAccepted) {
+                println("LIVE_CHECK srm EDITOR POLICY VIOLATION: acceptance must follow engine availability")
+            }
             backend.closeMetadataEditor()
         }
 
@@ -256,13 +264,19 @@ fun main() {
             val np = st.nowPlaying
             seenStates.add(np.playbackState)
             if (srmCheck) {
-                if (np.artist.isNotBlank() || np.album.isNotBlank() || np.source.isNotBlank()
-                    || np.streamTitle.isNotBlank() || np.title != station.name
-                    || st.history.isNotEmpty() || st.scrobbles.isNotEmpty()
-                    || !np.metadataNote.contains("SRM_ONLY")
-                ) {
+                val allowedSource = np.source.isBlank() || np.source == "SRM"
+                var violation: String? = null
+                if (!allowedSource) violation = "source=${np.source}"
+                if (np.streamTitle.isNotBlank()) violation = "streamTitle='${np.streamTitle}'"
+                for (entry in st.history) {
+                    if (entry.source != "SRM") {
+                        violation = "history source=${entry.source} '${entry.artist} - ${entry.title}'"
+                        break
+                    }
+                }
+                if (violation != null) {
                     if (srmClean) {
-                        println("LIVE_CHECK srm VIOLATION t=${second}s title='${np.title}' artist='${np.artist}' source=${np.source} streamTitle='${np.streamTitle}' history=${st.history.size} scrobbles=${st.scrobbles.size} note='${np.metadataNote}'")
+                        println("LIVE_CHECK srm VIOLATION t=${second}s $violation title='${np.title}' artist='${np.artist}' history=${st.history.size} note='${np.metadataNote}'")
                     }
                     srmClean = false
                 }
@@ -325,7 +339,7 @@ fun main() {
                 Regex("decodedAudio=(\\d+)").find(diag)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it > maxDecodedAudio) maxDecodedAudio = it }
                 Regex("audioBuffersPlayed=(\\d+)").find(diag)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it > maxBuffersPlayed) maxBuffersPlayed = it }
                 val scrobbleCounts = summarizeCaptured(captured)
-                println("LIVE_CHECK t=${second}s state=${np.playbackState} title='${np.title}' artist='${np.artist}' source=${np.source}/${np.freshness} listened=${np.listenedSeconds}s min=${np.minimumSeconds}s history=${st.history.size} tracks=${seenTracks.size} artwork=${!np.artworkPath.isNullOrBlank()} scrobbles=${st.scrobbles.size} reconnectAttempt=${np.reconnectAttempt} error=${np.error} diag=[$diag] discovery=[${backend.discoveryDiagnostic()}] capture=[$scrobbleCounts]")
+                println("LIVE_CHECK t=${second}s state=${np.playbackState} title='${np.title}' artist='${np.artist}' source=${np.source}/${np.freshness} listened=${np.listenedSeconds}s min=${np.minimumSeconds}s history=${st.history.size} tracks=${seenTracks.size} artwork=${!np.artworkPath.isNullOrBlank()} scrobbles=${st.scrobbles.size} reconnectAttempt=${np.reconnectAttempt} error=${np.error} diag=[$diag] discovery=[${backend.discoveryDiagnostic()}] srm=[${backend.srmDiagnostic()}] capture=[$scrobbleCounts]")
             }
         }
 

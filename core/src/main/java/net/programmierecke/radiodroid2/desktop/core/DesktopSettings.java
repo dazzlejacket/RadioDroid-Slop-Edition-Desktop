@@ -9,6 +9,8 @@ public final class DesktopSettings {
     public boolean listenBrainzEnabled = false;
     public boolean useLastFmArtwork = true;
     public boolean scrobbleRadioEnabled = true;
+    /** Suzuki Recognition (SRM_ONLY stations); off by default as on Android. */
+    public boolean srmEnabled = false;
     public int minimumListeningSeconds = 30;
     public String lastFmUsername = "";
     public String listenBrainzUsername = "";
@@ -22,6 +24,7 @@ public final class DesktopSettings {
                 .put("listenBrainzEnabled", listenBrainzEnabled)
                 .put("useLastFmArtwork", useLastFmArtwork)
                 .put("scrobbleRadioEnabled", scrobbleRadioEnabled)
+                .put("srmEnabled", srmEnabled)
                 .put("minimumListeningSeconds", Math.max(1, minimumListeningSeconds))
                 .put("lastFmUsername", lastFmUsername == null ? "" : lastFmUsername)
                 .put("listenBrainzUsername", listenBrainzUsername == null ? "" : listenBrainzUsername)
@@ -37,6 +40,7 @@ public final class DesktopSettings {
         s.listenBrainzEnabled = o.optBoolean("listenBrainzEnabled", false);
         s.useLastFmArtwork = o.optBoolean("useLastFmArtwork", true);
         s.scrobbleRadioEnabled = o.optBoolean("scrobbleRadioEnabled", true);
+        s.srmEnabled = o.optBoolean("srmEnabled", false);
         s.minimumListeningSeconds = Math.max(1, o.optInt("minimumListeningSeconds", 30));
         s.lastFmUsername = o.optString("lastFmUsername", "");
         s.listenBrainzUsername = o.optString("listenBrainzUsername", "");
