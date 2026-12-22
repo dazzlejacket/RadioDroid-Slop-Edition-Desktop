@@ -312,7 +312,7 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                     Text(
                         if (state.nowPlaying.stationKey != null && !state.nowPlaying.recordingPlayback)
                             "Recording the current station: ${state.nowPlaying.stationName}"
-                        else "Play a station to record its live stream. HLS streams cannot be recorded on desktop.",
+                        else "Play a station to record its live stream. Progressive streams (MP3, AAC, Ogg, FLAC) and HLS playlists (TS, fMP4, AAC segments) are supported.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
