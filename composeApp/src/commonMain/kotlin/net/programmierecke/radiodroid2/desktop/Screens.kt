@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
@@ -758,18 +759,31 @@ internal fun DiagnosticsScreen(state: UiState, actions: UiActions) {
 @Composable
 internal fun ImportScreen(state: UiState, actions: UiActions) {
     var url by remember { mutableStateOf("") }
+    var xtreamOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Import stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Supported playlists: extended M3U/M3U8, PLS, OPML and Radio Browser JSON. Stations are merged into Imported Stations without duplicates.",
+                Text("Supported sources: extended M3U/M3U8, PLS, OPML and Radio Browser JSON from a file or a URL; Xtream Codes accounts; and the four Radio Browser top lists. Stations are merged into Imported Stations without duplicates.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { actions.importFromFile() }) {
-                    Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Import from file")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { actions.importFromFile() }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("File")
+                    }
+                    Button(onClick = { xtreamOpen = true }) {
+                        Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Xtream")
+                    }
+                    Button(onClick = { actions.importTopCategories() }) {
+                        Icon(Icons.Filled.List, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Top categories")
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = url, onValueChange = { url = it },
@@ -782,7 +796,7 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
                 }
             }
         }
-        Text("Xtream Codes import, Radio Browser top-category import and Near me are Android workflows not yet ported; the desktop importer handles M3U, PLS, OPML and Radio Browser JSON playlists from a file or URL.",
+        Text("The Xtream account is used once for the import and is never stored. Imported stations are grouped in the folder tree under Imported Playlists; re-importing the same account refreshes them in place. 'Near me' stays an Android-only source because it needs the location of the device.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${state.importedStations.size} imported station(s)", style = MaterialTheme.typography.titleSmall)
@@ -790,6 +804,44 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
             OutlinedButton(onClick = { actions.selectTab(AppTab.IMPORTED) }) { Text("Open Imported Stations") }
         }
     }
+    if (xtreamOpen) {
+        XtreamLoginDialog(actions, onDismiss = { xtreamOpen = false })
+    }
+}
+
+@Composable
+private fun XtreamLoginDialog(actions: UiActions, onDismiss: () -> Unit) {
+    var server by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Xtream") },
+        text = {
+            Column(modifier = Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("An Xtream Codes account: the server address, the user name and the password. The live channels of the account become stations; the account is never stored.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = server, onValueChange = { server = it },
+                    label = { Text("Server address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = username, onValueChange = { username = it },
+                    label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = password, onValueChange = { password = it },
+                    label = { Text("Password") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    actions.importFromXtream(server.trim(), username.trim(), password)
+                    onDismiss()
+                },
+                enabled = server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()
+            ) { Text("Import") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable

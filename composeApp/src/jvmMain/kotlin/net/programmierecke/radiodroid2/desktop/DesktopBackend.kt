@@ -39,6 +39,9 @@ import net.programmierecke.radiodroid2.importing.OpmlImportParser
 import net.programmierecke.radiodroid2.importing.PlaylistFormat
 import net.programmierecke.radiodroid2.importing.PlaylistFormatDetector
 import net.programmierecke.radiodroid2.importing.PlsImportParser
+import net.programmierecke.radiodroid2.importing.XtreamClient
+import net.programmierecke.radiodroid2.importing.XtreamCredentials
+import net.programmierecke.radiodroid2.importing.XtreamException
 import net.programmierecke.radiodroid2.players.exoplayer.ReconnectController
 import net.programmierecke.radiodroid2.players.exoplayer.RetryPolicy
 import net.programmierecke.radiodroid2.recording.AudioContainer
@@ -3464,6 +3467,225 @@ class DesktopBackend : UiActions {
             val summary = importContent(text, fetchedUrl, "URL playlist")
             update { it.copy(importNote = summary, statusMessage = summary) }
         }
+    }
+
+    /**
+     * The Xtream Codes workflow, as on Android: the account is asked, the live
+     * catalogue is read (with its category labels), and the stations land in
+     * Imported Stations and in the folder tree under "Imported Playlists" -
+     * one folder per server (named by its host), one sub-folder per category.
+     * The account itself is never stored.
+     */
+    override fun importFromXtream(server: String, username: String, password: String) {
+        val credentials = XtreamCredentials(server, username, password)
+        if (!credentials.isComplete) {
+            update {
+                it.copy(
+                    importNote = "The Xtream server did not accept the address or the account.",
+                    statusMessage = "Xtream import failed"
+                )
+            }
+            return
+        }
+        update { it.copy(importNote = "Reading the Xtream account...", statusMessage = "Xtream import started") }
+        scope.launch {
+            val client = XtreamClient(XtreamClient.withTimeouts(http), credentials)
+            var error: String? = null
+            var stations: List<ImportStation> = emptyList()
+            try {
+                if (!client.authenticate()) {
+                    error = "The Xtream server did not accept the address or the account."
+                } else {
+                    stations = client.getLiveCatalog()
+                }
+            } catch (failure: XtreamException) {
+                error = when (failure.kind) {
+                    XtreamException.Kind.NETWORK ->
+                        "Could not reach the Xtream server. Check the connection and server address."
+                    XtreamException.Kind.HTTP ->
+                        "The Xtream server returned HTTP ${failure.httpStatus}."
+                    else -> "The server returned an unsupported Xtream response."
+                }
+            } catch (_: Throwable) {
+                error = "The server returned an unsupported Xtream response."
+            }
+            if (error != null) {
+                diagnostics.summary("Import", "xtream", mapOf("result" to "failed"))
+                update { it.copy(importNote = error, statusMessage = "Xtream import failed") }
+                return@launch
+            }
+            if (stations.isEmpty()) {
+                diagnostics.summary("Import", "xtream", mapOf("result" to "empty"))
+                update {
+                    it.copy(
+                        importNote = "The account holds no live stations.",
+                        statusMessage = "Xtream import found nothing"
+                    )
+                }
+                return@launch
+            }
+            // The folder name of the source is the host of the server, so two
+            // accounts of one server stay apart. The address itself never
+            // reaches the log.
+            val sourceName = try {
+                java.net.URI(credentials.baseUrl).host ?: credentials.baseUrl
+            } catch (_: Throwable) {
+                credentials.baseUrl
+            }
+            val summary = importStationsIntoFolders(stations, sourceName)
+            diagnostics.summary("Import", "xtream", mapOf(
+                "parsed" to stations.size.toString(), "added" to summary.first.toString(),
+                "updated" to summary.second.toString(), "destination" to "xtream"
+            ))
+            update {
+                it.copy(
+                    importNote = "Imported ${summary.first} and updated ${summary.second} stations " +
+                        "from the Xtream account (${stations.size} channels read)",
+                    statusMessage = "Xtream import finished"
+                )
+            }
+        }
+    }
+
+    /**
+     * The four Radio Browser lists (Top Vote, Changed Lately, Top Click,
+     * Currently Heard) as one import with one sub-folder per category,
+     * exactly the "Top categories" source of the Android import screen.
+     */
+    override fun importTopCategories() {
+        update { it.copy(importNote = "Reading the top categories...", statusMessage = "Top categories started") }
+        scope.launch {
+            val kinds = listOf(
+                RadioBrowserClient.BrowseMode.TOP_VOTE to "Top Vote",
+                RadioBrowserClient.BrowseMode.CHANGED_LATELY to "Changed Lately",
+                RadioBrowserClient.BrowseMode.TOP_CLICK to "Top Click",
+                RadioBrowserClient.BrowseMode.TRENDING to "Currently Heard"
+            )
+            val all = ArrayList<ImportStation>()
+            for ((mode, label) in kinds) {
+                val result = try {
+                    withContext(Dispatchers.IO) { directory.browse(mode, "") }
+                } catch (_: Throwable) {
+                    null
+                }
+                if (result == null || result.error != null) continue
+                for (station in result.stations) {
+                    all.add(ImportStation().apply {
+                        name = station.name
+                        streamUrl = station.playbackUrl
+                        logoUrl = station.favicon
+                        bitrate = station.bitrate
+                        codec = station.codec
+                        country = station.country
+                        language = station.language
+                        tags = station.tags
+                        group = label
+                        hls = station.isHls
+                        radioBrowserUuid = station.key()
+                    })
+                }
+            }
+            if (all.isEmpty()) {
+                diagnostics.summary("Import", "top_categories", mapOf("result" to "failed"))
+                update {
+                    it.copy(
+                        importNote = "The top categories could not be read",
+                        statusMessage = "Top categories failed"
+                    )
+                }
+                return@launch
+            }
+            val summary = importStationsIntoFolders(all, "Top Categories")
+            diagnostics.summary("Import", "top_categories", mapOf(
+                "parsed" to all.size.toString(), "added" to summary.first.toString(),
+                "updated" to summary.second.toString()
+            ))
+            update {
+                it.copy(
+                    importNote = "Imported ${summary.first} and updated ${summary.second} stations " +
+                        "from the top categories (${all.size} stations read)",
+                    statusMessage = "Top categories finished"
+                )
+            }
+        }
+    }
+
+    /**
+     * Merges parsed stations into Imported Stations and the folder tree under
+     * "Imported Playlists": one folder per [sourceName], one sub-folder per
+     * station group (category). A station that already exists keeps its
+     * place; its name, logo and address are refreshed. Nothing the user moved
+     * elsewhere is dragged back into the tree.
+     */
+    private fun importStationsIntoFolders(stations: List<ImportStation>, sourceName: String): Pair<Int, Int> {
+        var added = 0
+        var updated = 0
+        synchronized(foldersLock) {
+            val root = findOrCreateFolder(null, "Imported Playlists")
+            val sourceFolder = findOrCreateFolder(root?.id, sourceName)
+            for (entry in stations) {
+                if (!entry.isUsable()) continue
+                entry.ensureUuid()
+                val station = DesktopStation.fromJson(JSONObject()
+                    .put("stationuuid", entry.stationUuid)
+                    .put("name", entry.getDisplayName())
+                    .put("url", entry.streamUrl)
+                    .put("url_resolved", entry.streamUrl)
+                    .put("homepage", "")
+                    .put("favicon", entry.logoUrl ?: "")
+                    .put("tags", entry.tags ?: "")
+                    .put("country", entry.country ?: "")
+                    .put("language", entry.language ?: "")
+                    .put("codec", entry.codec ?: "")
+                    .put("bitrate", entry.bitrate)
+                    .put("lastcheckok", 1)
+                    .put("hls", if (entry.hls) 1 else 0))
+                synchronized(dataLock) {
+                    val existingIndex = importedStations.indexOfFirst { it.key() == station.key() }
+                    if (existingIndex < 0) {
+                        importedStations.add(station)
+                        importedKeys.add(station.key())
+                        catalog[station.key()] = station
+                        added++
+                    } else {
+                        // A re-import refreshes name, logo and address in place
+                        // and keeps the position in the list.
+                        importedStations[existingIndex] = station
+                        catalog[station.key()] = station
+                        updated++
+                    }
+                }
+                val group = entry.group.trim()
+                if (group.isNotEmpty() && sourceFolder != null) {
+                    val categoryFolder = findOrCreateFolder(sourceFolder.id, group)
+                    if (categoryFolder != null) {
+                        folderAssignments[station.key()] = categoryFolder.id
+                    }
+                }
+            }
+            store.saveFolders(folders)
+            store.saveFolderAssignments(folderAssignments)
+        }
+        synchronized(dataLock) { store.saveImportedStations(importedStations) }
+        update {
+            it.copy(
+                importedStations = importedStationsUi(),
+                folders = foldersUi(),
+                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+                stations = if (it.browseKind == BrowseKind.LOCAL) localStationsUi() else it.stations
+            )
+        }
+        return added to updated
+    }
+
+    /** Finds a folder by name under a parent, or creates it. */
+    private fun findOrCreateFolder(parentId: String?, name: String): FavoriteFolder? {
+        val clean = name.trim()
+        if (clean.isEmpty()) return null
+        folders.firstOrNull {
+            it.parentId == parentId && it.name.equals(clean, ignoreCase = true)
+        }?.let { return it }
+        return FolderManager.create(folders, clean, parentId)
     }
 
     private fun importContent(text: String, baseUrl: String?, fileNameHint: String?): String {

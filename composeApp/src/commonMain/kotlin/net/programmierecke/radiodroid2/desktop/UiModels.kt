@@ -359,6 +359,10 @@ interface UiActions {
     fun toggleAlarm(id: Int, enabled: Boolean)
     fun importFromFile()
     fun importFromUrl(url: String)
+    /** Xtream Codes login: server address, user name and password. */
+    fun importFromXtream(server: String, username: String, password: String)
+    /** The four Radio Browser top lists as one import, as on Android. */
+    fun importTopCategories()
     fun addStation(name: String, url: String, homepage: String)
     fun removeImportedStation(key: String)
     fun setSleepTimer(minutes: Int)
