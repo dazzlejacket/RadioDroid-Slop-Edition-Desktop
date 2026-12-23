@@ -675,18 +675,19 @@ the screen calls, against the real services (2026-12-23):
 ```
 LIVE_ARCHIVES wfmu_shows pass=true count=581 first=Wake
 LIVE_ARCHIVES wfmu_episodes pass=true count=22 first=Wake with Clay Pigeon from Dec 22, 2026
-LIVE_ARCHIVES wfmu_play pass=true positionMs=800
-LIVE_ARCHIVES wfmu_seek pass=true targetMs=201000 positionMs=201848 song=Until You Come Back To Me...
-LIVE_ARCHIVES wfmu_resume pass=true saved=201848 resumed=201848
+LIVE_ARCHIVES wfmu_play pass=true positionMs=1112
+LIVE_ARCHIVES wfmu_seek pass=true targetMs=201000 positionMs=201824 song=Until You Come Back To Me...
+LIVE_ARCHIVES wfmu_resume pass=true saved=201824 resumed=201824
 LIVE_ARCHIVES kexp_shows pass=true count=112 pick=The Afternoon Show
 LIVE_ARCHIVES kexp_tracks pass=true count=12 first=705s P.S.
-LIVE_ARCHIVES ia_browse pass=true count=25 first=KALX 90.7 FM : November 18, 2019 01:00PM-02:00PM PST
-LIVE_ARCHIVES ia_search pass=true count=25 first=WTKM 7/4/26 Tape 02
-LIVE_ARCHIVES ia_favorite pass=true savedId=internet-archive:wtkm-7-4-26-tape-02
+LIVE_ARCHIVES ia_browse pass=true count=25 first=KALX 90.7 FM : November 19, 2019 09:00AM-10:00AM PST error=null
+LIVE_ARCHIVES ia_search pass=true count=25 first=WTWW Has Audio Issues, Snaps Out Of It...
+LIVE_ARCHIVES ia_favorite pass=true savedId=internet-archive:wtww-has-audio-issues...
+LIVE_ARCHIVES ia_random pass=true picked=BFBS Brize Norton : September 24, 2018 03:00AM-04:00AM BST error=null
 ```
 
-The seek landed within 848 ms of the target and the replay resumed at
-exactly the saved place (201848 -> 201848). The KEXP places are file
+The seek landed within 824 ms of the target and the replay resumed at
+exactly the saved place (201824 -> 201824). The KEXP places are file
 positions (705 s), never wall-clock moments - the check fails if any
 offset looks like an epoch.
 

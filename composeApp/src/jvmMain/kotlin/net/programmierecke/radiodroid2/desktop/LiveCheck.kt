@@ -911,6 +911,12 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         step("ia_favorite", false, "nothing to mark")
     }
 
+    // 10. A random vintage broadcast out of the collections.
+    backend.playRandomArchive()
+    waitUntil(45_000) { backend.state.value.archivePlaying != null }
+    val random = backend.state.value.archivePlaying
+    step("ia_random", random != null, "picked=${random?.showTitle} error=${backend.state.value.archiveError}")
+
     backend.stopPlayback()
     return ok
 }
