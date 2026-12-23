@@ -580,9 +580,140 @@ Engine (C-ABI `songrecfp.dll`, 223,744 bytes, SHA-256 `C81A4B16…`), provider, tw
 
 ### 7.10 Honest limits of this phase
 
-1. The SRM live PCM tap is an open defect (above).
+1. ~~The SRM live PCM tap is an open defect (above).~~ **Closed by phase 8** - see docs/SUZUKI_RECOGNITION.md.
 2. macOS/Linux unverified; the CI workflow is prepared on current runners (macos-15/macos-26) and builds the SongRec dylib on the runner, but was never triggered from this Windows host.
 3. KEXP's MP3 mount is broken server-side (502); the AAC mounts answer.
 4. No real Last.fm/ListenBrainz and no real Xtream provider account were contacted.
 5. The equalizer sliders, the lyrics sheet and the Statistics/Show log buttons were not click-through automated on the desktop; their backends are unit/live-verified.
 6. WebDAV, MPD, proxy, external player, Android Auto/Cast/widget, xmplaylist/StellarTunerLog remain unported; the launchd/systemd halves of OS scheduling follow the contract but are not wired.
+
+---
+
+## 8. Recognition Mode and the Archives (2026-12-22/23)
+
+### 8.1 The rename: Suzuki Recognition -> Recognition Mode
+
+Every user-facing string that named the feature **Suzuki Recognition** now
+says **Recognition Mode**: the settings switch (`Settings.kt`), the station
+metadata editor and its notes (`App.kt`, `StationMetadataConfig`), the
+player note in `DesktopBackend` and the settings search keywords. The keys
+(`settings_srm_enabled`, `station_metadata_config_*`) and the mode values
+(`AUTOMATIC`/`CUSTOM`/`SRM_ONLY`) did not change - saved settings survive
+the rename with no migration. The Android side is renamed the same way
+(`strings_srm.xml`, `strings_metadata_config.xml`).
+
+### 8.2 The desktop PCM tap defect is fixed
+
+The live tap reported `chunks=0` and was believed to be a libVLC
+limitation. It was two real bugs, found with diagnostics added one at a
+time (the full story is in `docs/SUZUKI_RECOGNITION.md`):
+
+1. `DefaultAudioCallbackAdapter(4096)` - the constructor argument is
+   **bytes per sample**; S16N mono is **2**. With 4096 the adapter asked
+   JNA for `sampleCount * 4096` bytes out of a `sampleCount * 2` buffer
+   and JNA threw `Invalid memory access` inside every callback, so
+   `onPlay` never ran. Fixed to `2`.
+2. The conversion read the byte count from vlcj's `dataSize` (which is
+   the *sample count*) - half the audio - so the fingerprinter saw 8 kHz
+   while being told 16 kHz. Fixed to size the conversion by `data.size`.
+
+Diagnostics kept because they are useful: `fed=<samples>` (about 16000/s
+means the geometry is right), `rms=<value>` (music reads 5000-15000; a
+silent window is logged `window_silent`, not `no_match`), and
+`reject=<reason>` (`no-track`, `match-count:2`, `skew:...`) - why the
+catalogue's answer was not accepted.
+
+**Live verification** (`LIVE_SRM_CHECK=1`, Radio Paradise main MP3,
+2026-12-22/23): `chunks` and `fed` grow continuously; two-window
+confirmation fires; two different real songs were published from real
+audio, both `source=SRM/verified` with `srmClean=true` (no stream or
+channel metadata ever substituted):
+
+- `Mierador` - Foutloos
+- `Sense of Purpose (Live Acoustic at London's Jacob Street Studios)` -
+  Pretenders
+
+### 8.3 The Archives: the connectors and the screen
+
+A new **Archives** section (rail entry, `AppTab.ARCHIVES`) browses and
+plays historical broadcasts through three connectors in `:core`
+(`net.programmierecke.radiodroid2.archives`, shared word for word with the
+Android build, same fixtures):
+
+- **WFMU** - the show directory of wfmu.org, the per-show MP3 RSS feeds,
+  `listen.m3u` resolution and the playlist pages. The playlist pages carry
+  each song's start time in the "Approx. start time" column (with WFMU's
+  own jump links) - those are parsed into seekable places; a song without
+  a time stays un-jumpable.
+- **KEXP** - `api.kexp.org`: the streaming archive endpoint (the hour's
+  chunk with the offset of the hour inside it), the shows/hosts/programs
+  lists and the plays with their exact airdates. The hour is asked for at
+  its middle first (chunks start at :50 and the boundary answer can be
+  the chunk that is ending) and the song places are counted from where the
+  winning chunk begins. A response whose `sg-url` is an explicit JSON
+  `null` is rejected - the JSON reader of Android turns such a null into
+  the text `"null"`, which must never become an address.
+- **Internet Archive** - the search of the collections and the metadata
+  of one item: the stations by `identifier:(...*)`, the collections (radio
+  recordings, airchecks, old time radio, the Live Music Archive), genres,
+  free text search and random vintage picks. `stream_only` items are
+  streamed from the archive's own servers; the app never offers a
+  download of them.
+
+The screen has: continue listening, favourite shows, the directory,
+per-section filters ("Filter this list by name or date..."), a search over
+the historical broadcasts, a random vintage button, the broadcast player
+with its playlist (tap a song to seek), favourite toggle and remembered
+listening position. The remembered broadcasts live in `archive_shows.json`
+through `AppStore`.
+
+### 8.4 Verification of the desktop archives
+
+`LIVE_ARCHIVES_CHECK=1` walks the whole feature through the same backend
+the screen calls, against the real services (2026-12-23):
+
+```
+LIVE_ARCHIVES wfmu_shows pass=true count=581 first=Wake
+LIVE_ARCHIVES wfmu_episodes pass=true count=22 first=Wake with Clay Pigeon from Dec 22, 2026
+LIVE_ARCHIVES wfmu_play pass=true positionMs=800
+LIVE_ARCHIVES wfmu_seek pass=true targetMs=201000 positionMs=201848 song=Until You Come Back To Me...
+LIVE_ARCHIVES wfmu_resume pass=true saved=201848 resumed=201848
+LIVE_ARCHIVES kexp_shows pass=true count=112 pick=The Afternoon Show
+LIVE_ARCHIVES kexp_tracks pass=true count=12 first=705s P.S.
+LIVE_ARCHIVES ia_browse pass=true count=25 first=KALX 90.7 FM : November 18, 2019 01:00PM-02:00PM PST
+LIVE_ARCHIVES ia_search pass=true count=25 first=WTKM 7/4/26 Tape 02
+LIVE_ARCHIVES ia_favorite pass=true savedId=internet-archive:wtkm-7-4-26-tape-02
+```
+
+The seek landed within 848 ms of the target and the replay resumed at
+exactly the saved place (201848 -> 201848). The KEXP places are file
+positions (705 s), never wall-clock moments - the check fails if any
+offset looks like an epoch.
+
+### 8.5 Build of this phase
+
+```
+:core:test + :composeApp:jvmTest   29 suites / 122 tests, 0 failures
+                                   (28 core suites / 119 tests + 1 JVM suite / 3)
+:composeApp:packagePortableZip     BUILD SUCCESSFUL
+Windows portable zip               RadioDroid-1.0.0-windows-x64-portable.zip
+                                   171,377,399 bytes, 2026-12-22 21:30
+```
+
+The `:core` Java sources are now compiled with an explicit UTF-8 encoding
+(the archive connectors quote station answers that contain letters outside
+ASCII; javac would otherwise read them with the charset of the host).
+
+### 8.6 Honest limits of this phase
+
+1. The desktop archives were verified headless through the backend that
+   the screen calls; the Compose screens themselves were not click-through
+   automated (no UI automation for the Compose tree on this host).
+2. Recognition still depends on the public Shazam endpoint answering, as
+   on Android; no offline matching is claimed.
+3. KEXP chunks have gaps (a probe timestamp can fall between two chunks);
+   the connector falls back toward the hour start and, when the archive
+   itself has no chunk for the hour, refuses honestly instead of playing
+   the wrong file.
+4. macOS/Linux unverified (unchanged).
+5. No real Last.fm/ListenBrainz accounts were contacted.
