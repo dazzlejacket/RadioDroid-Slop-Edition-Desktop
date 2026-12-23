@@ -71,13 +71,17 @@ class CredentialVaultTest {
         val vault = CredentialVault(dir)
         vault.save(credentials)
         val file = File(dir, "credentials.dat")
-        assertTrue(file.isFile)
         val windows = System.getProperty("os.name", "").lowercase().contains("win")
         if (windows) {
+            assertTrue(file.isFile)
             val raw = String(file.readBytes(), Charsets.ISO_8859_1)
             assertFalse(raw.contains("secret-lastfm-session-key"))
             assertFalse(raw.contains("secret-listenbrainz-token"))
             assertTrue(vault.description.contains("DPAPI"))
+        } else if (vault.description.contains("Keychain") || vault.description.contains("Secret Service")) {
+            assertFalse(file.exists(), "native OS keychain must not write the fallback file")
+        } else {
+            assertTrue(file.isFile)
         }
         val loaded = vault.load()
         assertEquals(credentials, loaded)
