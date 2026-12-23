@@ -111,6 +111,19 @@ class TimeshiftSpoolTest {
     @AfterEach
     void tearDown() throws Exception {
         stopped.set(true);
+        if (stream != null) {
+            OutputStream out;
+            synchronized (stream.lock) {
+                out = stream.active;
+                stream.active = null;
+            }
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
         server.stop(0);
         deleteRecursively(spoolDir);
         deleteRecursively(clipDir);

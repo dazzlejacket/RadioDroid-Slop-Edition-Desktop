@@ -3,6 +3,7 @@ name: Desktop macOS CI
 on:
   push:
     branches: [main, master, "desktop/**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -11,14 +12,21 @@ permissions:
 
 jobs:
   macos-build-and-test:
-    name: macOS (${{ matrix.os }})
+    name: macOS (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        # Current GitHub macOS runners (December 2026): macos-15 and
-        # macos-26 are arm64. The retired macos-13/14 labels are gone.
-        os: [macos-15, macos-26]
+        include:
+          - os: macos-15
+            label: Apple Silicon (arm64)
+            arch: arm64
+            rust_target: aarch64-apple-darwin
+          - os: macos-15-intel
+            label: Intel (x86_64)
+            arch: x64
+            rust_target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v4
 
@@ -31,19 +39,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Set up Rust (the SongRec fingerprint engine)
+      - name: Set up Rust (SongRec fingerprint engine)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin
+          targets: ${{ matrix.rust_target }}
 
       - name: Install VLC (bundled runtime source)
         run: |
           brew install --cask vlc
-          # VLC.app ships versioned dylibs and may keep libvlc.dylib as a symlink,
-          # so locate a real file by the libvlccore* pattern.
           LIB=$(find /Applications/VLC.app -name 'libvlccore*.dylib' -type f | head -n 1)
           if [ -z "$LIB" ]; then
-            echo "libvlc.dylib not found in /Applications/VLC.app" >&2
+            echo "libvlccore*.dylib not found in /Applications/VLC.app" >&2
             find /Applications/VLC.app -maxdepth 5 -type f | head -n 80
             exit 1
           fi
@@ -52,21 +58,22 @@ jobs:
           echo "RADIODROID_VLC_MAC_DIR=$VLC_SRC" >> "$GITHUB_ENV"
           echo "Runner architecture: $(uname -m); JDK architecture: $(java -XshowSettings:properties -version 2>&1 | grep 'os.arch' || true)"
           file "$LIB"
-          ls -la "$VLC_SRC" "$VLC_LIB_DIR" | head -n 60
 
-      - name: Build the SongRec fingerprint library (GPL-3.0+)
+      - name: Build SongRec fingerprint library (GPL-3.0+)
         run: |
-          cargo build --release --target aarch64-apple-darwin --manifest-path vendor/srm-songrecfp/Cargo.toml
-          cp vendor/srm-songrecfp/target/aarch64-apple-darwin/release/libsongrecfp.dylib core/src/main/resources/srm/libsongrecfp.dylib
-          shasum -a 256 vendor/srm-songrecfp/target/aarch64-apple-darwin/release/libsongrecfp.dylib
+          cargo build --release --target ${{ matrix.rust_target }} --manifest-path vendor/srm-songrecfp/Cargo.toml
+          mkdir -p core/src/main/resources/srm
+          cp vendor/srm-songrecfp/target/${{ matrix.rust_target }}/release/libsongrecfp.dylib core/src/main/resources/srm/libsongrecfp.dylib
+          file core/src/main/resources/srm/libsongrecfp.dylib
+          shasum -a 256 core/src/main/resources/srm/libsongrecfp.dylib
 
       - name: Unit tests
-        run: ./gradlew :core:test :composeApp:jvmTest --console=plain
+        run: ./gradlew :core:test :composeApp:jvmTest -PexcludeLocalSecrets=true --console=plain
 
       - name: Build .app and .dmg with bundled libVLC
-        run: ./gradlew :composeApp:createDistributable :composeApp:packageDmg --console=plain
+        run: ./gradlew :composeApp:createDistributable :composeApp:packageDmg -PexcludeLocalSecrets=true --console=plain
 
-      - name: Verify bundled VLC and SRM engine in the .app
+      - name: Verify bundled VLC and SRM engine in .app and stage .dmg
         run: |
           APP=$(find composeApp/build/compose/binaries/main/app -maxdepth 2 -name '*.app' -type d | head -n 1)
           test -n "$APP"
@@ -76,17 +83,16 @@ jobs:
           test -f "$APP/Contents/Resources/LICENCE"
           echo "Verified $APP"
           file "$APP/Contents/Resources/vlc/lib/libvlc.dylib"
-          find composeApp/build/compose/binaries/main/dmg -maxdepth 1 -type f -print
           DMG=$(find composeApp/build/compose/binaries/main/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
           test -n "$DMG"
-          shasum -a 256 "$DMG" | tee SHA256SUMS-macos.txt
           mkdir -p macos-artifacts
-          cp "$DMG" macos-artifacts/
-          cp SHA256SUMS-macos.txt macos-artifacts/
+          OUT_DMG="macos-artifacts/RadioDroid-1.0.0-macos-${{ matrix.arch }}.dmg"
+          cp "$DMG" "$OUT_DMG"
+          (cd macos-artifacts && shasum -a 256 "RadioDroid-1.0.0-macos-${{ matrix.arch }}.dmg" | tee "SHA256SUMS-macos-${{ matrix.arch }}.txt")
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RadioDroid-macOS-${{ matrix.os }}
+          name: RadioDroid-macOS-${{ matrix.arch }}
           path: macos-artifacts/*
           if-no-files-found: error

@@ -8,4 +8,13 @@ local.properties
 out/
 dist/
 *.log
+*.tmp
+*.rdbackup
+*.keystore
+*.jks
+credentials.dat
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
 vendor/srm-songrecfp/target/

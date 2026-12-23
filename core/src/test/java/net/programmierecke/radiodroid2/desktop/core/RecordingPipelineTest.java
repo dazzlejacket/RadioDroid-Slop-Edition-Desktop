@@ -141,18 +141,20 @@ class RecordingPipelineTest {
         frame[0] = (byte) 0xFF;
         frame[1] = (byte) 0xF1;
         frame[2] = (byte) 0x50;
+        AtomicBoolean serverStopped = new AtomicBoolean(false);
         com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
                 new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/endless", exchange -> {
             exchange.getResponseHeaders().add("Content-Type", "audio/aac");
             exchange.sendResponseHeaders(200, 0);
             try (var out = exchange.getResponseBody()) {
-                while (true) {
+                while (!serverStopped.get() && !Thread.currentThread().isInterrupted()) {
                     out.write(frame);
                     out.flush();
                     try {
                         Thread.sleep(10);
                     } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
                         break;
                     }
                 }
@@ -160,6 +162,10 @@ class RecordingPipelineTest {
             }
         });
         server.start();
+        OkHttpClient client = new OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .build();
         try {
             File dir = tempDir.resolve("rec2").toFile();
             CountDownLatch targetReady = new CountDownLatch(1);
@@ -187,7 +193,7 @@ class RecordingPipelineTest {
                     finished.countDown();
                 }
             };
-            StreamRecorder.Handle handle = StreamRecorder.start(new OkHttpClient(),
+            StreamRecorder.Handle handle = StreamRecorder.start(client,
                     "http://127.0.0.1:" + server.getAddress().getPort() + "/endless",
                     dir, "Partial Test", "AAC", listener);
             assertTrue(targetReady.await(5, TimeUnit.SECONDS));
@@ -200,7 +206,10 @@ class RecordingPipelineTest {
             assertTrue(target.get().length() > 0);
             assertTrue(message.get().contains("Stopped"));
         } finally {
+            serverStopped.set(true);
             server.stop(0);
+            client.dispatcher().executorService().shutdown();
+            client.connectionPool().evictAll();
         }
     }
 }

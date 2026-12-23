@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -43,6 +44,10 @@ kotlin {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    timeout.set(Duration.ofMinutes(5))
+    systemProperty("junit.jupiter.execution.timeout.mode", "enabled")
+    systemProperty("junit.jupiter.execution.timeout.default", "30 s")
+    systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
 }
 
 // Headless live verification harness against real Radio Browser / libVLC.
@@ -135,7 +140,7 @@ tasks.register("prepareBundledVlcMac") {
         }
         def stage = bundledVlcMacStage.get().asFile
         if (stage.exists()) stage.deleteDir()
-        def libDir = File(stage, "lib")
+        def libDir = new File(stage, "lib")
         libDir.mkdirs()
 
         def hasVlcLib = { File dir ->

@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 
 plugins {
@@ -18,23 +19,28 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 def generatedResources = layout.buildDirectory.dir("generated/build-config-resources")
+def excludeLocalSecrets = project.hasProperty("excludeLocalSecrets") &&
+        project.property("excludeLocalSecrets").toString().equalsIgnoreCase("true")
 
 def generateBuildConfigResources = tasks.register("generateBuildConfigResources") {
     def localPropsFile = rootProject.file("local.properties")
     def outDir = generatedResources
     inputs.files(localPropsFile)
+    inputs.property("excludeLocalSecrets", excludeLocalSecrets)
     outputs.dir(outDir)
     doLast {
         def props = new Properties()
-        if (localPropsFile.exists()) {
+        if (!excludeLocalSecrets && localPropsFile.exists()) {
             localPropsFile.withInputStream { props.load(it) }
         }
         def out = outDir.get().file("radiodroid-build.properties").asFile
         out.parentFile.mkdirs()
+        def sb = new StringBuilder()
         props.stringPropertyNames().findAll { it.startsWith("lastfm.") }.sort().each { key ->
             def value = props.getProperty(key, "").replace("\\", "\\\\").replace("\n", "\\n")
-            out.append("${key}=${value}\n", "UTF-8")
+            sb.append("${key}=${value}\n")
         }
+        out.setText(sb.toString(), "UTF-8")
     }
 }
 
@@ -60,4 +66,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Hard watchdogs to prevent runaway/spinning test workers.
+    timeout.set(Duration.ofMinutes(5))
+    systemProperty("junit.jupiter.execution.timeout.mode", "enabled")
+    systemProperty("junit.jupiter.execution.timeout.default", "30 s")
+    systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
 }
