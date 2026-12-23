@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-latest
             label: Apple Silicon (arm64)
             arch: arm64
             rust_target: aarch64-apple-darwin
