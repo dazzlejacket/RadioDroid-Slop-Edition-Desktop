@@ -718,3 +718,64 @@ ASCII; javac would otherwise read them with the charset of the host).
    the wrong file.
 4. macOS/Linux unverified (unchanged).
 5. No real Last.fm/ListenBrainz accounts were contacted.
+
+
+## 9. Favourite folders from what the stations say (2026-12-23)
+
+The Folders screen gained a **Create from...** button next to New
+folder: it files the favourites that are in no folder into folders
+built from the genres, the country or the language of the stations.
+The rules are the same plain class the Android build runs -
+`core/.../station/AutoFolders.java` is a word-for-word port of
+`radiodroid-modern`'s `station/AutoFolders.java` with an
+attribution header - and the same nine tests run on both sides
+(first tag wins, spelling variants merge, no empty folders, sorted
+proposals, deterministic folder ids, reuse of an existing root folder
+with the same name).
+
+Wiring: `UiActions.createFoldersFrom(axis)` (UiModels.kt),
+`DesktopBackend.createFoldersFrom` (reuses a root folder by
+`AutoFolders.nameKey`, assigns only unfiled favourites, saves both
+lists once), and the `Create from...` dropdown on FoldersScreen
+(Genre / Location / Language).
+
+### Verification
+
+`
+gradlew test :composeApp:compileKotlinJvm        (2026-12-23)
+BUILD SUCCESSFUL in 1m 4s
+core:      suites=29 tests=128 failures=0        (AutoFoldersTest 9/0)
+composeApp: suites=1 tests=3 failures=0
+
+gradlew :composeApp:packagePortableZip           (2026-12-23)
+RadioDroid-1.0.0-windows-x64-portable.zip 171,388,958 bytes
+`
+
+### Incident: the overnight test run
+
+The full `test` run started 2026-12-22 23:41 reached `:core:test`
+and hung: the test worker spun for about 13 hours (45,844 s CPU) and
+never finished; the completion message never arrived. The run was
+killed 2026-12-23. The binary results stream showed 17 of 29 classes
+finished before the hang. All 13 unfinished classes were run one by
+one - every one passed - and the full rerun was green in 1m 4s. The
+cause was not reproduced and is not claimed to be understood; the
+state is recorded here because a claim without a result is not a
+claim.
+
+### Not claimed
+
+* The desktop Folders screen was **not screenshotted** this session:
+  driving the Compose UI with synthetic input on this live desktop did
+  not work (see below), so the button was verified by compilation, the
+  shared planner tests and the backend action - not by a click-through.
+* The failed capture attempts are recorded honestly rather than
+  replaced: the app window was covered by 16 other visible windows and
+  was minimized twice during the run (the machine is in active use).
+  Posted window messages reached the message loop (a posted
+  WM_SYSCOMMAND minimized and restored the window), but posted and
+  injected mouse messages never changed the tab in either coordinate
+  space (the shell runs DPI-virtualized at 200% while the app reads
+  physical pixels), and the theme draws no hover feedback to calibrate
+  against. The archive-phase screenshots of the packaged app remain the
+  visual evidence for the desktop build.

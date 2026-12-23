@@ -371,6 +371,13 @@ data class UiState(
     val archiveDurationMs: Long = 0L
 )
 
+/** The facts a folder of a favourite can be built from. */
+enum class AutoFolderAxis(val label: String) {
+    GENRE("Genre"),
+    LOCATION("Location"),
+    LANGUAGE("Language")
+}
+
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
 interface UiActions {
     fun selectTab(tab: AppTab)
@@ -403,6 +410,8 @@ interface UiActions {
     fun clearStatus()
     fun selectFolder(folderId: String?)
     fun createFolder(name: String, parentId: String?)
+    /** Files the favourites that are in no folder into folders built from one of their facts. */
+    fun createFoldersFrom(axis: AutoFolderAxis)
     fun renameFolder(id: String, name: String)
     fun deleteFolder(id: String)
     fun moveStationToFolder(stationKey: String, folderId: String?)

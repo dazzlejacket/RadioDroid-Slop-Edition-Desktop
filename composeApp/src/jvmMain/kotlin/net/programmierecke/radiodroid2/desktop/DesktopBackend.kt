@@ -32,6 +32,7 @@ import net.programmierecke.radiodroid2.desktop.core.DesktopSettings
 import net.programmierecke.radiodroid2.desktop.core.DesktopStation
 import net.programmierecke.radiodroid2.desktop.core.FavoriteFolder
 import net.programmierecke.radiodroid2.desktop.core.FolderManager
+import net.programmierecke.radiodroid2.station.AutoFolders
 import net.programmierecke.radiodroid2.desktop.core.HistoryEntry
 import net.programmierecke.radiodroid2.desktop.core.IcyMetadataReader
 import net.programmierecke.radiodroid2.desktop.core.MetadataPipeline
@@ -2758,6 +2759,69 @@ class DesktopBackend : UiActions {
                 folders = foldersUi(),
                 folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
                 statusMessage = if (folderId == null) "Moved to top level" else "Moved to $folderName"
+            )
+        }
+    }
+
+    // --------------------------------------------------------- auto folders
+
+    override fun createFoldersFrom(axis: AutoFolderAxis) {
+        val facts = when (axis) {
+            AutoFolderAxis.GENRE -> AutoFolders.Axis.GENRE
+            AutoFolderAxis.LOCATION -> AutoFolders.Axis.LOCATION
+            AutoFolderAxis.LANGUAGE -> AutoFolders.Axis.LANGUAGE
+        }
+        val unfiled = favoriteStationsUi().filter { station ->
+            synchronized(foldersLock) { folderAssignments[station.key] } == null
+        }
+        val proposals = AutoFolders.plan(
+            unfiled.map { AutoFolders.Favourite(it.key, it.tags, it.country, it.language) },
+            facts
+        )
+        var createdFolders = 0
+        var filedStations = 0
+        synchronized(foldersLock) {
+            val rootsByName = HashMap<String, FavoriteFolder>()
+            for (folder in folders) {
+                if (folder.parentId == null) {
+                    val key = AutoFolders.nameKey(folder.name)
+                    if (!rootsByName.containsKey(key)) {
+                        rootsByName[key] = folder
+                    }
+                }
+            }
+            for (proposal in proposals) {
+                val key = AutoFolders.nameKey(proposal.name)
+                val existing = rootsByName[key]
+                val folderId = if (existing != null) {
+                    existing.id
+                } else {
+                    val created = FolderManager.create(folders, proposal.name, null) ?: continue
+                    rootsByName[key] = created
+                    createdFolders++
+                    created.id
+                }
+                for (uuid in proposal.uuids) {
+                    if (folderAssignments[uuid] == null) {
+                        FolderManager.assign(folderAssignments, uuid, folderId)
+                        filedStations++
+                    }
+                }
+            }
+            if (createdFolders > 0 || filedStations > 0) {
+                store.saveFolders(folders)
+                store.saveFolderAssignments(folderAssignments)
+            }
+        }
+        update {
+            it.copy(
+                folders = foldersUi(),
+                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
+                statusMessage = if (createdFolders == 0 && filedStations == 0) {
+                    "No favourite without a folder carries that value"
+                } else {
+                    "Created $createdFolders folders and filed $filedStations stations"
+                }
             )
         }
     }

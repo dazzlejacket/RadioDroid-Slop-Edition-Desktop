@@ -892,6 +892,24 @@ private fun FoldersScreen(state: UiState, actions: UiActions) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(plural(state.folders.size, "folder", "folders"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
+            var createFromOpen by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { createFromOpen = true }, shape = RoundedCornerShape(50)) {
+                    Text("Create from…")
+                }
+                DropdownMenu(expanded = createFromOpen, onDismissRequest = { createFromOpen = false }) {
+                    AutoFolderAxis.values().forEach { axis ->
+                        DropdownMenuItem(
+                            text = { Text(axis.label) },
+                            onClick = {
+                                createFromOpen = false
+                                actions.createFoldersFrom(axis)
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { createOpen = true }, shape = RoundedCornerShape(50)) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
