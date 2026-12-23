@@ -38,8 +38,23 @@ class VlcAudioPlayer(private val listener: Listener) {
         private set
     var initializationError: String? = null
         private set
+    var initializationDiagnostics: String = ""
+        private set
     var backendDescription: String = "VLCJ / libVLC"
         private set
+
+    private interface PosixLibC : com.sun.jna.Library {
+        fun setenv(name: String, value: String, overwrite: Int): Int
+        companion object {
+            val INSTANCE: PosixLibC? by lazy {
+                try {
+                    com.sun.jna.Native.load("c", PosixLibC::class.java)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }
+    }
 
     private val eventListener = object : MediaPlayerEventAdapter() {
         override fun opening(mediaPlayer: MediaPlayer) = emitState(VlcState.CONNECTING)
@@ -70,16 +85,25 @@ class VlcAudioPlayer(private val listener: Listener) {
 
     fun initialize(): Boolean {
         if (factory != null) return true
+        val diag = StringBuilder()
+        diag.appendLine("VLC native initialization diagnostics:")
+        diag.appendLine("  os.name=${System.getProperty("os.name")} os.arch=${System.getProperty("os.arch")} java.version=${System.getProperty("java.version")}")
+        diag.appendLine("  java.home=${System.getProperty("java.home")}")
+        diag.appendLine("  user.dir=${System.getProperty("user.dir")}")
+        diag.appendLine("  compose.application.resources.dir=${System.getProperty("compose.application.resources.dir", "<unset>")}")
+        try {
+            ProcessHandle.current().info().command().ifPresent { cmd ->
+                diag.appendLine("  process.command=$cmd")
+            }
+        } catch (_: Throwable) {
+        }
         return try {
-            val bundled = findBundledVlc()
-            if (bundled != null) {
-                // Make sure the plugin directory can be found next to the
-                // bundled library even when the app is launched from Finder
-                // with an arbitrary working directory: libvlccore resolves
-                // "plugins" relative to the library path (Windows/Linux) or
-                // "../plugins" (VLC.app lib/ + plugins/ layout on macOS).
-                val bundledHome = bundled.parentFile ?: bundled
-                System.setProperty("VLC_HOME", bundledHome.absolutePath)
+            val searched = mutableListOf<String>()
+            val bundled = findBundledVlc(searched)
+            diag.appendLine("  bundled.found=${bundled?.absolutePath ?: "<none>"}")
+            if (bundled == null) {
+                diag.appendLine("  searched.candidates (${searched.size}):")
+                searched.take(25).forEach { diag.appendLine("    - $it") }
             }
             val args = mutableListOf(
                 "--no-video",
@@ -91,30 +115,69 @@ class VlcAudioPlayer(private val listener: Listener) {
             var discovered = false
             var discovery: NativeDiscovery? = null
             if (bundled != null) {
-                // Configure bundled libVLC before ANY JNA/VLCJ class loads the
-                // native library. NativeDiscovery itself calls libvlc_new(), so
-                // it must not run when a bundled runtime is present (otherwise
-                // a system VLC would be loaded first and win).
                 val libraryDir = bundled.absolutePath
+                val bundledHome = if (bundled.name.equals("lib", ignoreCase = true) && bundled.parentFile != null) {
+                    bundled.parentFile
+                } else {
+                    bundled
+                }
+                System.setProperty("VLC_HOME", bundledHome.absolutePath)
+                val pluginsDir = listOf(
+                    File(bundled, "plugins"),
+                    File(bundledHome, "plugins")
+                ).firstOrNull { it.isDirectory }
+                diag.appendLine("  bundled.home=${bundledHome.absolutePath}")
+                diag.appendLine("  bundled.plugins=${pluginsDir?.absolutePath ?: "<missing>"} (entries=${pluginsDir?.listFiles()?.size ?: 0})")
+                val dylibs = bundled.listFiles()?.map { it.name }?.sorted()?.take(20) ?: emptyList()
+                diag.appendLine("  bundled.files=$dylibs")
+
+                // On macOS/Linux, libvlccore reads POSIX getenv("VLC_PLUGIN_PATH")
+                // (Java System.setProperty is invisible to native C code).
+                if (!isWindows() && pluginsDir != null) {
+                    val rc = try {
+                        PosixLibC.INSTANCE?.setenv("VLC_PLUGIN_PATH", pluginsDir.absolutePath, 1) ?: -1
+                    } catch (e: Throwable) {
+                        diag.appendLine("  setenv(VLC_PLUGIN_PATH) threw: $e")
+                        -1
+                    }
+                    diag.appendLine("  setenv(VLC_PLUGIN_PATH)=rc:$rc")
+                }
+
+                // Configure bundled libVLC + libvlccore before ANY JNA/VLCJ class loads
+                // the native library. NativeDiscovery itself calls libvlc_new(), so it
+                // must not run when a bundled runtime is present.
                 val previous = System.getProperty("jna.library.path", "")
                 val combined = if (previous.isNullOrBlank()) libraryDir else libraryDir + File.pathSeparator + previous
                 System.setProperty("jna.library.path", combined)
-                try {
-                    com.sun.jna.NativeLibrary.addSearchPath(
-                        uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil.getLibVlcLibraryName(),
-                        libraryDir
-                    )
-                } catch (_: Throwable) {
+                diag.appendLine("  jna.library.path=$combined")
+                val vlcLibName = uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil.getLibVlcLibraryName()
+                val coreLibName = uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil.getLibVlcCoreLibraryName()
+                com.sun.jna.NativeLibrary.addSearchPath(vlcLibName, libraryDir)
+                com.sun.jna.NativeLibrary.addSearchPath(coreLibName, libraryDir)
+
+                // On macOS, preload libvlccore from the bundled directory BEFORE libvlc
+                // so dyld resolves @loader_path/@rpath references cleanly inside the .app.
+                if (isMac()) {
+                    try {
+                        val coreFile = File(bundled, "libvlccore.dylib")
+                        if (coreFile.isFile) {
+                            System.load(coreFile.absolutePath)
+                            diag.appendLine("  preloaded=${coreFile.absolutePath}")
+                        }
+                        com.sun.jna.NativeLibrary.getInstance(coreLibName)
+                        diag.appendLine("  jna.preloaded=$coreLibName")
+                    } catch (preloadErr: Throwable) {
+                        diag.appendLine("  preload warning: ${preloadErr.javaClass.name}: ${preloadErr.message}")
+                    }
                 }
-                // libVLC 3 locates the "plugins" directory next to
-                // libvlccore.dll automatically; the old --plugin-path option
-                // was removed and only prints a warning.
             } else {
                 val nativeDiscovery = NativeDiscovery()
                 discovery = nativeDiscovery
                 discovered = nativeDiscovery.discover()
+                diag.appendLine("  system.discovery=$discovered path=${nativeDiscovery.discoveredPath()}")
                 if (!discovered) {
-                    initializationError = "VLC was not found. Install VLC 64-bit or use the packaged app with bundled VLC."
+                    initializationError = "Audio engine (VLC) was not found. Reinstall RadioDroid or install VLC 64-bit."
+                    initializationDiagnostics = diag.toString()
                     available = false
                     return false
                 }
@@ -133,37 +196,63 @@ class VlcAudioPlayer(private val listener: Listener) {
             } else {
                 "VLCJ / libVLC"
             }
+            diag.appendLine("  status=OK backend=$backendDescription")
+            initializationDiagnostics = diag.toString()
             true
         } catch (failure: Throwable) {
-            initializationError = "VLC could not be initialized: ${failure.javaClass.simpleName}"
+            val sw = java.io.StringWriter()
+            failure.printStackTrace(java.io.PrintWriter(sw))
+            diag.appendLine("  status=FAILED exception=${failure.javaClass.name}: ${failure.message}")
+            diag.appendLine(sw.toString())
+            initializationDiagnostics = diag.toString()
+            val detail = failure.message?.lineSequence()?.firstOrNull()?.take(180)?.takeIf { it.isNotBlank() }
+            initializationError = if (detail != null) {
+                "Audio engine failed to initialize (${failure.javaClass.simpleName}: $detail). See Troubleshooting → Show log for full details."
+            } else {
+                "Audio engine failed to initialize (${failure.javaClass.simpleName}). See Troubleshooting → Show log for full details."
+            }
             available = false
             false
         }
     }
 
-    private fun findBundledVlc(): File? {
-        val candidates = mutableListOf<File>()
+    private fun findBundledVlc(searchedOut: MutableList<String>? = null): File? {
+        val candidates = linkedSetOf<File>()
         System.getProperty("radiodroid.vlc.path")?.takeIf { it.isNotBlank() }?.let { candidates.add(File(it)) }
         System.getenv("VLC_HOME")?.takeIf { it.isNotBlank() }?.let { candidates.add(File(it)) }
         System.getenv("RADIODROID_VLC_DIR")?.takeIf { it.isNotBlank() }?.let { candidates.add(File(it)) }
+
+        // Most reliable for jpackage macOS .app (Contents/MacOS/RadioDroid) and Windows .exe:
+        try {
+            ProcessHandle.current().info().command().ifPresent { cmd ->
+                var dir: File? = File(cmd).parentFile
+                repeat(4) {
+                    if (dir != null) {
+                        candidates.add(File(dir, "vlc"))
+                        candidates.add(File(dir, "Resources/vlc"))
+                        candidates.add(File(dir, "Contents/Resources/vlc"))
+                        dir = dir.parentFile
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
         val appDir = File(System.getProperty("user.dir", "."))
         candidates.add(File(appDir, "vlc"))
         candidates.add(File(appDir, "runtime/vlc"))
-        // Compose desktop image layout: <app>/app/RadioDroid and <app>/runtime/...
-        // Windows portable image; macOS .app bundle uses Contents/Resources.
         candidates.add(File(appDir.parentFile ?: appDir, "vlc"))
         candidates.add(File(appDir.parentFile ?: appDir, "runtime/vlc"))
+
         System.getProperty("compose.application.resources.dir")?.takeIf { it.isNotBlank() }?.let { resources ->
-            val res = File(resources)
-            // macOS: RadioDroid.app/Contents/Resources/vlc[/lib]
-            candidates.add(File(res, "vlc"))
-            val contents = res.parentFile
-            if (contents != null) {
-                candidates.add(File(contents, "vlc"))
-                candidates.add(File(contents, "MacOS/vlc"))
-                candidates.add(File(contents, "Resources/vlc"))
-                val imageDir = contents.parentFile
-                if (imageDir != null) candidates.add(File(imageDir, "vlc"))
+            var dir: File? = File(resources)
+            repeat(5) {
+                if (dir != null) {
+                    candidates.add(File(dir, "vlc"))
+                    candidates.add(File(dir, "Resources/vlc"))
+                    candidates.add(File(dir, "Contents/Resources/vlc"))
+                    dir = dir.parentFile
+                }
             }
         }
         try {
@@ -174,6 +263,7 @@ class VlcAudioPlayer(private val listener: Listener) {
                 repeat(5) {
                     if (dir != null) {
                         candidates.add(File(dir, "vlc"))
+                        candidates.add(File(dir, "Resources/vlc"))
                         candidates.add(File(dir, "Contents/Resources/vlc"))
                         dir = dir.parentFile
                     }
@@ -191,6 +281,7 @@ class VlcAudioPlayer(private val listener: Listener) {
         for (candidate in candidates) {
             for (dir in listOf(candidate, File(candidate, "lib"), File(candidate, "lib/x86_64-linux-gnu"),
                 File(candidate, "lib/aarch64-linux-gnu"))) {
+                searchedOut?.add(File(dir, libraryName).absolutePath)
                 if (File(dir, libraryName).isFile) return dir
             }
         }

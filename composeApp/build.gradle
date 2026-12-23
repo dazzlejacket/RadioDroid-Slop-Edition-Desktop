@@ -73,14 +73,17 @@ compose.desktop {
             modules("java.desktop", "java.logging", "java.xml", "java.naming", "jdk.unsupported")
             macOS {
                 bundleID = "net.programmierecke.radiodroid2.desktop"
+                iconFile.set(project.file("icons/radiodroid.icns"))
             }
             windows {
                 menuGroup = "RadioDroid"
                 shortcut = true
                 upgradeUuid = "4f607991-8a15-49b7-9a39-957281102b59"
+                iconFile.set(project.file("icons/radiodroid.ico"))
             }
             linux {
                 menuGroup = "AudioVideo;Audio;Player"
+                iconFile.set(project.file("icons/radiodroid.png"))
             }
         }
     }
@@ -157,7 +160,7 @@ tasks.register("prepareBundledVlcMac") {
         }
         copy {
             from(libSrc) {
-                include("libvlc*.dylib", "libvlccore*.dylib")
+                include("*.dylib")
                 include("COPYING*", "AUTHORS*", "README*", "THANKS*")
             }
             into(libDir)

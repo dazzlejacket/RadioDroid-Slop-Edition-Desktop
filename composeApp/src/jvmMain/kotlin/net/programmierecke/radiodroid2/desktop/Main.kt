@@ -10,7 +10,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import java.awt.Dimension
+import java.awt.Taskbar
+import javax.imageio.ImageIO
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,13 +44,29 @@ fun main(args: Array<String>) {
         parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
         exitProcess(HeadlessRecorder.run(headlessUid))
     }
+    if (args.contains("--verify-bundle")) {
+        exitProcess(runBundleSelfTest(requireLastFm = args.contains("--require-lastfm")))
+    }
     parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
+    val appIconImage = loadAppIconImage()
+    try {
+        if (appIconImage != null && Taskbar.isTaskbarSupported()) {
+            val taskbar = Taskbar.getTaskbar()
+            if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                taskbar.iconImage = appIconImage
+            }
+        }
+    } catch (_: Throwable) {
+    }
     application {
     val backend = remember { DesktopBackend() }
     val state by backend.state.collectAsState()
     var mainVisible by remember { mutableStateOf(true) }
     val traySupported = try { java.awt.SystemTray.isSupported() } catch (_: Throwable) { false }
-    val icon = rememberVectorPainter(Icons.Filled.Radio)
+    val fallbackIcon = rememberVectorPainter(Icons.Filled.Radio)
+    val icon = remember(appIconImage) {
+        if (appIconImage != null) BitmapPainter(appIconImage.toComposeImageBitmap()) else fallbackIcon
+    }
     val trayState = rememberTrayState()
 
     fun quit() {
@@ -117,6 +139,9 @@ fun main(args: Array<String>) {
         icon = icon,
         onPreviewKeyEvent = keyHandler
     ) {
+        LaunchedEffect(window) {
+            window.minimumSize = Dimension(900, 620)
+        }
         MenuBar {
             Menu("File") {
                 Item("Export backup...", onClick = { backend.exportBackup() })
@@ -193,6 +218,47 @@ fun main(args: Array<String>) {
         }
     }
     }
+}
+
+private fun loadAppIconImage(): java.awt.image.BufferedImage? {
+    return try {
+        val stream = DesktopBackend::class.java.getResourceAsStream("/radiodroid-icon.png") ?: return null
+        stream.use { ImageIO.read(it) }
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private fun runBundleSelfTest(requireLastFm: Boolean): Int {
+    println("=== RadioDroid Desktop Bundle Self-Test ===")
+    val player = VlcAudioPlayer(object : VlcAudioPlayer.Listener {
+        override fun onVlcState(generation: Long, state: VlcAudioPlayer.VlcState) {}
+        override fun onVlcError(generation: Long, message: String) {}
+        override fun onVlcTime(generation: Long, positionMs: Long) {}
+    })
+    val vlcOk = player.initialize()
+    println(player.initializationDiagnostics)
+    println("vlc.available=$vlcOk backend='${player.backendDescription}' error=${player.initializationError}")
+    player.release()
+    val hasLastFmKey = net.programmierecke.radiodroid2.desktop.core.DesktopBuildConfig.lastFmApiKey().isNotBlank()
+    val hasLastFmSecret = net.programmierecke.radiodroid2.desktop.core.DesktopBuildConfig.lastFmApiSecret().isNotBlank()
+    println("lastfm.configured=${hasLastFmKey && hasLastFmSecret} (keyPresent=$hasLastFmKey secretPresent=$hasLastFmSecret)")
+    val iconPresent = loadAppIconImage() != null
+    println("app.iconPresent=$iconPresent")
+    if (!vlcOk) {
+        System.err.println("SELF-TEST FAILED: VLC failed to initialize.")
+        return 1
+    }
+    if (!iconPresent) {
+        System.err.println("SELF-TEST FAILED: radiodroid-icon.png resource missing.")
+        return 1
+    }
+    if (requireLastFm && (!hasLastFmKey || !hasLastFmSecret)) {
+        System.err.println("SELF-TEST FAILED: Required Last.fm API credentials are missing from bundle.")
+        return 1
+    }
+    println("=== Bundle Self-Test PASSED ===")
+    return 0
 }
 
 private fun parseHeadlessUid(args: Array<String>): Int? {

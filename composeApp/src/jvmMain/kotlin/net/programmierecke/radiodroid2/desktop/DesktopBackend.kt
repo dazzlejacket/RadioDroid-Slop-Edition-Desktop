@@ -372,6 +372,7 @@ class DesktopBackend : UiActions {
             settings.equalizerEnabled, settings.equalizerPreamp,
             net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.decode(settings.equalizerLevels).toList()
         )
+        recordNativeInitDiagnostics(vlcOk)
 
         _state.value = UiState(
             stationsLoading = false,
@@ -1336,7 +1337,7 @@ class DesktopBackend : UiActions {
 
     override fun shareDiagnostics() {
         val chooser = JFileChooser()
-        chooser.dialogTitle = "Save the log"
+        chooser.dialogTitle = "Save diagnostic log"
         chooser.fileFilter = FileNameExtensionFilter("Log file (*.txt)", "txt")
         chooser.selectedFile = File("radiodroid-log.txt")
         if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return
@@ -1345,12 +1346,46 @@ class DesktopBackend : UiActions {
             target = target.parentFile?.let { File(it, target.name + ".txt") } ?: File(target.name + ".txt")
         }
         try {
-            target.writeText(diagnostics.shareText())
-            update { it.copy(statusMessage = "The log was saved to ${target.name}") }
+            val combined = buildString {
+                if (vlc.initializationDiagnostics.isNotBlank()) {
+                    appendLine(vlc.initializationDiagnostics.trimEnd())
+                    appendLine()
+                }
+                append(diagnostics.shareText())
+            }
+            target.writeText(combined)
+            update { it.copy(statusMessage = "Diagnostic log saved to ${target.name}") }
         } catch (failure: Throwable) {
             update {
-                it.copy(statusMessage = "The log could not be saved: " +
+                it.copy(statusMessage = "Diagnostic log could not be saved: " +
                     (failure.message ?: failure.javaClass.simpleName))
+            }
+        }
+    }
+
+    private fun recordNativeInitDiagnostics(vlcOk: Boolean) {
+        val severity = if (vlcOk) {
+            net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.INFO
+        } else {
+            net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.ERROR
+        }
+        val text = vlc.initializationDiagnostics
+        if (text.isNotBlank()) {
+            text.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                diagnostics.log(severity, "AudioEngine", line)
+            }
+            try {
+                val logDir = File(DesktopBuildConfig.dataDirectory(), "logs")
+                logDir.mkdirs()
+                val logFile = File(logDir, "radiodroid.log")
+                if (logFile.isFile && logFile.length() > 2 * 1024 * 1024L) {
+                    val prev = File(logDir, "radiodroid.log.1")
+                    if (prev.exists()) prev.delete()
+                    logFile.renameTo(prev)
+                }
+                val stamp = java.time.Instant.now().toString()
+                logFile.appendText("[$stamp] AudioEngine init (ok=$vlcOk)\n$text\n")
+            } catch (_: Throwable) {
             }
         }
     }
@@ -2049,7 +2084,7 @@ class DesktopBackend : UiActions {
         val apiKey = DesktopBuildConfig.lastFmApiKey()
         val apiSecret = DesktopBuildConfig.lastFmApiSecret()
         if (apiKey.isBlank() || apiSecret.isBlank()) {
-            iconNoteLfm = "Last.fm API key is not configured in this build."
+            iconNoteLfm = "Last.fm sign-in is unavailable in this build."
             update { it.copy(auth = authUi()) }
             return
         }

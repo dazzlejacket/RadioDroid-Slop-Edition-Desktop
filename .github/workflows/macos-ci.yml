@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      require_lastfm:
+        description: 'Fail build if LASTFM_API_KEY / LASTFM_API_SECRET secrets are missing'
+        required: false
+        default: 'true'
 
 permissions:
   contents: read
@@ -29,6 +34,28 @@ jobs:
             rust_target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check Last.fm release credentials
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+        run: |
+          REQUIRE_CREDS="false"
+          if [[ "${GITHUB_REF}" == "refs/heads/main" ]] || [[ "${GITHUB_REF}" == refs/tags/v* ]] || [[ "${{ github.event.inputs.require_lastfm }}" == "true" ]]; then
+            REQUIRE_CREDS="true"
+          fi
+          echo "REQUIRE_LASTFM_CREDENTIALS=${REQUIRE_CREDS}" >> "$GITHUB_ENV"
+          if [ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_API_SECRET" ]; then
+            echo "Last.fm secrets present (values redacted)."
+            echo "HAS_LASTFM_SECRETS=true" >> "$GITHUB_ENV"
+          else
+            echo "Last.fm secrets NOT configured on this repository."
+            echo "HAS_LASTFM_SECRETS=false" >> "$GITHUB_ENV"
+            if [ "$REQUIRE_CREDS" = "true" ]; then
+              echo "::error::LASTFM_API_KEY and LASTFM_API_SECRET repository secrets are required for release builds."
+              exit 1
+            fi
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -58,6 +85,7 @@ jobs:
           echo "RADIODROID_VLC_MAC_DIR=$VLC_SRC" >> "$GITHUB_ENV"
           echo "Runner architecture: $(uname -m); JDK architecture: $(java -XshowSettings:properties -version 2>&1 | grep 'os.arch' || true)"
           file "$LIB"
+          otool -L "$LIB"
 
       - name: Build SongRec fingerprint library (GPL-3.0+)
         run: |
@@ -68,25 +96,57 @@ jobs:
           shasum -a 256 core/src/main/resources/srm/libsongrecfp.dylib
 
       - name: Unit tests
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
           chmod +x ./gradlew
           ./gradlew :core:test :composeApp:jvmTest -PexcludeLocalSecrets=true --console=plain
 
-      - name: Build .app and .dmg with bundled libVLC
-        run: ./gradlew :composeApp:createDistributable :composeApp:packageDmg -PexcludeLocalSecrets=true --console=plain
-
-      - name: Verify bundled VLC and SRM engine in .app and stage .dmg
+      - name: Build .app and .dmg with bundled libVLC and RadioDroid icon
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
-          APP=$(find composeApp/build/compose/binaries/main/app -maxdepth 2 -name '*.app' -type d | head -n 1)
-          test -n "$APP"
-          test -f "$APP/Contents/Resources/vlc/lib/libvlc.dylib"
-          test -f "$APP/Contents/Resources/vlc/lib/libvlccore.dylib"
-          test -d "$APP/Contents/Resources/vlc/plugins"
-          test -f "$APP/Contents/Resources/LICENCE"
-          echo "Verified $APP"
-          file "$APP/Contents/Resources/vlc/lib/libvlc.dylib"
+          ./gradlew :composeApp:createDistributable :composeApp:packageDmg \
+            -PexcludeLocalSecrets=true \
+            -PrequireLastFmCredentials=${REQUIRE_LASTFM_CREDENTIALS} \
+            --console=plain
+
+      - name: Mount DMG, verify icon/dylibs, and run installed .app VLC self-test
+        run: |
           DMG=$(find composeApp/build/compose/binaries/main/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
           test -n "$DMG"
+          MOUNT_DIR=$(mktemp -d)
+          INSTALL_DIR=$(mktemp -d)
+          hdiutil attach "$DMG" -mountpoint "$MOUNT_DIR" -nobrowse -readonly
+          APP_IN_DMG=$(find "$MOUNT_DIR" -maxdepth 2 -name '*.app' -type d | head -n 1)
+          test -n "$APP_IN_DMG"
+          cp -R "$APP_IN_DMG" "$INSTALL_DIR/RadioDroid.app"
+          hdiutil detach "$MOUNT_DIR" -force
+
+          INSTALLED="$INSTALL_DIR/RadioDroid.app"
+          test -f "$INSTALLED/Contents/Resources/RadioDroid.icns"
+          file "$INSTALLED/Contents/Resources/RadioDroid.icns"
+          grep -q "RadioDroid.icns" "$INSTALLED/Contents/Info.plist"
+          test -f "$INSTALLED/Contents/Resources/vlc/lib/libvlc.dylib"
+          test -f "$INSTALLED/Contents/Resources/vlc/lib/libvlccore.dylib"
+          test -d "$INSTALLED/Contents/Resources/vlc/plugins"
+          test -f "$INSTALLED/Contents/Resources/LICENCE"
+
+          echo "--- Mach-O architecture and linkage ---"
+          file "$INSTALLED/Contents/Resources/vlc/lib/libvlc.dylib"
+          file "$INSTALLED/Contents/Resources/vlc/lib/libvlccore.dylib"
+          otool -L "$INSTALLED/Contents/Resources/vlc/lib/libvlc.dylib"
+          otool -L "$INSTALLED/Contents/Resources/vlc/lib/libvlccore.dylib"
+
+          echo "--- Running installed RadioDroid.app --verify-bundle ---"
+          EXTRA_ARGS=""
+          if [ "$REQUIRE_LASTFM_CREDENTIALS" = "true" ]; then
+            EXTRA_ARGS="--require-lastfm"
+          fi
+          "$INSTALLED/Contents/MacOS/RadioDroid" --verify-bundle $EXTRA_ARGS
+
           mkdir -p macos-artifacts
           OUT_DMG="macos-artifacts/RadioDroid-1.0.0-macos-${{ matrix.arch }}.dmg"
           cp "$DMG" "$OUT_DMG"

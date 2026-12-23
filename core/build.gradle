@@ -21,17 +21,39 @@ tasks.withType(JavaCompile).configureEach {
 def generatedResources = layout.buildDirectory.dir("generated/build-config-resources")
 def excludeLocalSecrets = project.hasProperty("excludeLocalSecrets") &&
         project.property("excludeLocalSecrets").toString().equalsIgnoreCase("true")
+def requireLastFmCredentials = project.hasProperty("requireLastFmCredentials") &&
+        project.property("requireLastFmCredentials").toString().equalsIgnoreCase("true")
 
 def generateBuildConfigResources = tasks.register("generateBuildConfigResources") {
     def localPropsFile = rootProject.file("local.properties")
     def outDir = generatedResources
+    def envApiKey = (System.getenv("LASTFM_API_KEY") ?: project.findProperty("LASTFM_API_KEY")?.toString() ?: "").trim()
+    def envApiSecret = (System.getenv("LASTFM_API_SECRET") ?: project.findProperty("LASTFM_API_SECRET")?.toString() ?: "").trim()
     inputs.files(localPropsFile)
     inputs.property("excludeLocalSecrets", excludeLocalSecrets)
+    inputs.property("requireLastFmCredentials", requireLastFmCredentials)
+    inputs.property("hasEnvLastFmKey", !envApiKey.isEmpty())
+    inputs.property("hasEnvLastFmSecret", !envApiSecret.isEmpty())
     outputs.dir(outDir)
     doLast {
         def props = new Properties()
         if (!excludeLocalSecrets && localPropsFile.exists()) {
             localPropsFile.withInputStream { props.load(it) }
+        }
+        // Environment / GitHub Actions secrets always take precedence over local.properties.
+        if (!envApiKey.isEmpty()) {
+            props.setProperty("lastfm.api.key", envApiKey)
+        }
+        if (!envApiSecret.isEmpty()) {
+            props.setProperty("lastfm.api.secret", envApiSecret)
+        }
+        def resolvedKey = props.getProperty("lastfm.api.key", "").trim()
+        def resolvedSecret = props.getProperty("lastfm.api.secret", "").trim()
+        if (requireLastFmCredentials && (resolvedKey.isEmpty() || resolvedSecret.isEmpty())) {
+            throw new GradleException(
+                    "Release build requires LASTFM_API_KEY and LASTFM_API_SECRET " +
+                    "(set via GitHub Actions secrets or environment variables)."
+            )
         }
         def out = outDir.get().file("radiodroid-build.properties").asFile
         out.parentFile.mkdirs()
