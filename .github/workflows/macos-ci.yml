@@ -68,7 +68,9 @@ jobs:
           shasum -a 256 core/src/main/resources/srm/libsongrecfp.dylib
 
       - name: Unit tests
-        run: ./gradlew :core:test :composeApp:jvmTest -PexcludeLocalSecrets=true --console=plain
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :core:test :composeApp:jvmTest -PexcludeLocalSecrets=true --console=plain
 
       - name: Build .app and .dmg with bundled libVLC
         run: ./gradlew :composeApp:createDistributable :composeApp:packageDmg -PexcludeLocalSecrets=true --console=plain
