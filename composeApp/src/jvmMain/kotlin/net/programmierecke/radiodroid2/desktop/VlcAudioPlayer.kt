@@ -248,6 +248,32 @@ class VlcAudioPlayer(private val listener: Listener) {
         }
     }
 
+    /** The place of the playback inside the media, in milliseconds (0 when unknown). */
+    fun positionMs(): Long {
+        return try {
+            player?.status()?.time() ?: 0L
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    /** The length of the media, in milliseconds (0 when unknown). */
+    fun durationMs(): Long {
+        return try {
+            player?.status()?.length() ?: 0L
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    /** Goes to a place inside the media, in milliseconds. */
+    fun seekToMs(positionMs: Long) {
+        try {
+            player?.controls()?.setTime(positionMs.coerceAtLeast(0L))
+        } catch (_: Throwable) {
+        }
+    }
+
     fun stop() {
         currentGeneration.set(0)
         try {
@@ -408,6 +434,9 @@ class VlcAudioPlayer(private val listener: Listener) {
     /** How many PCM chunks the recognition callback received (diagnostics). */
     private val srmChunks = java.util.concurrent.atomic.AtomicLong(0)
 
+    /** How many samples the recognition callback received in total (diagnostics). */
+    private val srmSampleTotal = java.util.concurrent.atomic.AtomicLong(0)
+
     /** Its own libVLC instance with the amem audio output forced. */
     private var srmFactory: MediaPlayerFactory? = null
 
@@ -418,9 +447,10 @@ class VlcAudioPlayer(private val listener: Listener) {
     fun srmListenerState(): String {
         val p = srmPlayer ?: return "none"
         return try {
-            "amem=$srmOutputOk chunks=${srmChunks.get()} " + p.media().info().state().toString()
+            "amem=$srmOutputOk chunks=${srmChunks.get()} fed=${srmSampleTotal.get()} " +
+                p.media().info().state().toString()
         } catch (_: Throwable) {
-            "amem=$srmOutputOk chunks=${srmChunks.get()} unknown"
+            "amem=$srmOutputOk chunks=${srmChunks.get()} fed=${srmSampleTotal.get()} unknown"
         }
     }
 
@@ -453,13 +483,23 @@ class VlcAudioPlayer(private val listener: Listener) {
                 false
             }
             listenerPlayer.audio().callback("S16N", sampleRate, 1,
-                object : DefaultAudioCallbackAdapter(4096) {
+                // The block size of the adapter is the number of bytes of one
+                // sample of the format above - S16N mono is two bytes a
+                // sample. A larger number makes the adapter read past the end
+                // of the native buffer on every chunk (JNA "Invalid memory
+                // access"), so onPlay never runs and the tap stays empty.
+                object : DefaultAudioCallbackAdapter(2) {
                     override fun onPlay(mediaPlayer: MediaPlayer?, data: ByteArray?, dataSize: Int, pts: Long) {
-                        if (data == null || dataSize < 2) return
+                        // `dataSize` of the vlcj callback is the sample
+                        // count of the format above; the byte length of the
+                        // buffer is data.size, and reading only half of it
+                        // halves the sample rate the fingerprinter sees.
+                        if (data == null || data.size < 2) return
                         srmChunks.incrementAndGet()
-                        val samples = ShortArray(dataSize / 2)
-                        ByteBuffer.wrap(data, 0, dataSize - dataSize % 2)
+                        val samples = ShortArray(data.size / 2)
+                        ByteBuffer.wrap(data, 0, data.size - data.size % 2)
                             .order(ByteOrder.nativeOrder()).asShortBuffer().get(samples)
+                        srmSampleTotal.addAndGet(samples.size.toLong())
                         srmTap.feed(samples, 0, samples.size)
                     }
                 })
@@ -495,6 +535,7 @@ class VlcAudioPlayer(private val listener: Listener) {
         }
         srmFactory = null
         srmChunks.set(0)
+        srmSampleTotal.set(0)
         srmOutputOk = false
         srmTap.cancel()
     }

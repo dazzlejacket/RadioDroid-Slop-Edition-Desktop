@@ -34,6 +34,14 @@ public final class SrmProvider {
         this.client = client;
     }
 
+    /**
+     * Why the last answer was not accepted — "", "ok" or one of
+     * "no-track", "no-matches", "match-count", "offset", "skew". The
+     * diagnostic tells a signature that the catalogue does not know from
+     * one that the answer of the service rejects for another reason.
+     */
+    public volatile String lastReject = "";
+
     public void cancel() {
         cancelled = true;
         Call call = inFlight;
@@ -79,26 +87,64 @@ public final class SrmProvider {
                 throw new IOException("SRM provider unavailable");
             }
             if (payload.source().request(512 * 1024 + 1)) throw new IOException("SRM response too large");
-            return parse(new JSONObject(payload.string()));
+            return parseRecorded(new JSONObject(payload.string()));
         } finally {
             inFlight = null;
         }
     }
 
+    /** Parses the answer and keeps why it was not accepted, for the log. */
+    private SrmConfirmation.Match parseRecorded(JSONObject response) {
+        String[] reason = new String[1];
+        SrmConfirmation.Match match = parse(response, reason);
+        lastReject = reason[0] == null ? "" : reason[0];
+        return match;
+    }
+
+    /** Parses one answer of the service; the reason goes into reason[0]. */
     static SrmConfirmation.Match parse(JSONObject response) {
+        return parse(response, new String[1]);
+    }
+
+    static SrmConfirmation.Match parse(JSONObject response, String[] reason) {
         JSONObject track = response.optJSONObject("track");
         JSONArray matches = response.optJSONArray("matches");
-        if (track == null || matches == null || matches.length() != 1) return null;
+        if (track == null) {
+            reason[0] = "no-track";
+            return null;
+        }
+        if (matches == null) {
+            reason[0] = "no-matches";
+            return null;
+        }
+        if (matches.length() != 1) {
+            reason[0] = "match-count:" + matches.length();
+            return null;
+        }
         JSONObject match = matches.optJSONObject(0);
-        if (match == null) return null;
+        if (match == null) {
+            reason[0] = "no-match";
+            return null;
+        }
         String id = track.optString("key", "").trim();
         String artist = track.optString("subtitle", "").trim();
         String title = track.optString("title", "").trim();
         double offset = match.optDouble("offset", Double.NaN);
-        if (id.isEmpty() || artist.isEmpty() || title.isEmpty() || offset < 0
-                || Double.isNaN(offset) || Double.isInfinite(offset)
-                || Math.abs(match.optDouble("timeskew", 0)) > 0.05
-                || Math.abs(match.optDouble("frequencyskew", 0)) > 0.05) return null;
+        if (id.isEmpty() || artist.isEmpty() || title.isEmpty()) {
+            reason[0] = "empty-field";
+            return null;
+        }
+        if (offset < 0 || Double.isNaN(offset) || Double.isInfinite(offset)) {
+            reason[0] = "offset";
+            return null;
+        }
+        if (Math.abs(match.optDouble("timeskew", 0)) > 0.05
+                || Math.abs(match.optDouble("frequencyskew", 0)) > 0.05) {
+            reason[0] = "skew:" + match.optDouble("timeskew", 0) + "/"
+                    + match.optDouble("frequencyskew", 0);
+            return null;
+        }
+        reason[0] = "ok";
         return new SrmConfirmation.Match(id, artist, title, offset);
     }
 }

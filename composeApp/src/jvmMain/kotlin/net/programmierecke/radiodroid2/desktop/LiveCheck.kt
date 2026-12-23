@@ -45,6 +45,7 @@ fun main() {
     val customCheck = System.getenv("LIVE_CUSTOM_CHECK") == "1"
     val reconnectAt = System.getenv("LIVE_RECONNECT_AT_SECONDS")?.toIntOrNull() ?: 0
     val srmCheck = System.getenv("LIVE_SRM_CHECK") == "1"
+    val archivesCheck = System.getenv("LIVE_ARCHIVES_CHECK") == "1"
     val backupCheck = System.getenv("LIVE_BACKUP_CHECK") != "0"
     val recordingCheck = System.getenv("LIVE_RECORDING_CHECK") == "1"
     val parityCheck = System.getenv("LIVE_PARITY_CHECK") == "1"
@@ -113,6 +114,7 @@ fun main() {
     val backend = DesktopBackend()
     var exitCode = 1
     var authResultOk = true
+    var archivesResultOk = false
     try {
         waitUntil(20_000) { backend.state.value.vlcAvailable || backend.state.value.vlcError != null }
         val initial = backend.state.value
@@ -162,6 +164,18 @@ fun main() {
             if (authOnly) {
                 throw AuthOnlyDone()
             }
+        }
+
+        if (archivesCheck) {
+            // The archives of the desktop, end to end through the same
+            // backend that the screen calls: the directory of WFMU, the
+            // episodes of one show, a real playback with a seek to a song
+            // with a start time, the remembering of the place, an hour of
+            // KEXP with its playlist, a browse of the Internet Archive and
+            // the search over the historical broadcasts.
+            val archivesOk = runArchivesCheck(backend)
+            archivesResultOk = archivesOk
+            throw ArchivesOnlyDone()
         }
 
         waitUntil(35_000) { !backend.state.value.stationsLoading }
@@ -741,6 +755,8 @@ fun main() {
         exitCode = if (ok) 0 else 1
     } catch (_: AuthOnlyDone) {
         exitCode = if (authResultOk) 0 else 1
+    } catch (_: ArchivesOnlyDone) {
+        exitCode = if (archivesResultOk) 0 else 1
     } catch (failure: Throwable) {
         println("LIVE_CHECK failed: ${failure.javaClass.simpleName}: ${failure.message}")
         failure.printStackTrace()
@@ -762,6 +778,152 @@ fun main() {
 }
 
 private class AuthOnlyDone : RuntimeException()
+
+private class ArchivesOnlyDone : RuntimeException()
+
+/**
+ * Walks the archives of the desktop end to end through the backend that
+ * the screen calls: the directory of WFMU, the episodes of one show, a
+ * real playback with a seek to a song that carries its start time, the
+ * remembering of the place, an hour of KEXP with its playlist, a browse of
+ * the Internet Archive and the search over the historical broadcasts.
+ */
+private fun runArchivesCheck(backend: DesktopBackend): Boolean {
+    var ok = true
+    fun step(name: String, pass: Boolean, detail: String = "") {
+        println("LIVE_ARCHIVES $name pass=$pass $detail")
+        if (!pass) ok = false
+    }
+
+    // 1. The directory of the shows of WFMU.
+    backend.openArchiveEntry("wfmu")
+    waitUntil(40_000) {
+        backend.state.value.archiveEpisodes.isNotEmpty()
+                || backend.state.value.archiveError != null
+    }
+    val shows = backend.state.value.archiveEpisodes
+    step("wfmu_shows", shows.isNotEmpty(),
+        "count=${shows.size} first=${shows.firstOrNull()?.showTitle} error=${backend.state.value.archiveError}")
+    if (shows.isEmpty()) return false
+
+    // 2. The episodes of the first show.
+    backend.playArchiveEpisode(shows[0].savedId)
+    waitUntil(40_000) {
+        backend.state.value.archiveEpisodes.any { it.savedId.startsWith("wfmu:") }
+                || backend.state.value.archiveError != null
+    }
+    val episodes = backend.state.value.archiveEpisodes.filter { it.savedId.startsWith("wfmu:") }
+    step("wfmu_episodes", episodes.isNotEmpty(),
+        "count=${episodes.size} first=${episodes.firstOrNull()?.showTitle}")
+    if (episodes.isEmpty()) return false
+
+    // 3. A real playback of the first episode.
+    backend.playArchiveEpisode(episodes[0].savedId)
+    waitUntil(45_000) { backend.state.value.archivePlaying != null }
+    waitUntil(25_000) { backend.state.value.nowPlaying.isPlaying }
+    waitUntil(25_000) { backend.state.value.archivePositionMs > 0 }
+    val positionMs = backend.state.value.archivePositionMs
+    step("wfmu_play", positionMs > 0, "positionMs=$positionMs")
+
+    // 4. A seek to a song that carries its start time.
+    waitUntil(30_000) { backend.state.value.archiveTracks.any { it.offsetSeconds != null } }
+    val tracks = backend.state.value.archiveTracks
+    val targetIndex = tracks.indexOfFirst { it.offsetSeconds != null && it.offsetSeconds!! > 60 }
+    if (targetIndex >= 0) {
+        val targetMs = tracks[targetIndex].offsetSeconds!! * 1000L
+        backend.seekArchiveTrack(targetIndex)
+        val seeked = waitUntilReturn(15_000) {
+            Math.abs(backend.state.value.archivePositionMs - targetMs) < 20_000
+        }
+        step("wfmu_seek", seeked,
+            "targetMs=$targetMs positionMs=${backend.state.value.archivePositionMs} song=${tracks[targetIndex].title}")
+    } else {
+        step("wfmu_seek", false, "no song with a start time in ${tracks.size} tracks")
+    }
+
+    // 5. The place of the listener is remembered: stop, play again.
+    backend.stopPlayback()
+    waitUntil(10_000) { backend.state.value.archivePlaying == null }
+    val savedPosition = backend.state.value.archiveSaved
+        .firstOrNull { it.savedId == episodes[0].savedId }?.lastPositionMs ?: 0L
+    backend.playArchiveEpisode(episodes[0].savedId)
+    waitUntil(45_000) { backend.state.value.archivePlaying != null }
+    waitUntil(25_000) { backend.state.value.archivePositionMs > 0 }
+    val resumedMs = backend.state.value.archivePositionMs
+    step("wfmu_resume", savedPosition > 0 && resumedMs >= savedPosition - 5_000,
+        "saved=$savedPosition resumed=$resumedMs")
+
+    // 6. An hour of KEXP with its playlist; the places of the songs must
+    //    be places inside the file, never moments of the wall clock.
+    backend.openArchiveEntry("kexp")
+    waitUntil(40_000) {
+        backend.state.value.archiveEpisodes.isNotEmpty()
+                || backend.state.value.archiveError != null
+    }
+    val hours = backend.state.value.archiveEpisodes
+    val afternoon = hours.firstOrNull { it.showTitle == "The Afternoon Show" } ?: hours.firstOrNull()
+    step("kexp_shows", afternoon != null, "count=${hours.size} pick=${afternoon?.showTitle}")
+    if (afternoon != null) {
+        backend.playArchiveEpisode(afternoon.savedId)
+        waitUntil(45_000) { backend.state.value.archivePlaying != null }
+        waitUntil(30_000) { backend.state.value.archiveTracks.isNotEmpty() }
+        val kexpTracks = backend.state.value.archiveTracks
+        val sane = kexpTracks.isNotEmpty()
+                && kexpTracks.all { it.offsetSeconds != null && it.offsetSeconds!! in 0 until 6 * 3600 }
+        step("kexp_tracks", sane,
+            "count=${kexpTracks.size} first=${kexpTracks.firstOrNull()?.let { "${it.offsetSeconds}s ${it.title}" }}")
+        backend.stopPlayback()
+    } else {
+        step("kexp_tracks", false, "no hour to open")
+    }
+
+    // 7. A browse of the Internet Archive (the captures of KALX).
+    backend.openArchiveEntry("kalx")
+    waitUntil(45_000) {
+        backend.state.value.archiveEpisodes.isNotEmpty()
+                || backend.state.value.archiveError != null
+    }
+    val kalx = backend.state.value.archiveEpisodes
+    step("ia_browse", kalx.isNotEmpty(),
+        "count=${kalx.size} first=${kalx.firstOrNull()?.showTitle} error=${backend.state.value.archiveError}")
+
+    // 8. The search over the historical broadcasts.
+    backend.searchArchives("aircheck")
+    waitUntil(45_000) {
+        backend.state.value.archiveEpisodes.isNotEmpty()
+                || backend.state.value.archiveError != null
+    }
+    val found = backend.state.value.archiveEpisodes
+    step("ia_search", found.isNotEmpty(),
+        "count=${found.size} first=${found.firstOrNull()?.showTitle}")
+
+    // 9. A broadcast can be marked as a favourite.
+    if (found.isNotEmpty()) {
+        val savedId = found[0].savedId
+        backend.toggleArchiveFavorite(savedId)
+        waitUntil(10_000) {
+            backend.state.value.archiveSaved.any { it.savedId == savedId && it.favorite }
+        }
+        val favorite = backend.state.value.archiveSaved.any { it.savedId == savedId && it.favorite }
+        step("ia_favorite", favorite, "savedId=$savedId")
+        backend.toggleArchiveFavorite(savedId)
+    } else {
+        step("ia_favorite", false, "nothing to mark")
+    }
+
+    backend.stopPlayback()
+    return ok
+}
+
+/** Waits until the condition holds; true when it did within the timeout. */
+private fun waitUntilReturn(timeoutMs: Long, condition: () -> Boolean): Boolean {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+        if (condition()) return true
+        Thread.sleep(250)
+    }
+    return condition()
+}
 
 private fun handleCapture(exchange: HttpExchange, captured: MutableList<String>) {
     val body = exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8)

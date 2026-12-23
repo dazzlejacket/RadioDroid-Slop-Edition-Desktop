@@ -172,7 +172,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Suzuki Recognition", style = MaterialTheme.typography.titleSmall)
+                        Text("Recognition Mode", style = MaterialTheme.typography.titleSmall)
                         Text(
                             when {
                                 !state.srmEngineAvailable ->
@@ -515,9 +515,9 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             }
         }
 
-        if (show("Advanced", "custom metadata srm suzuki recognition lyrics equalizer storage statistics log")) {
+        if (show("Advanced", "custom metadata srm recognition mode lyrics equalizer storage statistics log")) {
             SettingsCard("Advanced", Icons.Filled.Tune) {
-                Text("Each station can use Automatic (ICY/ID3 plus bundled ScrobbleRadio connectors), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY (Suzuki Recognition). SRM_ONLY fingerprints the built-in player's audio when the engine and the setting are available, and never substitutes stream or channel metadata.",
+                Text("Each station can use Automatic (ICY/ID3 plus bundled ScrobbleRadio connectors), CUSTOM (a JSON, XML or plain-text endpoint), or SRM_ONLY (Recognition Mode). SRM_ONLY fingerprints the built-in player's audio when the engine and the setting are available, and never substitutes stream or channel metadata.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -119,6 +119,28 @@ public final class AppStore {
         writeObject(new File(dataDir, "recordings.json"), new JSONObject().put("recordings", array));
     }
 
+    /** The remembered broadcasts of the archives. */
+    public synchronized List<ArchiveShowRecord> loadArchiveShows() {
+        List<ArchiveShowRecord> result = new ArrayList<>();
+        JSONObject root = readObject(new File(dataDir, "archive_shows.json"));
+        if (root == null) return result;
+        JSONArray array = root.optJSONArray("shows");
+        if (array == null) return result;
+        for (int i = 0; i < array.length(); i++) {
+            org.json.JSONObject o = array.optJSONObject(i);
+            if (o == null) continue;
+            ArchiveShowRecord record = ArchiveShowRecord.fromJson(o);
+            if (record != null) result.add(record);
+        }
+        return result;
+    }
+
+    public synchronized void saveArchiveShows(List<ArchiveShowRecord> shows) {
+        JSONArray array = new JSONArray();
+        for (ArchiveShowRecord record : shows) array.put(record.toJson());
+        writeObject(new File(dataDir, "archive_shows.json"), new JSONObject().put("shows", array));
+    }
+
     public synchronized List<ScheduledRecording> loadSchedules() {
         List<ScheduledRecording> result = new ArrayList<>();
         JSONObject root = readObject(new File(dataDir, "recording_schedules.json"));

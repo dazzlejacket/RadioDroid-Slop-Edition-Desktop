@@ -1,0 +1,353 @@
+package net.programmierecke.radiodroid2.desktop
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The Archives: the historical broadcasts of WFMU, the Internet Archive and
+ * KEXP, with the broadcasts the app remembers and the search over the
+ * audio of the archive.
+ */
+@Composable
+internal fun ArchivesScreen(state: UiState, actions: UiActions) {
+    var searchQuery by remember { mutableStateOf("") }
+    // The filter belongs to the browse that is open: it goes with the
+    // section, and a new section starts with an empty one.
+    var browseFilter by remember(state.archiveBrowseTitle) { mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        val playing = state.archivePlaying
+        if (playing != null) {
+            ArchivePlayerCard(state, actions, playing)
+            Spacer(Modifier.height(10.dp))
+        }
+        if (state.archiveLoading) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Reading the archive…", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        state.archiveError?.let { error ->
+            Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(8.dp))
+        }
+
+        val browsing = state.archiveBrowseTitle.isNotBlank()
+        if (browsing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { actions.closeArchiveBrowse() }) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Directory")
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(state.archiveBrowseTitle, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(8.dp))
+            // The filter of the section: the shows of a station by name,
+            // the episodes of a show by date, everything by what a row holds.
+            OutlinedTextField(
+                value = browseFilter,
+                onValueChange = { browseFilter = it },
+                label = { Text("Filter this list by name or date…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            val baseEpisodes = state.archiveEpisodes
+            val visibleEpisodes = if (browseFilter.isBlank()) baseEpisodes
+            else baseEpisodes.filter { archiveEpisodeMatches(it, browseFilter) }
+            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(visibleEpisodes, key = { it.savedId }) { episode ->
+                    ArchiveEpisodeRow(episode) { actions.playArchiveEpisode(episode.savedId) }
+                }
+                if (baseEpisodes.isNotEmpty()) {
+                    item {
+                        TextButton(
+                            onClick = { actions.browseArchivesMore() },
+                            enabled = !state.archiveLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Load more") }
+                    }
+                }
+                if (visibleEpisodes.isEmpty() && !state.archiveLoading) {
+                    item {
+                        Text("Nothing here matches.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("Search historical broadcasts…") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = { actions.searchArchives(searchQuery) },
+                            enabled = searchQuery.isNotBlank()) {
+                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { actions.playRandomArchive() }) {
+                            Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Random vintage")
+                        }
+                    }
+                }
+                val saved = state.archiveSaved
+                if (saved.isNotEmpty()) {
+                    item {
+                        Text("Continue listening", style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                    items(saved, key = { "saved:" + it.savedId }) { episode ->
+                        ArchiveEpisodeRow(episode, resumeLabel = episode.lastPositionMs) {
+                            actions.playArchiveEpisode(episode.savedId)
+                        }
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("The archives of the stations", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                }
+                items(state.archiveEntries, key = { it.id }) { entry ->
+                    ArchiveEntryRow(entry) { actions.openArchiveEntry(entry.id) }
+                }
+            }
+        }
+    }
+}
+
+/** The broadcast of the archives that plays now, with its songs. */
+@Composable
+private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: ArchiveEpisodeUi) {
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(playing.showTitle, style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOf(playing.station, playing.dj).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = { actions.stopPlayback() }) { Text("Stop") }
+            }
+            if (state.archiveDurationMs > 0L) {
+                LinearProgressIndicator(
+                    progress = { (state.archivePositionMs.toFloat() / state.archiveDurationMs.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "${formatArchiveTime(state.archivePositionMs)} / ${formatArchiveTime(state.archiveDurationMs)}" +
+                        (if (playing.streamOnly) " · streaming only" else ""),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (playing.streamOnly) {
+                Text("Streaming only - this recording may only be streamed from the archive.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (playing.description.isNotBlank()) {
+                Text(playing.description, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            val tracks = state.archiveTracks
+            if (tracks.isNotEmpty()) {
+                Text("The playlist of the broadcast", style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold)
+                tracks.forEachIndexed { index, track ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { actions.seekArchiveTrack(index) }
+                            .padding(vertical = 2.dp)
+                    ) {
+                        if (track.offsetSeconds != null) {
+                            Text(formatArchiveTime(track.offsetSeconds * 1000L),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp))
+                        } else {
+                            Spacer(Modifier.width(52.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(track.title.ifBlank { track.artist },
+                                style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            if (track.artist.isNotBlank() && track.title.isNotBlank()) {
+                                Text(track.artist, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            } else if (playing.source == "wfmu" || playing.source == "kexp") {
+                Text("The archive names no songs for this broadcast yet.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** One broadcast of the archives, as a row. */
+@Composable
+private fun ArchiveEpisodeRow(episode: ArchiveEpisodeUi, resumeLabel: Long? = null,
+                              onOpen: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Icon(
+                if (episode.favorite) Icons.Filled.Favorite else Icons.Filled.Inbox,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+                tint = if (episode.favorite) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(episode.showTitle, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val detail = buildList {
+                    add(episode.station)
+                    if (episode.dj.isNotBlank()) add(episode.dj)
+                    if (episode.broadcastDateMs > 0L) {
+                        add(SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(episode.broadcastDateMs)))
+                    }
+                    if (resumeLabel != null && resumeLabel > 0L) {
+                        add("resumed at ${formatArchiveTime(resumeLabel)}")
+                    }
+                }.joinToString(" · ")
+                Text(detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** One entry of the directory: a station, a collection or a genre. */
+@Composable
+private fun ArchiveEntryRow(entry: ArchiveEntryUi, onOpen: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(entry.name, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The moment as the user reads it: minutes and seconds, hours when needed. */
+internal fun formatArchiveTime(millis: Long): String {
+    val total = (millis.coerceAtLeast(0L)) / 1000L
+    val hours = total / 3600L
+    val minutes = (total % 3600L) / 60L
+    val seconds = total % 60L
+    return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    else String.format(Locale.US, "%d:%02d", minutes, seconds)
+}
+
+/** True when the filter of the section finds the broadcast in the row. */
+internal fun archiveEpisodeMatches(episode: ArchiveEpisodeUi, filter: String): Boolean {
+    val needle = filter.trim().lowercase(Locale.US)
+    if (needle.isEmpty()) return true
+    val text = buildString {
+        appendLine(episode.showTitle)
+        appendLine(episode.dj)
+        append(episode.station)
+        if (episode.broadcastDateMs > 0L) {
+            val date = Date(episode.broadcastDateMs)
+            appendLine()
+            append(SimpleDateFormat("d MMM yyyy", Locale.US).format(date))
+            appendLine()
+            append(SimpleDateFormat("yyyy", Locale.US).format(date))
+        }
+    }.lowercase(Locale.US)
+    return text.contains(needle)
+}

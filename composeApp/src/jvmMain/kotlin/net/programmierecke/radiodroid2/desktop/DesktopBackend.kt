@@ -14,6 +14,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.programmierecke.radiodroid2.archives.ArchiveDirectory
+import net.programmierecke.radiodroid2.archives.ArchiveEpisode
+import net.programmierecke.radiodroid2.archives.ArchiveSource
+import net.programmierecke.radiodroid2.archives.ArchiveTrack
+import net.programmierecke.radiodroid2.archives.ia.InternetArchiveClient
+import net.programmierecke.radiodroid2.archives.kexp.KexpArchiveClient
+import net.programmierecke.radiodroid2.archives.wfmu.WfmuClient
+import net.programmierecke.radiodroid2.archives.wfmu.WfmuHtml
+import net.programmierecke.radiodroid2.desktop.core.ArchiveShowRecord
 import net.programmierecke.radiodroid2.desktop.core.AppStore
 import net.programmierecke.radiodroid2.desktop.core.ArtworkService
 import net.programmierecke.radiodroid2.desktop.core.CustomMetadataService
@@ -143,6 +152,7 @@ class DesktopBackend : UiActions {
     private val recordings = ArrayList<RecordingRecord>()
     private val schedules = ArrayList<ScheduledRecording>()
     private val alarms = ArrayList<DesktopAlarm>()
+    private val archiveShows = ArrayList<net.programmierecke.radiodroid2.desktop.core.ArchiveShowRecord>()
 
     @Volatile
     private var lastRemovedFavorite: DesktopStation? = null
@@ -334,6 +344,7 @@ class DesktopBackend : UiActions {
             recordings.addAll(store.loadRecordings())
             schedules.addAll(store.loadSchedules())
             alarms.addAll(store.loadAlarms())
+            archiveShows.addAll(store.loadArchiveShows())
         }
         synchronized(foldersLock) {
             folders.addAll(store.loadFolders())
@@ -385,7 +396,9 @@ class DesktopBackend : UiActions {
             vlcBackend = vlc.backendDescription,
             vlcError = vlc.initializationError,
             srmEngineAvailable = vlc.srmEngineAvailable,
-            osSchedulingNote = OsRecordingScheduler.describe(osScheduler, registeredOsTaskCount())
+            osSchedulingNote = OsRecordingScheduler.describe(osScheduler, registeredOsTaskCount()),
+            archiveEntries = archiveDirectoryUi(),
+            archiveSaved = archiveSavedUi()
         )
 
         startTicker()
@@ -396,6 +409,7 @@ class DesktopBackend : UiActions {
 
     override fun selectStation(key: String) {
         val station = catalog[key] ?: return
+        stopArchivePlayback()
         stopHelpers()
         recordingPlaybackFile = null
         pipeline.reset()
@@ -413,7 +427,7 @@ class DesktopBackend : UiActions {
                 StationMetadataConfig.desktopRecognitionNote()
             config?.isRecognitionOnly() == true && vlc.srmEngineAvailable ->
                 StationMetadataConfig.desktopRecognitionNote() +
-                    " Enable Suzuki Recognition in Settings > Metadata to run it."
+                    " Enable Recognition Mode in Settings > Metadata to run it."
             config?.isRecognitionOnly() == true ->
                 StationMetadataConfig.desktopUnavailableNote()
             else -> ""
@@ -892,10 +906,24 @@ class DesktopBackend : UiActions {
         if (srmProvider != null || now < nextSrmWindow) return
         val window = vlc.srmTap.take() ?: return
         vlc.srmTap.arm(srmSampleRate)
-        srmLastResult = "window=ready samples=${window.pcm.size} rate=${window.rate}"
+        // The power of the window tells whether the tap delivered audio or
+        // silence; the provider drops a window under the silence gate, and
+        // the diagnostic would otherwise say "no match" for both.
+        var windowPower = 0L
+        for (sample in window.pcm) windowPower += sample.toLong() * sample.toLong()
+        val windowRms = Math.sqrt(windowPower.toDouble() / maxOf(1, window.pcm.size)).toInt()
+        srmLastResult = "window=ready samples=${window.pcm.size} rate=${window.rate} rms=$windowRms"
         diagnostics.summary("SRM", "srm", mapOf(
-            "window" to "ready", "samples" to window.pcm.size.toString(), "rate" to window.rate.toString()
+            "window" to "ready", "samples" to window.pcm.size.toString(), "rate" to window.rate.toString(),
+            "rms" to windowRms.toString()
         ))
+        // The provider's own gate drops a window under this power. Saying
+        // "window silent" here keeps the two apart in the log.
+        if (windowRms < 256) {
+            srmLastResult = "window_silent id=${srmWindowId + 1} rms=$windowRms"
+            diagnostics.summary("SRM", "srm", mapOf("result" to "window_silent", "rms" to windowRms.toString()))
+            return
+        }
         val executor = srmExecutor ?: java.util.concurrent.Executors
             .newSingleThreadExecutor().also { srmExecutor = it }
         val provider = SrmProvider(http)
@@ -918,7 +946,7 @@ class DesktopBackend : UiActions {
             srmLastResult = when {
                 failed -> "provider_error id=$id"
                 answer != null -> "match id=$id"
-                else -> "no_match id=$id"
+                else -> "no_match id=$id rms=$windowRms reject=${provider.lastReject}"
             }
             diagnostics.summary("SRM", "srm", mapOf(
                 "result" to when {
@@ -926,7 +954,9 @@ class DesktopBackend : UiActions {
                     answer != null -> "match"
                     else -> "no_match"
                 },
-                "id" to id.toString()
+                "id" to id.toString(),
+                "rms" to windowRms.toString(),
+                "reject" to provider.lastReject
             ))
             if (!failed) {
                 val confirmed = srmConfirmation.observe(id, window.start, window.end, answer)
@@ -1661,6 +1691,7 @@ class DesktopBackend : UiActions {
         userPaused = false
         sleepTimerEndsAt = 0L
         recordingPlaybackFile = null
+        stopArchivePlayback()
         if (recordingSession?.scheduleUid == -1) stopRecording()
         reconnectJob?.cancel()
         reconnectJob = null
@@ -3143,6 +3174,7 @@ class DesktopBackend : UiActions {
             update { it.copy(statusMessage = "Recording file is missing", recordings = recordingsUi()) }
             return
         }
+        stopArchivePlayback()
         stopHelpers()
         recordingPlaybackFile = file
         currentStation = null
@@ -3175,6 +3207,554 @@ class DesktopBackend : UiActions {
         val started = vlc.play(fileUri, generation, settings.volume, settings.muted)
         if (!started) {
             update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "VLC could not play the recording")) }
+        }
+    }
+
+    // ------------------------------------------------- archives
+
+    /** The clients of the three archive sources, on the shared HTTP stack. */
+    private val archiveIa = net.programmierecke.radiodroid2.archives.ia.InternetArchiveClient(http)
+    private val wfmu = net.programmierecke.radiodroid2.archives.wfmu.WfmuClient(http)
+    private val kexpArchive = net.programmierecke.radiodroid2.archives.kexp.KexpArchiveClient(http)
+    private var archiveJob: Job? = null
+
+    /** The browse that is open: which entry, which query, which page. */
+    private var archiveBrowseEntry: ArchiveDirectory.Entry? = null
+    private var archiveBrowseQuery = ""
+    private var archiveBrowsePage = 1
+    private var archiveBrowseStation = ""
+    private var archiveCanLoadMore = false
+
+    /** The broadcast that plays, when one of the archives plays. */
+    @Volatile
+    private var archivePlayback: ArchiveEpisode? = null
+    private var archivePositionSavedAt = 0L
+
+    /** The entries of the hub: the stations, the collections and the genres. */
+    private fun archiveDirectoryUi(): List<ArchiveEntryUi> {
+        val entries = ArrayList<ArchiveEntryUi>()
+        for (entry in ArchiveDirectory.stations()) {
+            entries.add(ArchiveEntryUi(entry.id, entry.name, entry.detail))
+        }
+        for (entry in ArchiveDirectory.collections()) {
+            entries.add(ArchiveEntryUi(entry.id, entry.name, entry.detail))
+        }
+        for (genre in ArchiveDirectory.genres()) {
+            entries.add(ArchiveEntryUi("genre:${genre.lowercase()}", genre,
+                "Broadcasts of that genre on the Internet Archive"))
+        }
+        return entries
+    }
+
+    /** The remembered broadcasts, the last one first. */
+    private fun archiveSavedUi(): List<ArchiveEpisodeUi> {
+        val rows = synchronized(dataLock) { ArrayList(archiveShows) }
+        return rows.sortedByDescending { it.lastPlayedAtMs }
+            .filter { it.lastPlayedAtMs > 0L || it.favorite }
+            .map { record -> episodeUi(record) }
+    }
+
+    /** A row of the store as a row of the UI. */
+    private fun episodeUi(record: ArchiveShowRecord): ArchiveEpisodeUi {
+        return ArchiveEpisodeUi(
+            savedId = record.savedId,
+            source = record.source,
+            station = record.station,
+            showTitle = record.showTitle,
+            dj = record.dj ?: "",
+            description = record.description ?: "",
+            audioUrl = record.audioUrl,
+            artworkUrl = record.artworkUrl ?: "",
+            durationSeconds = record.durationSeconds,
+            broadcastDateMs = record.broadcastDateMs,
+            offsetSeconds = record.offsetSeconds,
+            webUrl = record.webUrl ?: "",
+            streamOnly = record.streamOnly,
+            favorite = record.favorite,
+            lastPositionMs = record.lastPositionMs
+        )
+    }
+
+    /** A broadcast of a browse as a row of the UI, with what the store knows. */
+    private fun episodeUi(episode: ArchiveEpisode): ArchiveEpisodeUi {
+        val record = synchronized(dataLock) { archiveShows.firstOrNull { it.savedId == episode.savedId() } }
+        return ArchiveEpisodeUi(
+            savedId = episode.savedId(),
+            source = episode.source.key,
+            station = episode.station,
+            showTitle = episode.showTitle,
+            dj = episode.dj ?: "",
+            description = episode.description ?: "",
+            audioUrl = episode.audioUrl,
+            artworkUrl = episode.artworkUrl ?: "",
+            durationSeconds = episode.durationSeconds,
+            broadcastDateMs = episode.broadcastDateMs,
+            offsetSeconds = episode.offsetSeconds,
+            webUrl = episode.webUrl ?: "",
+            streamOnly = episode.streamOnly,
+            favorite = record?.favorite ?: false,
+            lastPositionMs = record?.lastPositionMs ?: 0L
+        )
+    }
+
+    /** The shows of WFMU as rows of the browse; a tap opens their episodes. */
+    private fun wfmuShowRows(shows: List<WfmuHtml.Show>): List<ArchiveEpisodeUi> {
+        return shows.map { show ->
+            ArchiveEpisodeUi(
+                savedId = "wfmu-show:${show.code}",
+                source = "wfmu",
+                station = "WFMU",
+                showTitle = show.name,
+                dj = show.dj ?: "",
+                description = "The archives of that show on wfmu.org",
+                audioUrl = "",
+                artworkUrl = "",
+                durationSeconds = 0L,
+                broadcastDateMs = 0L,
+                offsetSeconds = 0L,
+                webUrl = "https://wfmu.org/playlists/${show.code}",
+                streamOnly = false
+            )
+        }
+    }
+
+    override fun openArchiveEntry(entryId: String) {
+        val entry = archiveDirectoryUi().firstOrNull { it.id == entryId }
+        val kind = when {
+            entryId == "wfmu" -> ArchiveDirectory.Kind.WFMU
+            entryId == "kexp" -> ArchiveDirectory.Kind.KEXP
+            entryId.startsWith("genre:") -> ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH
+            else -> ArchiveDirectory.Kind.INTERNET_ARCHIVE_STATION
+        }
+        val query = when {
+            entryId.startsWith("genre:") ->
+                ArchiveDirectory.genreQuery(entryId.removePrefix("genre:").replaceFirstChar { it.uppercase() })
+            entryId.startsWith("ia-") -> {
+                // The collections of the hub carry their query in the directory.
+                ArchiveDirectory.collections().firstOrNull { it.id == entryId }?.query ?: "collection:(radio)"
+            }
+            else -> {
+                ArchiveDirectory.stations().firstOrNull { it.id == entryId }?.query ?: "identifier:(${entryId.uppercase()}*)"
+            }
+        }
+        val station = entry?.name ?: entryId
+        archiveBrowseEntry = ArchiveDirectory.Entry(entryId, kind, station, "", query)
+        archiveBrowseQuery = query
+        archiveBrowseStation = station
+        archiveBrowsePage = 1
+        update {
+            it.copy(
+                archiveBrowseTitle = station,
+                archiveEpisodes = emptyList(),
+                archiveError = null,
+                archiveLoading = true
+            )
+        }
+        archiveJob?.cancel()
+        archiveJob = scope.launch { readTheArchiveBrowse(kind, query, station, 1) }
+    }
+
+    /** Reads the first page of a browse and puts the rows into the state. */
+    private suspend fun readTheArchiveBrowse(kind: ArchiveDirectory.Kind, query: String,
+                                             station: String, page: Int) {
+        when (kind) {
+            ArchiveDirectory.Kind.WFMU -> {
+                val answer = wfmu.showDirectory()
+                val shows = answer.value
+                if (answer.successful && shows != null) {
+                    update {
+                        it.copy(
+                            archiveLoading = false,
+                            archiveEpisodes = wfmuShowRows(shows),
+                            archiveBrowseTitle = "The shows of WFMU"
+                        )
+                    }
+                } else {
+                    update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                }
+            }
+            ArchiveDirectory.Kind.KEXP -> {
+                val since = System.currentTimeMillis() - KexpArchiveClient.ARCHIVE_SPAN_MS + 86_400_000L
+                val answer = kexpArchive.recentShows(since)
+                val slots = answer.value
+                if (answer.successful && slots != null) {
+                    val rows = slots.map { slot ->
+                        val hourMs = slot.startMs - slot.startMs % 3_600_000L
+                        ArchiveEpisode(
+                            "hour-$hourMs", ArchiveSource.KEXP, "KEXP 90.3",
+                            slot.programName, slot.hostNames.ifBlank { null }, slot.tagline,
+                            "", slot.imageUri, 0L, hourMs, 0L, null, false
+                        )
+                    }.map { episode -> episodeUi(episode) }
+                    update { it.copy(archiveLoading = false, archiveEpisodes = rows) }
+                } else {
+                    update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                }
+            }
+            else -> {
+                val answer = archiveIa.search(query, null, null, page, "year desc", station)
+                val found = answer.value
+                if (answer.successful && found != null) {
+                    val rows = found.episodes.map { episode -> episodeUi(episode) }
+                    archiveCanLoadMore =
+                        found.numFound > page.toLong() * InternetArchiveClient.ROWS_PER_PAGE
+                    if (page == 1) {
+                        update { it.copy(archiveLoading = false, archiveEpisodes = rows) }
+                    } else {
+                        update { it.copy(archiveLoading = false, archiveEpisodes = _state.value.archiveEpisodes + rows) }
+                    }
+                } else {
+                    update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                }
+            }
+        }
+    }
+
+    override fun closeArchiveBrowse() {
+        archiveBrowseEntry = null
+        update { it.copy(archiveBrowseTitle = "", archiveEpisodes = emptyList(), archiveError = null) }
+    }
+
+    override fun browseArchivesMore() {
+        val entry = archiveBrowseEntry ?: return
+        if (!archiveCanLoadMore || _state.value.archiveLoading) return
+        archiveBrowsePage++
+        update { it.copy(archiveLoading = true) }
+        archiveJob?.cancel()
+        archiveJob = scope.launch { readTheArchiveBrowse(entry.kind, archiveBrowseQuery, archiveBrowseStation, archiveBrowsePage) }
+    }
+
+    override fun searchArchives(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        archiveBrowseEntry = ArchiveDirectory.Entry(
+            "search:$trimmed", ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH, trimmed, "", trimmed)
+        archiveBrowseQuery = trimmed
+        archiveBrowseStation = "Internet Archive"
+        archiveBrowsePage = 1
+        update {
+            it.copy(
+                archiveBrowseTitle = "Search: $trimmed",
+                archiveEpisodes = emptyList(),
+                archiveError = null,
+                archiveLoading = true
+            )
+        }
+        archiveJob?.cancel()
+        archiveJob = scope.launch { readTheArchiveBrowse(ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH, trimmed, "Internet Archive", 1) }
+    }
+
+    /** Plays a historical broadcast, continuing where the listener stopped. */
+    override fun playArchiveEpisode(savedId: String) {
+        if (savedId.startsWith("wfmu-show:")) {
+            openTheEpisodesOfAWfmuShow(savedId.removePrefix("wfmu-show:"))
+            return
+        }
+        archiveJob?.cancel()
+        archiveJob = scope.launch {
+            val episodeWithAudio = resolveArchiveEpisode(savedId)
+            if (episodeWithAudio == null) {
+                update { it.copy(archiveError = "That broadcast cannot be played.") }
+                return@launch
+            }
+            val (episode, tracks) = episodeWithAudio
+            playArchive(episode, tracks)
+        }
+    }
+
+    /** The episodes of one show of WFMU, in place of the directory. */
+    private fun openTheEpisodesOfAWfmuShow(code: String) {
+        update { it.copy(archiveLoading = true, archiveError = null) }
+        archiveJob?.cancel()
+        archiveJob = scope.launch {
+            val answer = wfmu.episodes(code, _state.value.archiveEpisodes
+                .firstOrNull { it.savedId == "wfmu-show:$code" }?.dj)
+            val episodes = answer.value
+            if (answer.successful && episodes != null) {
+                val rows = episodes.map { episode -> episodeUi(episode) }
+                update {
+                    it.copy(
+                        archiveLoading = false,
+                        archiveEpisodes = rows,
+                        archiveBrowseTitle = rows.firstOrNull()?.showTitle?.substringBefore(" from ")
+                            ?: "The archives of that show"
+                    )
+                }
+            } else {
+                update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+            }
+        }
+    }
+
+    /**
+     * Brings the address of the audio and the playlist of one broadcast
+     * together: WFMU resolves its playlist file, the Internet Archive names
+     * the audio in the metadata of the item, and the hour of KEXP comes with
+     * its songs.
+     */
+    private suspend fun resolveArchiveEpisode(savedId: String): Pair<ArchiveEpisode, List<ArchiveTrack>>? {
+        val record = synchronized(dataLock) { archiveShows.firstOrNull { it.savedId == savedId } }
+        val browseRow = _state.value.archiveEpisodes.firstOrNull { it.savedId == savedId }
+        if (savedId.startsWith("internet-archive:")) {
+            val identifier = savedId.removePrefix("internet-archive:")
+            val station = record?.station ?: browseRow?.station ?: "Internet Archive"
+            val item = archiveIa.item(identifier, station)
+            val episode = item.value
+            if (item.successful && episode != null) return Pair(episode, emptyList())
+            return null
+        }
+        if (savedId.startsWith("kexp:hour-")) {
+            val hourMs = savedId.removePrefix("kexp:hour-").toLongOrNull() ?: return null
+            val hour = kexpArchive.hour(hourMs)
+            val resolvedHour = hour.value
+            if (hour.successful && resolvedHour != null) return Pair(resolvedHour.episode, resolvedHour.tracks)
+            return null
+        }
+        if (savedId.startsWith("wfmu:")) {
+            val audioUrl = record?.audioUrl ?: browseRow?.audioUrl ?: return null
+            val resolved = wfmu.resolveAudio(audioUrl)
+            val directUrl = resolved.value
+            if (!resolved.successful || directUrl == null) return null
+            val base = record?.let { recordToEpisode(it) }
+                ?: browseRow?.let { rowToEpisode(it, audioUrl) }
+                ?: return null
+            val episode = withResolvedAudio(base, directUrl)
+            val showId = episode.id.substringBefore('@')
+            val playlist = wfmu.playlist(showId)
+            val tracks: List<ArchiveTrack> =
+                if (playlist.successful) playlist.value?.tracks ?: emptyList() else emptyList()
+            return Pair(episode, tracks)
+        }
+        return null
+    }
+
+    /** A row of the store as the broadcast it stands for. */
+    private fun recordToEpisode(record: ArchiveShowRecord): ArchiveEpisode {
+        val source = ArchiveSource.byKey(record.source) ?: ArchiveSource.INTERNET_ARCHIVE
+        return ArchiveEpisode(
+            record.savedId.substringAfter(':'), source, record.station, record.showTitle,
+            record.dj, record.description, record.audioUrl, record.artworkUrl,
+            record.durationSeconds, record.broadcastDateMs, record.offsetSeconds,
+            record.webUrl, record.streamOnly
+        )
+    }
+
+    /** A row of the UI as the broadcast it stands for. */
+    private fun rowToEpisode(row: ArchiveEpisodeUi, audioUrl: String): ArchiveEpisode {
+        val source = ArchiveSource.byKey(row.source) ?: ArchiveSource.INTERNET_ARCHIVE
+        return ArchiveEpisode(
+            row.savedId.substringAfter(':'), source, row.station, row.showTitle,
+            row.dj.ifBlank { null }, row.description.ifBlank { null }, audioUrl,
+            row.artworkUrl.ifBlank { null }, row.durationSeconds, row.broadcastDateMs,
+            row.offsetSeconds, row.webUrl.ifBlank { null }, row.streamOnly
+        )
+    }
+
+    private fun withResolvedAudio(episode: ArchiveEpisode, audioUrl: String): ArchiveEpisode {
+        return ArchiveEpisode(
+            episode.id, episode.source, episode.station, episode.showTitle, episode.dj,
+            episode.description, audioUrl, episode.artworkUrl, episode.durationSeconds,
+            episode.broadcastDateMs, episode.offsetSeconds, episode.webUrl, episode.streamOnly
+        )
+    }
+
+    /** Starts the playback of one broadcast, at the place where it stopped. */
+    private fun playArchive(episode: ArchiveEpisode, tracks: List<ArchiveTrack>) {
+        val record = rememberArchiveEpisode(episode)
+        val resumeMs = record?.lastPositionMs ?: 0L
+        stopHelpers()
+        recordingPlaybackFile = null
+        currentStation = null
+        pipeline.reset()
+        lastFedRawTitle = ""
+        eventCounter.set(0)
+        scrobbleEngine.reset()
+        archivePlayback = episode
+        archivePositionSavedAt = System.currentTimeMillis()
+        desiredPlaying = true
+        userPaused = false
+        reconnectController.onPlaybackStarted()
+        val generation = activeGeneration
+        update {
+            it.copy(
+                nowPlaying = NowPlayingUi(
+                    stationKey = "archive:${episode.savedId()}",
+                    stationName = episode.station,
+                    title = episode.showTitle,
+                    artist = episode.dj ?: "",
+                    playbackState = "Connecting",
+                    minimumSeconds = settings.minimumListeningSeconds,
+                    metadataNote = if (episode.streamOnly)
+                        "Streaming only - this recording may only be streamed from the archive." else "",
+                    recordingPlayback = false,
+                    archivePlayback = true
+                ),
+                archivePlaying = episodeUi(episode),
+                archiveTracks = tracks.map { track ->
+                    ArchiveTrackUi(track.offsetSeconds, track.artist, track.title, track.album ?: "")
+                },
+                archivePositionMs = 0L,
+                archiveDurationMs = episode.durationSeconds * 1000L,
+                statusMessage = "Playing ${episode.showTitle}"
+            )
+        }
+        val startSeconds = if (resumeMs > 0L) resumeMs / 1000.0
+        else episode.offsetSeconds.toDouble()
+        val started = vlc.play(episode.audioUrl, generation, settings.volume, settings.muted, startSeconds)
+        if (!started) {
+            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "VLC could not play that broadcast")) }
+        }
+    }
+
+    /** Writes that a broadcast was opened; the row comes back for the place. */
+    private fun rememberArchiveEpisode(episode: ArchiveEpisode): ArchiveShowRecord? {
+        synchronized(dataLock) {
+            val existing = archiveShows.firstOrNull { it.savedId == episode.savedId() }
+            if (existing == null) {
+                val record = ArchiveShowRecord()
+                record.savedId = episode.savedId()
+                record.source = episode.source.key
+                record.station = episode.station
+                record.showTitle = episode.showTitle
+                record.dj = episode.dj
+                record.description = episode.description
+                record.audioUrl = episode.audioUrl
+                record.artworkUrl = episode.artworkUrl
+                record.durationSeconds = episode.durationSeconds
+                record.broadcastDateMs = episode.broadcastDateMs
+                record.offsetSeconds = episode.offsetSeconds
+                record.webUrl = episode.webUrl
+                record.streamOnly = episode.streamOnly
+                archiveShows.add(record)
+                store.saveArchiveShows(ArrayList(archiveShows))
+                return record
+            }
+            // The place of the audio can change between the plays of one
+            // broadcast, and the newer address wins.
+            existing.audioUrl = episode.audioUrl
+            existing.station = episode.station
+            existing.showTitle = episode.showTitle
+            return existing
+        }
+    }
+
+    /** Writes the place of the listener, at most every five seconds. */
+    private fun tickArchivePosition() {
+        val episode = archivePlayback ?: return
+        if (!_state.value.nowPlaying.isPlaying) return
+        val positionMs = vlc.positionMs()
+        val durationMs = vlc.durationMs()
+        if (durationMs > 0L) {
+            synchronized(dataLock) {
+                archiveShows.firstOrNull { it.savedId == episode.savedId() }?.let { record ->
+                    record.durationSeconds = durationMs / 1000L
+                }
+            }
+        }
+        update { it.copy(archivePositionMs = positionMs, archiveDurationMs = durationMs) }
+        val now = System.currentTimeMillis()
+        if (now - archivePositionSavedAt < 5_000L) return
+        archivePositionSavedAt = now
+        synchronized(dataLock) {
+            archiveShows.firstOrNull { it.savedId == episode.savedId() }?.let { record ->
+                record.lastPositionMs = positionMs
+                record.lastPlayedAtMs = now
+            }
+            store.saveArchiveShows(ArrayList(archiveShows))
+        }
+    }
+
+    /** Jumps to a song of the broadcast that plays. */
+    override fun seekArchiveTrack(index: Int) {
+        val track = _state.value.archiveTracks.getOrNull(index) ?: return
+        val offset = track.offsetSeconds ?: return
+        vlc.seekToMs(offset * 1000L)
+    }
+
+    override fun toggleArchiveFavorite(savedId: String) {
+        synchronized(dataLock) {
+            val existing = archiveShows.firstOrNull { it.savedId == savedId }
+            if (existing != null) {
+                existing.favorite = !existing.favorite
+                existing.addedAtMs = if (existing.favorite) System.currentTimeMillis() else 0L
+            } else {
+                _state.value.archiveEpisodes.firstOrNull { it.savedId == savedId }?.let { row ->
+                    val record = ArchiveShowRecord()
+                    record.savedId = row.savedId
+                    record.source = row.source
+                    record.station = row.station
+                    record.showTitle = row.showTitle
+                    record.dj = row.dj.ifBlank { null }
+                    record.description = row.description.ifBlank { null }
+                    record.audioUrl = row.audioUrl
+                    record.artworkUrl = row.artworkUrl.ifBlank { null }
+                    record.durationSeconds = row.durationSeconds
+                    record.broadcastDateMs = row.broadcastDateMs
+                    record.offsetSeconds = row.offsetSeconds
+                    record.webUrl = row.webUrl.ifBlank { null }
+                    record.streamOnly = row.streamOnly
+                    record.favorite = true
+                    record.addedAtMs = System.currentTimeMillis()
+                    archiveShows.add(record)
+                }
+            }
+            store.saveArchiveShows(ArrayList(archiveShows))
+        }
+        update { it.copy(archiveSaved = archiveSavedUi(), archiveEpisodes = withFavoriteMarks(_state.value.archiveEpisodes)) }
+    }
+
+    /** Puts the favourite marks of the store onto the rows of the browse. */
+    private fun withFavoriteMarks(rows: List<ArchiveEpisodeUi>): List<ArchiveEpisodeUi> {
+        val favorites = synchronized(dataLock) { archiveShows.filter { it.favorite }.map { it.savedId }.toSet() }
+        return rows.map { row -> row.copy(favorite = favorites.contains(row.savedId)) }
+    }
+
+    /** Picks a random vintage broadcast out of the collections of the archive. */
+    override fun playRandomArchive() {
+        archiveJob?.cancel()
+        update { it.copy(archiveLoading = true, archiveError = null) }
+        archiveJob = scope.launch {
+            val seed = System.currentTimeMillis()
+            val queries = listOf(
+                "collection:(radio)", "aircheck AND collection:(radioprograms)",
+                "collection:(oldtimeradio)", "collection:(etree)")
+            val chosen = queries[(seed % queries.size).toInt()]
+            val answer = archiveIa.random(chosen, "Internet Archive", seed)
+            val found = answer.value
+            if (!answer.successful || found == null || found.episodes.isEmpty()) {
+                update { it.copy(archiveLoading = false, archiveError = "The archive could not be read.") }
+                return@launch
+            }
+            val pick = found.episodes[(seed / 7 % found.episodes.size).toInt()]
+            val item = archiveIa.item(pick.id, pick.station)
+            val episode = item.value
+            if (item.successful && episode != null) {
+                playArchive(episode, emptyList())
+                update { it.copy(archiveLoading = false) }
+            } else {
+                update { it.copy(archiveLoading = false, archiveError = "That broadcast cannot be played.") }
+            }
+        }
+    }
+
+    /** Stops the playback of a broadcast and writes the place of the listener. */
+    private fun stopArchivePlayback() {
+        val episode = archivePlayback ?: return
+        val positionMs = vlc.positionMs()
+        synchronized(dataLock) {
+            archiveShows.firstOrNull { it.savedId == episode.savedId() }?.let { record ->
+                record.lastPositionMs = positionMs
+                record.lastPlayedAtMs = System.currentTimeMillis()
+            }
+            store.saveArchiveShows(ArrayList(archiveShows))
+        }
+        archivePlayback = null
+        update {
+            it.copy(
+                archivePlaying = null,
+                archiveTracks = emptyList(),
+                archiveSaved = archiveSavedUi()
+            )
         }
     }
 
@@ -3954,6 +4534,7 @@ class DesktopBackend : UiActions {
         }
         checkSchedules(now)
         checkAlarms(now)
+        tickArchivePosition()
         tickSrm(now)
     }
 

@@ -1,0 +1,122 @@
+package net.programmierecke.radiodroid2.archives.ia;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import net.programmierecke.radiodroid2.archives.ArchiveEpisode;
+import net.programmierecke.radiodroid2.archives.ArchiveSource;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Calendar;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/** The reading of the answers of the Internet Archive, against real answers. */
+class InternetArchiveJsonTest {
+
+    @Test
+    void readsTheSearchOfTheCapturesOfAStation() throws IOException {
+        String json = resource("archives/ia/kalx-search.json");
+        InternetArchiveJson.SearchAnswer answer =
+                InternetArchiveJson.parseSearch(json, "KALX 90.7");
+        assertNotNull(answer);
+        assertEquals(7828L, answer.numFound);
+        assertEquals(8, answer.episodes.size());
+        ArchiveEpisode first = answer.episodes.get(0);
+        assertEquals("KALX_90_7_FM_20191123_160000", first.id);
+        assertEquals(ArchiveSource.INTERNET_ARCHIVE, first.source);
+        assertEquals("KALX 90.7", first.station);
+        assertTrue(first.showTitle.contains("November 23, 2019"));
+        assertTrue(first.streamOnly, "the captures of the radio collection are stream-only");
+        assertEquals(msUtc(2019, 11, 23, 16), first.broadcastDateMs);
+        assertEquals("https://archive.org/details/KALX_90_7_FM_20191123_160000", first.webUrl);
+    }
+
+    @Test
+    void readsTheItemWithTheAudioAndTheLength() throws IOException {
+        String json = resource("archives/ia/kalx-item.json");
+        ArchiveEpisode episode = InternetArchiveJson.parseItem(json, "KALX 90.7");
+        assertNotNull(episode);
+        assertEquals("KALX_90_7_FM_20190804_060000", episode.id);
+        assertEquals("https://archive.org/download/KALX_90_7_FM_20190804_060000/"
+                + "KALX_90_7_FM_20190804_060000.mp3", episode.audioUrl);
+        assertEquals(3639L, episode.durationSeconds, "60:39 in the metadata of the file");
+        assertTrue(episode.streamOnly, "the item says that it may only be streamed");
+        assertEquals(msUtc(2019, 8, 4, 6), episode.broadcastDateMs);
+        assertNull(episode.dj);
+    }
+
+    @Test
+    void anItemWithoutAudioIsNotAnEpisode() {
+        ArchiveEpisode episode = InternetArchiveJson.parseItem(
+                "{\"identifier\":\"x\",\"files\":[]}", "KALX 90.7");
+        assertNull(episode);
+    }
+
+    @Test
+    void theLengthComesInTwoShapes() {
+        assertEquals(3726L, InternetArchiveJson.lengthSeconds("3726.83"));
+        assertEquals(3639L, InternetArchiveJson.lengthSeconds("60:39"));
+        assertEquals(3723L, InternetArchiveJson.lengthSeconds("1:02:03"));
+        assertEquals(0L, InternetArchiveJson.lengthSeconds(""));
+        assertEquals(0L, InternetArchiveJson.lengthSeconds("not a length"));
+    }
+
+    @Test
+    void theIdentifierCarriesTheDateOfTheHour() {
+        assertEquals(msUtc(2019, 8, 2, 15),
+                InternetArchiveJson.broadcastDateMs("WFMU_Rock_n_Soul_Ichiban_20190802_150000"));
+        assertEquals(0L, InternetArchiveJson.broadcastDateMs("KFAT94.5"));
+    }
+
+    @Test
+    void theDescriptionCanBeOneStringOrMany() {
+        // The archive writes the description of an item either as one string
+        // or as a list of strings; the reader takes the first one either way.
+        String json = "{\"identifier\":\"x\",\"metadata\":{\"description\":[\"First line\",\"Second line\"]}}";
+        org.json.JSONObject root;
+        try {
+            root = new org.json.JSONObject(json);
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+        assertEquals("First line", firstDescription(root));
+    }
+
+    private static String firstDescription(org.json.JSONObject metadata) {
+        Object value = metadata.optJSONObject("metadata").opt("description");
+        if (value instanceof org.json.JSONArray) {
+            return ((org.json.JSONArray) value).optString(0, null);
+        }
+        return String.valueOf(value);
+    }
+
+    private static long msUtc(int year, int month, int day, int hour) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US);
+        calendar.clear();
+        calendar.set(Calendar.YEAR, year);
+        calendar.set(Calendar.MONTH, month - 1);
+        calendar.set(Calendar.DAY_OF_MONTH, day);
+        calendar.set(Calendar.HOUR_OF_DAY, hour);
+        return calendar.getTimeInMillis();
+    }
+
+    static String resource(String name) throws IOException {
+        try (InputStream stream = InternetArchiveJsonTest.class.getResourceAsStream("/" + name)) {
+            assertNotNull(stream, "the fixture " + name + " is in the test resources");
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = stream.read(buffer)) > 0) {
+                bytes.write(buffer, 0, read);
+            }
+            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+}

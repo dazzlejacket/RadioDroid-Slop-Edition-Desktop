@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessAlarm
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -180,6 +181,7 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
                         AppTab.IMPORTED -> ImportedStationsScreen(state, actions)
                         AppTab.ADD_STATION -> AddStationScreen(state, actions)
                         AppTab.SEARCH -> SearchScreen(state, actions)
+                        AppTab.ARCHIVES -> ArchivesScreen(state, actions)
                         AppTab.STATISTICS -> StatisticsScreen(state, actions)
                         AppTab.DIAGNOSTICS -> DiagnosticsScreen(state, actions)
                     }
@@ -274,7 +276,8 @@ private fun AppNavigationRail(state: UiState, actions: UiActions) {
         NavEntry(AppTab.IMPORTED, Icons.Filled.Storefront, false),
         NavEntry(AppTab.RECORDINGS, Icons.Filled.Mic, false),
         NavEntry(AppTab.FOLDERS, Icons.Filled.Folder, false),
-        NavEntry(AppTab.SEARCH, Icons.Filled.Search, false)
+        NavEntry(AppTab.SEARCH, Icons.Filled.Search, false),
+        NavEntry(AppTab.ARCHIVES, Icons.Filled.Archive, false)
     )
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
@@ -1467,7 +1470,7 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                 Text(
                     "Automatic uses the stream's own ICY/ID3 metadata and, when matched exactly, a " +
                         "bundled ScrobbleRadio station connector. CUSTOM polls a JSON, XML or text endpoint " +
-                        "(the same parser as RadioDroid). SRM_ONLY (Suzuki Recognition) fingerprints the " +
+                        "(the same parser as RadioDroid). SRM_ONLY (Recognition Mode) fingerprints the " +
                         "built-in player's audio and never reads stream or channel metadata.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1494,10 +1497,10 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                 if (mode == "SRM_ONLY") {
                     Text(
                         if (srmAvailable) {
-                            "Suzuki Recognition sends fingerprints of the built-in player's audio to the Shazam catalogue. " +
+                            "Recognition Mode sends fingerprints of the built-in player's audio to the Shazam catalogue. " +
                                 "It uses no microphone and never reads stream or channel metadata; a track is shown only after " +
                                 "two independent windows agree." +
-                                if (!state.settings.srmEnabled) " Enable Suzuki Recognition in Settings > Metadata to run it." else ""
+                                if (!state.settings.srmEnabled) " Enable Recognition Mode in Settings > Metadata to run it." else ""
                         } else {
                             "SRM_ONLY needs the bundled recognition engine, which is not available. No stream or channel metadata is used for this station."
                         },

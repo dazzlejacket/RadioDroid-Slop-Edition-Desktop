@@ -14,6 +14,8 @@ enum class AppTab(val label: String) {
     IMPORTED("Imported Stations"),
     ADD_STATION("Add station"),
     SEARCH("Search"),
+    /** The historical broadcasts of WFMU, the Internet Archive and KEXP. */
+    ARCHIVES("Archives"),
     /** The Radio Browser directory statistics (Settings > Advanced on Android). */
     STATISTICS("Statistics"),
     /** The in-app log viewer (Settings > Advanced > "Show log" on Android). */
@@ -73,7 +75,9 @@ data class NowPlayingUi(
     val customActive: Boolean = false,
     val recordingPlayback: Boolean = false,
     /** True while listening to a rewind snapshot behind the live stream. */
-    val behindLive: Boolean = false
+    val behindLive: Boolean = false,
+    /** True while playing a historical broadcast of the archives. */
+    val archivePlayback: Boolean = false
 )
 
 data class HistoryUi(
@@ -253,6 +257,40 @@ data class AlarmUi(
     val nextFireAtMillis: Long = 0L
 )
 
+/** One row of the Archives screen: a station, a collection or a genre. */
+data class ArchiveEntryUi(
+    val id: String,
+    val name: String,
+    val detail: String
+)
+
+/** One historical broadcast the archives offer. */
+data class ArchiveEpisodeUi(
+    val savedId: String,
+    val source: String,
+    val station: String,
+    val showTitle: String,
+    val dj: String,
+    val description: String,
+    val audioUrl: String,
+    val artworkUrl: String,
+    val durationSeconds: Long,
+    val broadcastDateMs: Long,
+    val offsetSeconds: Long,
+    val webUrl: String,
+    val streamOnly: Boolean,
+    val favorite: Boolean = false,
+    val lastPositionMs: Long = 0L
+)
+
+/** One song of the playlist of a historical broadcast. */
+data class ArchiveTrackUi(
+    val offsetSeconds: Long?,
+    val artist: String,
+    val title: String,
+    val album: String
+)
+
 data class UiState(
     val tab: AppTab = AppTab.STATIONS,
     val browseKind: BrowseKind = BrowseKind.TOP_CLICK,
@@ -310,7 +348,27 @@ data class UiState(
     /** The in-app log viewer. */
     val diagnostics: DiagnosticsState = DiagnosticsState(),
     /** The OS scheduling status of the recording schedules. */
-    val osSchedulingNote: String = ""
+    val osSchedulingNote: String = "",
+    /** The entries of the Archives screen: the stations, collections, genres. */
+    val archiveEntries: List<ArchiveEntryUi> = emptyList(),
+    /** The broadcasts of the browse that is open, or the saved broadcasts. */
+    val archiveEpisodes: List<ArchiveEpisodeUi> = emptyList(),
+    /** The songs of the archive broadcast that plays, with their places. */
+    val archiveTracks: List<ArchiveTrackUi> = emptyList(),
+    /** The title of the browse that is open, or "" when the hub stands. */
+    val archiveBrowseTitle: String = "",
+    /** The broadcasts that the app remembers, the last one first. */
+    val archiveSaved: List<ArchiveEpisodeUi> = emptyList(),
+    /** True while the archive reads one of its sources. */
+    val archiveLoading: Boolean = false,
+    /** What went wrong with the last read of an archive, when something did. */
+    val archiveError: String? = null,
+    /** The broadcast that plays out of the archives, when one plays. */
+    val archivePlaying: ArchiveEpisodeUi? = null,
+    /** The place of the listener inside the archive broadcast, in milliseconds. */
+    val archivePositionMs: Long = 0L,
+    /** The length of the archive broadcast, in milliseconds. */
+    val archiveDurationMs: Long = 0L
 )
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
@@ -352,6 +410,22 @@ interface UiActions {
     fun stopRecording()
     fun deleteRecording(id: String)
     fun playRecording(id: String)
+    /** Opens the browse of one entry of the archives: station, collection or genre. */
+    fun openArchiveEntry(entryId: String)
+    /** Goes back from a browse to the hub of the archives. */
+    fun closeArchiveBrowse()
+    /** Reads the next page of the browse that is open. */
+    fun browseArchivesMore()
+    /** Searches the audio of the Internet Archive. */
+    fun searchArchives(query: String)
+    /** Plays one historical broadcast; [resumeMs] continues where it stopped. */
+    fun playArchiveEpisode(savedId: String)
+    /** Jumps to a song of the broadcast that plays. */
+    fun seekArchiveTrack(index: Int)
+    /** Marks a broadcast as a favourite, or takes the mark away. */
+    fun toggleArchiveFavorite(savedId: String)
+    /** Picks a random vintage broadcast out of the Internet Archive. */
+    fun playRandomArchive()
     fun saveSchedule(schedule: ScheduleUi)
     fun deleteSchedule(uid: Int)
     fun toggleSchedule(uid: Int, enabled: Boolean)

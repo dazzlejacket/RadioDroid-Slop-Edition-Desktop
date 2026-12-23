@@ -10,6 +10,13 @@ java {
     }
 }
 
+// The sources of the core carry UTF-8 (the archive connectors quote the
+// answers of the stations, among them names with letters outside ASCII),
+// and javac would otherwise read them with the charset of the host.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+}
+
 def generatedResources = layout.buildDirectory.dir("generated/build-config-resources")
 
 def generateBuildConfigResources = tasks.register("generateBuildConfigResources") {
