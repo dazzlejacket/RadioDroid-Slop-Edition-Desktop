@@ -26,6 +26,7 @@ class VlcAudioPlayer(private val listener: Listener) {
         fun onVlcState(generation: Long, state: VlcState)
         fun onVlcError(generation: Long, message: String)
         fun onVlcTime(generation: Long, positionMs: Long)
+        fun onVlcAudioQuality(generation: Long, quality: net.programmierecke.radiodroid2.station.StreamQuality) {}
     }
 
     enum class VlcState { CONNECTING, BUFFERING, PLAYING, PAUSED, STOPPED, ENDED, ERROR }
@@ -33,6 +34,9 @@ class VlcAudioPlayer(private val listener: Listener) {
     private var factory: MediaPlayerFactory? = null
     private var player: MediaPlayer? = null
     private val currentGeneration = java.util.concurrent.atomic.AtomicLong(0)
+    @Volatile private var currentUrlIsHls: Boolean = false
+    @Volatile private var lastQualitySampleMs: Long = 0L
+    @Volatile private var lastReportedQuality: net.programmierecke.radiodroid2.station.StreamQuality? = null
 
     var available: Boolean = false
         private set
@@ -59,7 +63,10 @@ class VlcAudioPlayer(private val listener: Listener) {
     private val eventListener = object : MediaPlayerEventAdapter() {
         override fun opening(mediaPlayer: MediaPlayer) = emitState(VlcState.CONNECTING)
         override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) = emitState(VlcState.BUFFERING)
-        override fun playing(mediaPlayer: MediaPlayer) = emitState(VlcState.PLAYING)
+        override fun playing(mediaPlayer: MediaPlayer) {
+            emitState(VlcState.PLAYING)
+            probeAudioQuality(mediaPlayer, force = true)
+        }
         override fun paused(mediaPlayer: MediaPlayer) = emitState(VlcState.PAUSED)
         override fun stopped(mediaPlayer: MediaPlayer) = emitState(VlcState.STOPPED)
         override fun finished(mediaPlayer: MediaPlayer) = emitState(VlcState.ENDED)
@@ -71,7 +78,10 @@ class VlcAudioPlayer(private val listener: Listener) {
         }
         override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
             val gen = currentGeneration.get()
-            if (gen != 0L && newTime >= 0) listener.onVlcTime(gen, newTime)
+            if (gen != 0L && newTime >= 0) {
+                listener.onVlcTime(gen, newTime)
+                probeAudioQuality(mediaPlayer, force = false)
+            }
         }
         override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
             // Live radio normally reports 0; nothing to display as a duration.
@@ -81,6 +91,37 @@ class VlcAudioPlayer(private val listener: Listener) {
     private fun emitState(state: VlcState) {
         val gen = currentGeneration.get()
         if (gen != 0L) listener.onVlcState(gen, state)
+    }
+
+    private fun probeAudioQuality(mediaPlayer: MediaPlayer, force: Boolean) {
+        val gen = currentGeneration.get()
+        if (gen == 0L) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastQualitySampleMs < 2000L) return
+        lastQualitySampleMs = now
+        try {
+            val info = mediaPlayer.media().info() ?: return
+            val tracks = info.audioTracks() ?: return
+            val track = tracks.firstOrNull() ?: return
+            val codecName = track.codecName() ?: track.codecDescription() ?: ""
+            var bitrateBps = track.bitRate()
+            if (bitrateBps <= 0) {
+                val stats = info.statistics()
+                val inputBps = ((stats?.inputBitrate() ?: 0f) * 8_000_000f).toInt()
+                val demuxBps = ((stats?.demuxBitrate() ?: 0f) * 8_000_000f).toInt()
+                bitrateBps = if (demuxBps > 8_000) demuxBps else if (inputBps > 8_000) inputBps else 0
+            }
+            val sampleRate = track.rate()
+            val channels = track.channels()
+            val quality = net.programmierecke.radiodroid2.station.StreamQuality.verified(
+                codecName, null, bitrateBps, sampleRate, channels, currentUrlIsHls
+            )
+            if (!quality.isEmpty() && quality != lastReportedQuality) {
+                lastReportedQuality = quality
+                listener.onVlcAudioQuality(gen, quality)
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     fun initialize(): Boolean {
@@ -304,6 +345,9 @@ class VlcAudioPlayer(private val listener: Listener) {
         if (!available) return false
         return try {
             currentGeneration.set(generation)
+            currentUrlIsHls = url.lowercase().contains(".m3u8") || url.lowercase().contains("/hls/")
+            lastReportedQuality = null
+            lastQualitySampleMs = 0L
             p.audio().setVolume(volume.coerceIn(0, 100))
             p.audio().setMute(muted)
             applyEqualizer(

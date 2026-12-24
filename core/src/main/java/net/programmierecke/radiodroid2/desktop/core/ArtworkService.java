@@ -35,6 +35,42 @@ public final class ArtworkService {
         cacheDir.mkdirs();
     }
 
+    public String getCachedPath(String urlString) {
+        if (urlString == null || urlString.trim().isEmpty()) return null;
+        HttpUrl url = HttpUrl.parse(urlString.trim());
+        if (url == null || (!"https".equalsIgnoreCase(url.scheme())
+                && !"http".equalsIgnoreCase(url.scheme()))) {
+            return null;
+        }
+        File target = new File(cacheDir, sha256(url.toString()) + ".img");
+        return target.isFile() && target.length() > 0 ? target.getAbsolutePath() : null;
+    }
+
+    public long getCacheSizeBytes() {
+        long total = 0L;
+        File[] files = cacheDir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isFile()) total += f.length();
+            }
+        }
+        return total;
+    }
+
+    public long clearCache() {
+        long freed = 0L;
+        File[] files = cacheDir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isFile()) {
+                    long len = f.length();
+                    if (f.delete()) freed += len;
+                }
+            }
+        }
+        return freed;
+    }
+
     public String fetchToCache(String urlString) {
         if (urlString == null || urlString.trim().isEmpty()) return null;
         HttpUrl url = HttpUrl.parse(urlString.trim());

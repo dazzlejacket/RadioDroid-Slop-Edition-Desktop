@@ -108,6 +108,15 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            if (np.qualitySummary.isNotBlank()) {
+                                Text(
+                                    " · ${if (np.qualityVerified) "\u2713 " else ""}${np.qualitySummary}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                     IconButton(

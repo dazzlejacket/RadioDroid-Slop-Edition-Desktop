@@ -163,6 +163,31 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                     )
                 }
                 Spacer(Modifier.height(10.dp))
+                Text("Preferred stream quality", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Guides stream comparison ranking and adaptive quality selection.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    listOf(
+                        "auto" to "Auto",
+                        "highest" to "Highest",
+                        "balanced" to "Balanced (192k)",
+                        "data_saver" to "Data saver (96k)"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = settings.preferredQuality == key,
+                            onClick = { actions.updateSettings(settings.copy(preferredQuality = key)) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Equalizer", style = MaterialTheme.typography.titleSmall)
@@ -187,14 +212,36 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             EqualizerDialog(settings, actions, onDismiss = { equalizerOpen = false })
         }
 
-        if (show("Metadata & Scrobbling", "scrobblradio discovery last.fm listenbrainz artwork lyrics recognition scrobbling")) {
+        if (show("Metadata & Scrobbling", "scrobblradio discovery last.fm listenbrainz artwork lyrics recognition scrobbling save data cache")) {
             SettingsCard("Metadata & Artwork", Icons.Filled.Album) {
                 SettingsToggleRow(
                     title = "Use Last.fm for album artwork",
-                    subtitle = "Falls back to MusicBrainz Cover Art Archive when Last.fm has no cover.",
+                    subtitle = "Automatically searches MusicBrainz, Cover Art Archive, Last.fm and iTunes for accurate covers; falls back to station logos.",
                     checked = settings.useLastFmArtwork,
                     onCheckedChange = { actions.updateSettings(settings.copy(useLastFmArtwork = it)) }
                 )
+                Spacer(Modifier.height(10.dp))
+                SettingsToggleRow(
+                    title = "Save Data (no external artwork lookups)",
+                    subtitle = "Disables external artwork downloads while keeping cached artwork, metadata, recognition and playback.",
+                    checked = settings.saveDataArtwork,
+                    onCheckedChange = { actions.updateSettings(settings.copy(saveDataArtwork = it)) }
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Artwork cache", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Cached artwork: ${formatBytes(state.artworkCacheBytes)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    OutlinedButton(onClick = { actions.clearArtworkCache() }, shape = RoundedCornerShape(50)) {
+                        Text("Clear cache")
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 SettingsToggleRow(
                     title = "Recognition Mode",

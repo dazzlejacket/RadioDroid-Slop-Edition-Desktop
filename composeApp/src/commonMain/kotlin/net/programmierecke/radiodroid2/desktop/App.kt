@@ -305,7 +305,7 @@ private fun AppNavigationRail(state: UiState, actions: UiActions) {
     )
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
-            modifier = Modifier.fillMaxHeight().width(216.dp)
+            modifier = Modifier.fillMaxHeight().width(244.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
@@ -407,6 +407,12 @@ private fun stationSecondLine(station: StationUi): String {
 
 @Composable
 private fun StationsScreen(state: UiState, actions: UiActions) {
+    var codecFilter by remember { mutableStateOf("ALL") }
+    var minBitrate by remember { mutableStateOf(0) }
+    var sortMode by remember { mutableStateOf("DEFAULT") }
+    val filteredStations = remember(state.stations, codecFilter, minBitrate, sortMode) {
+        applyQualityFilterAndSort(state.stations, codecFilter, minBitrate, sortMode)
+    }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         OutlinedTextField(
             value = state.searchQuery,
@@ -428,7 +434,7 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
         )
         Spacer(Modifier.height(8.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -479,12 +485,21 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
                 }
             }
         }
+        Spacer(Modifier.height(4.dp))
+        QualityFilterSortBar(
+            codecFilter = codecFilter,
+            onCodecChange = { codecFilter = it },
+            minBitrate = minBitrate,
+            onMinBitrateChange = { minBitrate = it },
+            sortMode = sortMode,
+            onSortChange = { sortMode = it }
+        )
         Spacer(Modifier.height(6.dp))
-        if (state.stations.isEmpty() && !state.stationsLoading) {
+        if (filteredStations.isEmpty() && !state.stationsLoading) {
             EmptyState(
                 icon = Icons.Filled.Radio,
-                title = if (state.searchQuery.isNotBlank()) "No stations match your search" else "No stations loaded yet",
-                text = "Search the live Radio Browser directory or pick a category above."
+                title = if (state.searchQuery.isNotBlank() || codecFilter != "ALL" || minBitrate > 0) "No stations match your filters" else "No stations loaded yet",
+                text = "Search the live Radio Browser directory or adjust codec/bitrate filters above."
             )
         } else {
             LazyColumn(
@@ -492,7 +507,7 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(state.stations, key = { index, item -> "${item.key}#$index" }) { _, station ->
+                itemsIndexed(filteredStations, key = { index, item -> "${item.key}#$index" }) { _, station ->
                     StationCard(station, state, actions)
                 }
             }
@@ -502,6 +517,12 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
 
 @Composable
 private fun SearchScreen(state: UiState, actions: UiActions) {
+    var codecFilter by remember { mutableStateOf("ALL") }
+    var minBitrate by remember { mutableStateOf(0) }
+    var sortMode by remember { mutableStateOf("DEFAULT") }
+    val filteredStations = remember(state.stations, codecFilter, minBitrate, sortMode) {
+        applyQualityFilterAndSort(state.stations, codecFilter, minBitrate, sortMode)
+    }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         OutlinedTextField(
             value = state.searchQuery,
@@ -526,16 +547,25 @@ private fun SearchScreen(state: UiState, actions: UiActions) {
             Text(state.stationsError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
         }
         Spacer(Modifier.height(6.dp))
-        if (state.stations.isEmpty() && !state.stationsLoading) {
+        QualityFilterSortBar(
+            codecFilter = codecFilter,
+            onCodecChange = { codecFilter = it },
+            minBitrate = minBitrate,
+            onMinBitrateChange = { minBitrate = it },
+            sortMode = sortMode,
+            onSortChange = { sortMode = it }
+        )
+        Spacer(Modifier.height(6.dp))
+        if (filteredStations.isEmpty() && !state.stationsLoading) {
             EmptyState(Icons.Filled.Search, "Search RadioDroid",
-                "Type a station name, genre or country to search the live Radio Browser directory.")
+                "Type a station name, genre or country, or adjust codec and bitrate filters.")
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(state.stations, key = { index, item -> "search-${item.key}#$index" }) { _, station ->
+                itemsIndexed(filteredStations, key = { index, item -> "search-${item.key}#$index" }) { _, station ->
                     StationCard(station, state, actions)
                 }
             }
@@ -610,10 +640,17 @@ internal fun StationArtwork(station: StationUi, favorite: Boolean, size: Int = 5
 @Composable
 internal fun StationCard(station: StationUi, state: UiState, actions: UiActions) {
     var expanded by remember(station.key) { mutableStateOf(false) }
+    var compareOpen by remember(station.key) { mutableStateOf(false) }
     val isCurrent = state.nowPlaying.stationKey == station.key
     val isPlayingThis = isCurrent && state.nowPlaying.isPlaying
     val favorite = station.key in state.favoriteKeys
     val secondLine = stationSecondLine(station)
+    val verifiedQ = state.verifiedQualities[station.key]
+    val qualityVerified = verifiedQ != null
+    val qualityBadge = verifiedQ?.concise?.ifBlank { null }
+        ?: formatReportedConciseQuality(station.codec, station.bitrate, station.hls)
+    val qualityFull = verifiedQ?.detailed?.ifBlank { null }
+        ?: formatReportedFullQuality(station.codec, station.bitrate, station.hls)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -659,11 +696,28 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                         )
                     }
                 }
-                if (station.hls) {
-                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Text("HLS", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                if (qualityBadge.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (qualityVerified) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            if (qualityVerified) "\u2713 $qualityBadge" else qualityBadge,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (qualityVerified) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (station.hls && !qualityBadge.contains("HLS")) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Text("HLS", modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(4.dp))
                 }
@@ -707,8 +761,9 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                     modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 8.dp, bottom = 8.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Format: ${station.codec.ifBlank { "Audio" }}${if (station.bitrate > 0) " · ${station.bitrate} kbps" else ""}",
-                            style = MaterialTheme.typography.bodySmall)
+                        if (qualityFull.isNotBlank()) {
+                            Text("Quality: $qualityFull", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        }
                         if (station.country.isNotBlank()) Text("Country: ${station.country}", style = MaterialTheme.typography.bodySmall)
                         if (station.language.isNotBlank()) Text("Language: ${station.language}", style = MaterialTheme.typography.bodySmall)
                         if (station.tags.isNotBlank()) Text("Tags: ${station.tags}", style = MaterialTheme.typography.bodySmall)
@@ -717,6 +772,9 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                                 Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Metadata source")
+                            }
+                            OutlinedButton(onClick = { compareOpen = true }) {
+                                Text("Compare streams")
                             }
                             OutlinedButton(onClick = { actions.toggleFavorite(station.key) }) {
                                 Icon(if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -730,6 +788,234 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
             }
         }
     }
+    if (compareOpen) {
+        CompareStreamsDialog(station, state, actions, onDismiss = { compareOpen = false })
+    }
+}
+
+private fun normalizeCodecUi(raw: String): String {
+    val c = raw.trim().lowercase()
+    if (c.isEmpty() || c == "unknown") return ""
+    return when {
+        c.contains("aac+") || c.contains("he-aac") || c.contains("aacp") -> "AAC+"
+        c.contains("aac") || c.contains("mp4a") -> "AAC"
+        c.contains("opus") -> "OPUS"
+        c.contains("flac") -> "FLAC"
+        c.contains("ogg") || c.contains("vorb") -> "OGG"
+        c.contains("mp3") || c.contains("mpeg") -> "MP3"
+        c.contains("wma") -> "WMA"
+        else -> raw.trim().uppercase().take(10)
+    }
+}
+
+private fun formatReportedConciseQuality(codec: String, bitrate: Int, hls: Boolean): String {
+    val norm = normalizeCodecUi(codec)
+    val parts = ArrayList<String>()
+    if (norm.isNotEmpty()) parts.add(norm) else if (hls) parts.add("HLS")
+    if (bitrate > 0) parts.add("$bitrate kbps")
+    return parts.joinToString(" ")
+}
+
+private fun formatReportedFullQuality(codec: String, bitrate: Int, hls: Boolean): String {
+    val concise = formatReportedConciseQuality(codec, bitrate, hls)
+    if (concise.isEmpty()) return ""
+    val prefix = if (hls) "Reported · HLS" else "Reported"
+    return "$prefix · $concise"
+}
+
+private val STATION_GROUP_SUFFIX_REGEX = Regex(
+    "(?i)(?:\\s*[\\[(]\\s*(?:\\d{2,4}\\s*k(?:bps)?|aac\\+?|mp3|ogg|opus|flac|hls|hq|lq|hd|sd|low|high|mobile|stream\\s*\\d*)\\s*[\\])]|\\s*[-–—]\\s*(?:\\d{2,4}\\s*k(?:bps)?|aac\\+?|mp3|ogg|opus|flac|hls|hq|lq|hd|high|low)\\s*$)+"
+)
+
+private fun normalizeGroupNameUi(name: String): String {
+    return STATION_GROUP_SUFFIX_REGEX.replace(name.trim(), "").trim().replace(Regex("\\s+"), " ").lowercase()
+}
+
+private fun scoreForPreferredQuality(preferredKey: String, codec: String, bitrate: Int, verified: Boolean): Int {
+    val norm = normalizeCodecUi(codec)
+    val codecBonus = when (norm) {
+        "FLAC" -> 25
+        "AAC+", "OPUS" -> 20
+        "AAC" -> 15
+        "OGG" -> 12
+        "MP3" -> 8
+        else -> 0
+    }
+    val verifiedBonus = if (verified) 30 else 0
+    return when (preferredKey.lowercase()) {
+        "highest" -> verifiedBonus + codecBonus + bitrate * 2
+        "data_saver" -> if (bitrate <= 0) verifiedBonus + codecBonus
+            else if (bitrate <= 96) verifiedBonus + codecBonus + 200 - kotlin.math.abs(64 - bitrate)
+            else verifiedBonus + codecBonus + maxOf(0, 120 - (bitrate - 96))
+        "balanced" -> if (bitrate <= 0) verifiedBonus + codecBonus
+            else if (bitrate <= 192) verifiedBonus + codecBonus + 200 - kotlin.math.abs(128 - bitrate)
+            else verifiedBonus + codecBonus + maxOf(0, 180 - (bitrate - 192) / 2)
+        else -> verifiedBonus + codecBonus + minOf(bitrate, 320)
+    }
+}
+
+private fun applyQualityFilterAndSort(
+    stations: List<StationUi>,
+    codecFilter: String,
+    minBitrate: Int,
+    sortMode: String
+): List<StationUi> {
+    val filtered = stations.filter { s ->
+        if (minBitrate > 0 && s.bitrate < minBitrate) return@filter false
+        when (codecFilter) {
+            "ALL" -> true
+            "HLS" -> s.hls
+            "AAC" -> {
+                val n = normalizeCodecUi(s.codec)
+                n == "AAC" || n == "AAC+"
+            }
+            "OGG" -> {
+                val n = normalizeCodecUi(s.codec)
+                n == "OGG" || n == "OPUS"
+            }
+            else -> normalizeCodecUi(s.codec) == codecFilter
+        }
+    }
+    return when (sortMode) {
+        "BITRATE_DESC" -> filtered.sortedWith(compareByDescending<StationUi> { it.bitrate }.thenBy { it.name.lowercase() })
+        "BITRATE_ASC" -> filtered.sortedWith(compareBy<StationUi> { if (it.bitrate <= 0) Int.MAX_VALUE else it.bitrate }.thenBy { it.name.lowercase() })
+        "CODEC" -> filtered.sortedWith(compareBy<StationUi> { normalizeCodecUi(it.codec).ifEmpty { "ZZZ" } }.thenByDescending { it.bitrate })
+        else -> filtered
+    }
+}
+
+@Composable
+private fun QualityFilterSortBar(
+    codecFilter: String,
+    onCodecChange: (String) -> Unit,
+    minBitrate: Int,
+    onMinBitrateChange: (Int) -> Unit,
+    sortMode: String,
+    onSortChange: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text("Codec:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        listOf("ALL" to "All", "AAC" to "AAC", "MP3" to "MP3", "OGG" to "OGG/Opus", "FLAC" to "FLAC", "HLS" to "HLS").forEach { (key, label) ->
+            FilterChip(
+                selected = codecFilter == key,
+                onClick = { onCodecChange(key) },
+                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text("Min bitrate:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        listOf(0 to "Any", 64 to "64+", 128 to "128+", 192 to "192+", 256 to "256+").forEach { (kbps, label) ->
+            FilterChip(
+                selected = minBitrate == kbps,
+                onClick = { onMinBitrateChange(kbps) },
+                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text("Sort:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        listOf(
+            "DEFAULT" to "Default",
+            "BITRATE_DESC" to "Bitrate \u2193",
+            "BITRATE_ASC" to "Bitrate \u2191",
+            "CODEC" to "Codec"
+        ).forEach { (key, label) ->
+            FilterChip(
+                selected = sortMode == key,
+                onClick = { onSortChange(key) },
+                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompareStreamsDialog(
+    target: StationUi,
+    state: UiState,
+    actions: UiActions,
+    onDismiss: () -> Unit
+) {
+    val groupKey = normalizeGroupNameUi(target.name)
+    val pool = LinkedHashMap<String, StationUi>()
+    pool[target.key] = target
+    for (s in state.stations + state.favorites + state.importedStations) {
+        val k = normalizeGroupNameUi(s.name)
+        if (groupKey.isNotBlank() && (k == groupKey || k.contains(groupKey) || groupKey.contains(k))) {
+            pool.putIfAbsent(s.key, s)
+        }
+    }
+    val preferredKey = state.settings.preferredQuality
+    val ranked = pool.values.sortedByDescending { s ->
+        val vq = state.verifiedQualities[s.key]
+        scoreForPreferredQuality(
+            preferredKey,
+            vq?.codec?.ifBlank { s.codec } ?: s.codec,
+            vq?.bitrateKbps?.takeIf { it > 0 } ?: s.bitrate,
+            vq != null
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Compare streams: ${target.name}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(
+                modifier = Modifier.width(520.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Ranked for your preferred quality (${preferredKey.replace('_', ' ')}). Verified values come from live playback; Reported values come from Radio Browser.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (ranked.size <= 1) {
+                    Text(
+                        "No other matching streams are loaded for this station. Try searching for the station name to compare all available streams.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                ranked.forEachIndexed { index, s ->
+                    val vq = state.verifiedQualities[s.key]
+                    val detail = vq?.detailed?.ifBlank { null }
+                        ?: formatReportedFullQuality(s.codec, s.bitrate, s.hls).ifBlank { "Quality unknown" }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (index == 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    (if (index == 0 && ranked.size > 1) "\u2605 " else "") + s.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(detail, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalButton(onClick = {
+                                actions.selectStation(s.key)
+                                onDismiss()
+                            }) {
+                                Text("Play")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
 }
 
 private fun isInFolderBranch(folders: List<FolderUi>, assignmentId: String?, branchId: String?): Boolean {
@@ -1347,6 +1633,22 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (np.qualitySummary.isNotBlank() && !np.recordingPlayback) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (np.qualityVerified) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    (if (np.qualityVerified) "\u2713 " else "") + np.qualitySummary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (np.qualityVerified) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
                         if (np.stationKey != null && np.minimumSeconds > 0 && !np.recordingPlayback) {
                             Text(" · ${np.listenedSeconds}s / ${np.minimumSeconds}s",
                                 style = MaterialTheme.typography.labelSmall,
@@ -1487,6 +1789,23 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     MetaBadge("Source", np.source.ifBlank { "none" })
                     MetaBadge("Freshness", np.freshness.ifBlank { "unknown" })
                     MetaBadge("Rule", np.rule.ifBlank { "none" })
+                }
+                if (np.qualityDetailed.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (np.qualityVerified) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            np.qualityDetailed,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (np.qualityVerified) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                 }
                 if (np.artworkNote.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))

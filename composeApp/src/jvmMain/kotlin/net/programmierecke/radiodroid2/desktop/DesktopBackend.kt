@@ -127,7 +127,7 @@ class DesktopBackend : UiActions {
     private val pipeline = MetadataPipeline()
     private val icy = IcyMetadataReader()
     private val scrobbleRadio = ScrobbleRadioService(http)
-    private val searcher = TrackMetadataSearcher(http)
+    private val searcher = TrackMetadataSearcher(http, store.artworkCacheDir)
     private val lyrics = net.programmierecke.radiodroid2.lyrics.LyricsRepository.defaultRepository(http)
     private val vault = CredentialVault(store.dataDir)
 
@@ -280,6 +280,31 @@ class DesktopBackend : UiActions {
         override fun onVlcTime(generation: Long, positionMs: Long) {
             // Live streams have no meaningful duration; wall time drives the
             // scrobble policy and reconnect stability window.
+        }
+
+        override fun onVlcAudioQuality(generation: Long, quality: net.programmierecke.radiodroid2.station.StreamQuality) {
+            if (generation != activeGeneration) return
+            val station = currentStation ?: return
+            net.programmierecke.radiodroid2.station.StreamQuality.rememberVerified(station.key(), quality)
+            val uiQ = VerifiedQualityUi(
+                codec = quality.codec,
+                bitrateKbps = quality.bitrateKbps,
+                sampleRateHz = quality.sampleRateHz,
+                channelCount = quality.channelCount,
+                hlsAdaptive = quality.hlsAdaptive,
+                concise = quality.conciseLabel(),
+                detailed = quality.nowPlayingLabel()
+            )
+            update { s ->
+                val updatedMap = s.verifiedQualities + (station.key() to uiQ)
+                val base = s.copy(verifiedQualities = updatedMap)
+                if (base.nowPlaying.stationKey != station.key()) base
+                else base.copy(nowPlaying = base.nowPlaying.copy(
+                    qualitySummary = quality.conciseLabel(),
+                    qualityDetailed = quality.nowPlayingLabel(),
+                    qualityVerified = true
+                ))
+            }
         }
     }
 
@@ -549,6 +574,16 @@ class DesktopBackend : UiActions {
             startCustomPoller(station, mode)
         }
 
+        val initialQuality = net.programmierecke.radiodroid2.station.StreamQuality.getVerified(station.key())
+            ?: net.programmierecke.radiodroid2.station.StreamQuality.reported(station.codec, station.bitrate, station.isHls)
+        update { s ->
+            if (s.nowPlaying.stationKey != station.key()) s
+            else s.copy(nowPlaying = s.nowPlaying.copy(
+                qualitySummary = initialQuality.conciseLabel(),
+                qualityDetailed = initialQuality.nowPlayingLabel(),
+                qualityVerified = initialQuality.verified
+            ))
+        }
         val started = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
         if (!started) {
             handleFailure(generation, "VLC could not start this station")
@@ -1397,6 +1432,30 @@ class DesktopBackend : UiActions {
         refreshDiagnostics()
     }
 
+    override fun clearArtworkCache() {
+        scope.launch {
+            val freed = withContext(Dispatchers.IO) {
+                searcher.clearCache()
+                artwork.clearCache()
+            }
+            val remaining = withContext(Dispatchers.IO) { artwork.cacheSizeBytes }
+            update { s ->
+                s.copy(
+                    artworkCacheBytes = remaining,
+                    statusMessage = "Artwork cache cleared (${formatBytesForStatus(freed)} freed)"
+                )
+            }
+        }
+    }
+
+    private fun formatBytesForStatus(bytes: Long): String {
+        return when {
+            bytes < 1024L -> "$bytes B"
+            bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+            else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        }
+    }
+
     private fun acceptMetadata(
         station: DesktopStation,
         result: MetadataPipeline.Result,
@@ -1497,12 +1556,13 @@ class DesktopBackend : UiActions {
         hintNote: String?
     ) {
         val requestId = artworkCounter.incrementAndGet()
+        val allowExternal = !settings.saveDataArtwork
         scope.launch {
             val pair = withContext(Dispatchers.IO) {
                 var result: String? = null
                 var source = ""
                 if (!hintUrl.isNullOrBlank()) {
-                    val path = artwork.fetchToCache(hintUrl)
+                    val path = if (allowExternal) artwork.fetchToCache(hintUrl) else artwork.getCachedPath(hintUrl)
                     if (path != null) {
                         result = path
                         source = hintNote ?: "provided artwork"
@@ -1510,40 +1570,47 @@ class DesktopBackend : UiActions {
                 }
                 if (result == null && artist.isNotBlank() && title.isNotBlank()) {
                     val apiKey = DesktopBuildConfig.lastFmApiKey()
-                    val useLastFm = settings.useLastFmArtwork && apiKey.isNotBlank()
+                    val preferLastFm = settings.useLastFmArtwork && apiKey.isNotBlank()
                     try {
-                        val cover = searcher.find(artist, title, album, apiKey, useLastFm)
+                        val cover = searcher.findBestCover(artist, title, album, apiKey, preferLastFm, allowExternal)
                         val coverUrl = cover?.url.orEmpty()
                         if (coverUrl.isNotBlank() && !TrackMetadataSearcher.isPlaceholder(coverUrl)) {
-                            val path = artwork.fetchToCache(coverUrl)
+                            val path = if (allowExternal) artwork.fetchToCache(coverUrl) else artwork.getCachedPath(coverUrl)
                             if (path != null) {
                                 result = path
-                                source = if (useLastFm) "Last.fm album art" else "MusicBrainz cover art"
+                                source = if (cover != null && cover.source.isNotBlank()) {
+                                    "${cover.source} album art"
+                                } else {
+                                    "album art"
+                                }
                             }
                         }
                     } catch (_: Throwable) {
                     }
                 }
                 if (result == null && station.favicon.isNotBlank()) {
-                    val path = artwork.fetchToCache(station.favicon)
+                    val path = if (allowExternal) artwork.fetchToCache(station.favicon) else artwork.getCachedPath(station.favicon)
                     if (path != null) {
                         result = path
-                        source = "station icon"
+                        source = "station logo"
                     }
                 }
                 Pair(result, source)
             }
             if (requestId != artworkCounter.get()) return@launch
             val path = pair.first
+            val cacheBytes = artwork.cacheSizeBytes
             val note = when {
                 path != null && pair.second.isNotBlank() -> "Artwork: ${pair.second}"
                 path != null -> "Artwork cached"
-                artist.isNotBlank() -> "No album artwork found for this track"
+                !allowExternal && artist.isNotBlank() -> "Save Data enabled (using cached artwork only)"
+                artist.isNotBlank() -> "No album artwork found (station logo fallback)"
                 else -> "No station artwork available"
             }
             update { s ->
-                if (s.nowPlaying.stationKey != station.key()) s
-                else s.copy(nowPlaying = s.nowPlaying.copy(artworkPath = path, artworkNote = note))
+                val base = s.copy(artworkCacheBytes = cacheBytes)
+                if (base.nowPlaying.stationKey != station.key()) base
+                else base.copy(nowPlaying = base.nowPlaying.copy(artworkPath = path, artworkNote = note))
             }
         }
     }
@@ -1977,6 +2044,8 @@ class DesktopBackend : UiActions {
         s.lastFmEnabled = settingsUi.lastFmEnabled
         s.listenBrainzEnabled = settingsUi.listenBrainzEnabled
         s.useLastFmArtwork = settingsUi.useLastFmArtwork
+        s.saveDataArtwork = settingsUi.saveDataArtwork
+        s.preferredQuality = settingsUi.preferredQuality
         s.scrobbleRadioEnabled = settingsUi.scrobbleRadioEnabled
         s.srmEnabled = settingsUi.srmEnabled
         s.rewindEnabled = settingsUi.rewindEnabled
@@ -4788,6 +4857,8 @@ class DesktopBackend : UiActions {
         lastFmEnabled = settings.lastFmEnabled,
         listenBrainzEnabled = settings.listenBrainzEnabled,
         useLastFmArtwork = settings.useLastFmArtwork,
+        saveDataArtwork = settings.saveDataArtwork,
+        preferredQuality = settings.preferredQuality,
         scrobbleRadioEnabled = settings.scrobbleRadioEnabled,
         srmEnabled = settings.srmEnabled,
         rewindEnabled = settings.rewindEnabled,

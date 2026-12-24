@@ -32,6 +32,16 @@ enum class BrowseKind(val label: String) {
     SEARCH("Search")
 }
 
+data class VerifiedQualityUi(
+    val codec: String = "",
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val channelCount: Int = 0,
+    val hlsAdaptive: Boolean = false,
+    val concise: String = "",
+    val detailed: String = ""
+)
+
 /** One station row in the UI. [key] is the stable stationuuid (or stream URL). */
 data class StationUi(
     val key: String,
@@ -77,7 +87,13 @@ data class NowPlayingUi(
     /** True while listening to a rewind snapshot behind the live stream. */
     val behindLive: Boolean = false,
     /** True while playing a historical broadcast of the archives. */
-    val archivePlayback: Boolean = false
+    val archivePlayback: Boolean = false,
+    /** Concise stream quality label, e.g. "AAC 128 kbps". */
+    val qualitySummary: String = "",
+    /** Full stream quality label with provenance, e.g. "Verified · AAC 128 kbps · 44.1 kHz · Stereo". */
+    val qualityDetailed: String = "",
+    /** True when quality was measured from active decoded playback rather than Radio Browser. */
+    val qualityVerified: Boolean = false
 )
 
 data class HistoryUi(
@@ -106,6 +122,8 @@ data class SettingsUi(
     val lastFmEnabled: Boolean = false,
     val listenBrainzEnabled: Boolean = false,
     val useLastFmArtwork: Boolean = true,
+    val saveDataArtwork: Boolean = false,
+    val preferredQuality: String = "auto",
     val scrobbleRadioEnabled: Boolean = true,
     val srmEnabled: Boolean = false,
     val rewindEnabled: Boolean = true,
@@ -369,7 +387,11 @@ data class UiState(
     /** The place of the listener inside the archive broadcast, in milliseconds. */
     val archivePositionMs: Long = 0L,
     /** The length of the archive broadcast, in milliseconds. */
-    val archiveDurationMs: Long = 0L
+    val archiveDurationMs: Long = 0L,
+    /** Total bytes used by cached album art and station favicons. */
+    val artworkCacheBytes: Long = 0L,
+    /** Verified live playback qualities keyed by station key. */
+    val verifiedQualities: Map<String, VerifiedQualityUi> = emptyMap()
 )
 
 /** The facts a folder of a favourite can be built from. */
@@ -473,4 +495,6 @@ interface UiActions {
     fun shareDiagnostics()
     /** Sets how much of the log is kept: off, normal, verbose or all. */
     fun setDiagnosticsLevel(level: String)
+    /** Clears cached album art and station favicons from disk and memory. */
+    fun clearArtworkCache()
 }

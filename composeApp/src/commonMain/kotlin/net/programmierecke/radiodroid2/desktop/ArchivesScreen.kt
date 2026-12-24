@@ -140,7 +140,9 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                         Spacer(Modifier.width(8.dp))
                         Button(onClick = { actions.searchArchives(searchQuery) },
                             enabled = searchQuery.isNotBlank()) {
-                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Search, contentDescription = "Search archives", modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Search")
                         }
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = { actions.playRandomArchive() }) {

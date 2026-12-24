@@ -8,6 +8,10 @@ public final class DesktopSettings {
     public boolean lastFmEnabled = false;
     public boolean listenBrainzEnabled = false;
     public boolean useLastFmArtwork = true;
+    /** Save Data: disables external artwork lookups while keeping cached artwork, metadata, recognition and playback. */
+    public boolean saveDataArtwork = false;
+    /** Preferred stream quality profile: auto, highest, balanced, data_saver. */
+    public String preferredQuality = "auto";
     public boolean scrobbleRadioEnabled = true;
     /** Suzuki Recognition (SRM_ONLY stations); off by default as on Android. */
     public boolean srmEnabled = false;
@@ -46,6 +50,8 @@ public final class DesktopSettings {
                 .put("lastFmEnabled", lastFmEnabled)
                 .put("listenBrainzEnabled", listenBrainzEnabled)
                 .put("useLastFmArtwork", useLastFmArtwork)
+                .put("saveDataArtwork", saveDataArtwork)
+                .put("preferredQuality", preferredQuality == null ? "auto" : preferredQuality)
                 .put("scrobbleRadioEnabled", scrobbleRadioEnabled)
                 .put("srmEnabled", srmEnabled)
                 .put("rewindEnabled", rewindEnabled)
@@ -73,6 +79,8 @@ public final class DesktopSettings {
         s.lastFmEnabled = o.optBoolean("lastFmEnabled", false);
         s.listenBrainzEnabled = o.optBoolean("listenBrainzEnabled", false);
         s.useLastFmArtwork = o.optBoolean("useLastFmArtwork", true);
+        s.saveDataArtwork = o.optBoolean("saveDataArtwork", false);
+        s.preferredQuality = o.optString("preferredQuality", "auto");
         s.scrobbleRadioEnabled = o.optBoolean("scrobbleRadioEnabled", true);
         s.srmEnabled = o.optBoolean("srmEnabled", false);
         s.rewindEnabled = o.optBoolean("rewindEnabled", true);

@@ -317,10 +317,11 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                         }
                     }
                 } else {
+                    val canRecord = state.nowPlaying.stationKey != null && !state.nowPlaying.recordingPlayback
                     Text(
-                        if (state.nowPlaying.stationKey != null && !state.nowPlaying.recordingPlayback)
-                            "Recording the current station: ${state.nowPlaying.stationName}"
-                        else "Play a station to record its live stream. Progressive streams (MP3, AAC, Ogg, FLAC) and HLS playlists (TS, fMP4, AAC segments) are supported.",
+                        if (canRecord)
+                            "Ready to record: ${state.nowPlaying.stationName}"
+                        else "Play a live station to start recording.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,9 +332,16 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
+                        if (!canRecord) {
+                            FilledTonalButton(onClick = { actions.selectTab(AppTab.STATIONS) }) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Browse stations")
+                            }
+                        }
                         Button(
                             onClick = { actions.startRecording(programTitle.trim()); programTitle = "" },
-                            enabled = state.nowPlaying.stationKey != null && !state.nowPlaying.recordingPlayback
+                            enabled = canRecord
                         ) {
                             Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -345,7 +353,7 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text("Recordings are saved in the RadioDroid data folder under recordings/; a .cue.txt sidecar with the track timeline is written beside each file.",
+                Text("Saved in recordings/ with a .cue.txt track timeline.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -398,8 +406,20 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
         }
         Spacer(Modifier.height(10.dp))
         if (state.recordings.isEmpty()) {
-            EmptyState(Icons.Filled.Mic, "No recordings yet",
-                "Record a live station from this screen. You can play and delete recordings here and inspect their cue-sheet timeline.")
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                EmptyState(Icons.Filled.Mic, "No recordings yet",
+                    "Start a station to record live audio, or open Scheduled recordings to record automatically.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { actions.selectTab(AppTab.STATIONS) }) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Browse stations")
+                    }
+                    OutlinedButton(onClick = { actions.selectTab(AppTab.SCHEDULED) }) {
+                        Text("Scheduled recordings")
+                    }
+                }
+            }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                 items(state.recordings, key = { it.id }) { recording ->
@@ -497,10 +517,15 @@ internal fun ScheduledScreen(state: UiState, actions: UiActions) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Schedules save the raw stream (progressive and HLS) with a .cue.txt track timeline. " +
-                state.osSchedulingNote.ifBlank { "Timers run while RadioDroid Desktop is running." },
+            "Schedule daily, weekly, or one-time recordings of your favorite stations.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (state.osSchedulingNote.isNotBlank()) {
+            Text(
+                state.osSchedulingNote,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(Modifier.height(10.dp))
         if (state.schedules.isEmpty()) {
             EmptyState(Icons.Filled.Mic, "No scheduled recordings",
