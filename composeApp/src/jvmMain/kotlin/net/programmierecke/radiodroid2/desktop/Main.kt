@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import java.awt.Dimension
-import java.awt.Taskbar
-import javax.imageio.ImageIO
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -35,37 +33,45 @@ import androidx.compose.ui.window.rememberWindowState
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
+    StartupLog.installUncaughtHandler()
+    StartupLog.info(
+        "main() start: os=${System.getProperty("os.name")} ${System.getProperty("os.version")} " +
+            "arch=${System.getProperty("os.arch")} java=${System.getProperty("java.version")} " +
+            "logFile=${StartupLog.logFile().absolutePath}"
+    )
     // Headless capture mode: an OS-scheduled recording task launches the
     // packaged executable with --headless-record <uid>. No window opens; the
     // process records the schedule, writes the file, the cue sheet and the
     // result, and exits.
     val headlessUid = parseHeadlessUid(args)
     if (headlessUid != null) {
-        parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
+        StartupLog.info("Entering --headless-record mode uid=$headlessUid")
         exitProcess(HeadlessRecorder.run(headlessUid))
     }
     if (args.contains("--verify-bundle")) {
+        StartupLog.info("Entering --verify-bundle mode")
         exitProcess(runBundleSelfTest(requireLastFm = args.contains("--require-lastfm")))
     }
-    parseDataDir(args)?.let { System.setProperty("radiodroid.dataDir", it) }
-    val appIconImage = loadAppIconImage()
     try {
-        if (appIconImage != null && Taskbar.isTaskbarSupported()) {
-            val taskbar = Taskbar.getTaskbar()
-            if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
-                taskbar.iconImage = appIconImage
-            }
-        }
-    } catch (_: Throwable) {
-    }
+    StartupLog.info("Entering Compose application {}")
     application {
-    val backend = remember { DesktopBackend() }
+    val backend = remember {
+        StartupLog.info("Creating DesktopBackend...")
+        try {
+            DesktopBackend().also { StartupLog.info("DesktopBackend created successfully") }
+        } catch (t: Throwable) {
+            StartupLog.error("DesktopBackend initialization failed", t)
+            StartupLog.writeCrashReport("DesktopBackend init", t)
+            throw t
+        }
+    }
     val state by backend.state.collectAsState()
     var mainVisible by remember { mutableStateOf(true) }
     val traySupported = try { java.awt.SystemTray.isSupported() } catch (_: Throwable) { false }
     val fallbackIcon = rememberVectorPainter(Icons.Filled.Radio)
-    val icon = remember(appIconImage) {
-        if (appIconImage != null) BitmapPainter(appIconImage.toComposeImageBitmap()) else fallbackIcon
+    val icon = remember {
+        loadAppIconPainter() ?: fallbackIcon
     }
     val trayState = rememberTrayState()
 
@@ -218,13 +224,21 @@ fun main(args: Array<String>) {
         }
     }
     }
+    } catch (t: Throwable) {
+        StartupLog.error("Fatal error in main/application", t)
+        StartupLog.writeCrashReport("main/application", t)
+        throw t
+    }
 }
 
-private fun loadAppIconImage(): java.awt.image.BufferedImage? {
+private fun loadAppIconPainter(): BitmapPainter? {
     return try {
-        val stream = DesktopBackend::class.java.getResourceAsStream("/radiodroid-icon.png") ?: return null
-        stream.use { ImageIO.read(it) }
-    } catch (_: Throwable) {
+        val bytes = DesktopBackend::class.java.getResourceAsStream("/radiodroid-icon.png")?.use { it.readBytes() }
+            ?: return null
+        val skiaImage = org.jetbrains.skia.Image.makeFromEncoded(bytes)
+        BitmapPainter(skiaImage.toComposeImageBitmap())
+    } catch (t: Throwable) {
+        StartupLog.error("Failed to load /radiodroid-icon.png", t)
         null
     }
 }
@@ -243,8 +257,9 @@ private fun runBundleSelfTest(requireLastFm: Boolean): Int {
     val hasLastFmKey = net.programmierecke.radiodroid2.desktop.core.DesktopBuildConfig.lastFmApiKey().isNotBlank()
     val hasLastFmSecret = net.programmierecke.radiodroid2.desktop.core.DesktopBuildConfig.lastFmApiSecret().isNotBlank()
     println("lastfm.configured=${hasLastFmKey && hasLastFmSecret} (keyPresent=$hasLastFmKey secretPresent=$hasLastFmSecret)")
-    val iconPresent = loadAppIconImage() != null
+    val iconPresent = DesktopBackend::class.java.getResourceAsStream("/radiodroid-icon.png")?.use { it.readBytes().isNotEmpty() } == true
     println("app.iconPresent=$iconPresent")
+    println("startup.logFile=${StartupLog.logFile().absolutePath}")
     if (!vlcOk) {
         System.err.println("SELF-TEST FAILED: VLC failed to initialize.")
         return 1

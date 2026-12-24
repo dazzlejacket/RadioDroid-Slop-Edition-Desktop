@@ -1374,18 +1374,10 @@ class DesktopBackend : UiActions {
             text.lineSequence().filter { it.isNotBlank() }.forEach { line ->
                 diagnostics.log(severity, "AudioEngine", line)
             }
-            try {
-                val logDir = File(DesktopBuildConfig.dataDirectory(), "logs")
-                logDir.mkdirs()
-                val logFile = File(logDir, "radiodroid.log")
-                if (logFile.isFile && logFile.length() > 2 * 1024 * 1024L) {
-                    val prev = File(logDir, "radiodroid.log.1")
-                    if (prev.exists()) prev.delete()
-                    logFile.renameTo(prev)
-                }
-                val stamp = java.time.Instant.now().toString()
-                logFile.appendText("[$stamp] AudioEngine init (ok=$vlcOk)\n$text\n")
-            } catch (_: Throwable) {
+            if (vlcOk) {
+                StartupLog.info("AudioEngine init (ok=true)\n$text")
+            } else {
+                StartupLog.error("AudioEngine init (ok=false)\n$text")
             }
         }
     }
