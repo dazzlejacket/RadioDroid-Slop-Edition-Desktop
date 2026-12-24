@@ -43,6 +43,41 @@ class AlbumArtMultiSourceTest {
     }
 
     @Test
+    void regressionJeriSouthernTwoferAndSyntaxSoundtrackAndSiZentnerEnsemble() throws Exception {
+        assertTrue(AlbumMatch.isSecondaryAlbumTitle("You Better Go Now / When Your Heart\u2019s on Fire"));
+        assertFalse(AlbumMatch.isSecondaryAlbumTitle("When Your Heart's On Fire"));
+
+        JSONObject ost = new JSONObject()
+                .put("artistName", "Syntax")
+                .put("trackName", "Bliss")
+                .put("collectionName", "The Invisible (Original Soundtrack)")
+                .put("collectionArtistName", "Various Artists")
+                .put("artworkUrl100", "https://is1-ssl.mzstatic.com/image/thumb/ost/100x100bb.jpg");
+        JSONObject studio = new JSONObject()
+                .put("artistName", "Syntax")
+                .put("trackName", "Bliss")
+                .put("collectionName", "Meccano Mind")
+                .put("collectionArtistName", "Syntax")
+                .put("artworkUrl100", "https://is1-ssl.mzstatic.com/image/thumb/mm/100x100bb.jpg");
+        JSONObject syntaxDoc = new JSONObject().put("results", new JSONArray().put(ost).put(studio));
+        TrackMetadataSearcher.Cover syntaxCover = AlbumMatch.itunes(syntaxDoc, "Syntax", "Bliss", "");
+        assertNotNull(syntaxCover);
+        assertEquals("Meccano Mind", syntaxCover.album);
+
+        JSONObject zentner = new JSONObject()
+                .put("artistName", "Si Zentner")
+                .put("trackName", "Mr. Sandman")
+                .put("collectionName", "High Noon Cha Cha Cha")
+                .put("artworkUrl100", "https://is1-ssl.mzstatic.com/image/thumb/sz/100x100bb.jpg");
+        JSONObject zentnerDoc = new JSONObject().put("results", new JSONArray().put(zentner));
+        TrackMetadataSearcher.Cover zentnerCover = AlbumMatch.itunes(
+                zentnerDoc, "Si Zentner & His Dance Band", "Mr. Sandman", "");
+        assertNotNull(zentnerCover);
+        assertEquals("High Noon Cha Cha Cha", zentnerCover.album);
+        assertFalse(AlbumMatch.sameArtistForTrack("Joni Mitchell", "James Blake"));
+    }
+
+    @Test
     void saveDataModePreservesCachedOnlyAndClearCacheEmptiesIndex(@TempDir File tempDir) {
         TrackMetadataSearcher searcher = new TrackMetadataSearcher(new OkHttpClient(), tempDir);
         assertNull(searcher.findCachedOnly("Fleetwood Mac", "Dreams", ""));
