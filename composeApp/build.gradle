@@ -67,7 +67,7 @@ compose.desktop {
             // verified host and Linux uses the same JVM/VLCJ code path.
             targetFormats(*desktopTargetFormats)
             packageName = "RadioDroid"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.4"
             description = "RadioDroid Desktop - live internet radio"
             vendor = "RadioDroid contributors (GPL-3.0)"
             modules("java.desktop", "java.logging", "java.xml", "java.naming", "jdk.unsupported")
@@ -115,7 +115,7 @@ tasks.register("addBundledVlcToImage", Copy) {
 
 tasks.register("packagePortableZip", Zip) {
     dependsOn("addBundledVlcToImage")
-    archiveFileName = "RadioDroid-1.0.0-windows-x64-portable.zip"
+    archiveFileName = "RadioDroid-1.0.4-windows-x64-portable.zip"
     destinationDirectory = layout.buildDirectory.dir("compose/binaries/main")
     from(appImageRoot) {
         include("RadioDroid/**")

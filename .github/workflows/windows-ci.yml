@@ -76,7 +76,7 @@ jobs:
       - name: Verify packaged Windows portable zip (--verify-bundle)
         shell: pwsh
         run: |
-          $zip = Get-Item 'composeApp\build\compose\binaries\main\RadioDroid-1.0.0-windows-x64-portable.zip'
+          $zip = Get-Item 'composeApp\build\compose\binaries\main\RadioDroid-1.0.4-windows-x64-portable.zip'
           $stage = Join-Path $env:RUNNER_TEMP 'radiodroid-win-verify'
           Expand-Archive -Path $zip.FullName -DestinationPath $stage -Force
           $exe = Join-Path $stage 'RadioDroid\RadioDroid.exe'

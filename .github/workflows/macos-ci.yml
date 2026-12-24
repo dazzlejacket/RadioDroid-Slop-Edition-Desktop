@@ -148,9 +148,9 @@ jobs:
           "$INSTALLED/Contents/MacOS/RadioDroid" --verify-bundle $EXTRA_ARGS
 
           mkdir -p macos-artifacts
-          OUT_DMG="macos-artifacts/RadioDroid-1.0.0-macos-${{ matrix.arch }}.dmg"
+          OUT_DMG="macos-artifacts/RadioDroid-1.0.4-macos-${{ matrix.arch }}.dmg"
           cp "$DMG" "$OUT_DMG"
-          (cd macos-artifacts && shasum -a 256 "RadioDroid-1.0.0-macos-${{ matrix.arch }}.dmg" | tee "SHA256SUMS-macos-${{ matrix.arch }}.txt")
+          (cd macos-artifacts && shasum -a 256 "RadioDroid-1.0.4-macos-${{ matrix.arch }}.dmg" | tee "SHA256SUMS-macos-${{ matrix.arch }}.txt")
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
