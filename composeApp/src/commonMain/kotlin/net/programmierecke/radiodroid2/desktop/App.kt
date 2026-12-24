@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessAlarm
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Archive
@@ -92,6 +97,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,11 +105,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -733,50 +747,99 @@ private fun isInFolderBranch(folders: List<FolderUi>, assignmentId: String?, bra
 @Composable
 private fun FavoritesScreen(state: UiState, actions: UiActions) {
     var newFolderOpen by remember { mutableStateOf(false) }
+    var organizeOpen by remember { mutableStateOf(false) }
     var pickerStation by remember { mutableStateOf<StationUi?>(null) }
-    val selectedFolder = state.selectedFolderId
+    var renaming by remember { mutableStateOf<FolderUi?>(null) }
+    var deleting by remember { mutableStateOf<FolderUi?>(null) }
+    val selectedFolder = state.folders.firstOrNull { it.id == state.selectedFolderId }
+    val children = state.folders.filter { it.parentId == selectedFolder?.id }
     val visible = if (selectedFolder == null) state.favorites else state.favorites.filter {
-        isInFolderBranch(state.folders, state.folderAssignments[it.key], selectedFolder)
+        isInFolderBranch(state.folders, state.folderAssignments[it.key], selectedFolder.id)
     }
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+    val dropTargets = remember(children) { mutableMapOf<String, Rect>() }
+    var dragLocation by remember { mutableStateOf<Offset?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.favorites.size} saved", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold)
-            if (state.canUndoFavorite) {
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { actions.restoreLastRemovedFavorite() }) { Text("Undo") }
+            if (selectedFolder != null) {
+                IconButton(onClick = { actions.selectFolder(selectedFolder.parentId) }) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back to parent")
+                }
             }
-            Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(50)) {
-                Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+            Column(Modifier.weight(1f)) {
+                if (selectedFolder != null) {
+                    Text(selectedFolder.name, style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(plural(visible.size, "station", "stations"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (state.canUndoFavorite) {
+                TextButton(onClick = { actions.restoreLastRemovedFavorite() }) { Text("Undo removal") }
+            }
+            if (selectedFolder != null) {
+                TextButton(onClick = { renaming = selectedFolder }) { Text("Rename") }
+                TextButton(onClick = { deleting = selectedFolder }) { Text("Delete") }
+            } else {
+                if (state.canUndoOrganization) {
+                    TextButton(onClick = { actions.undoOrganization() }) { Text("Undo organization") }
+                }
+                FilledTonalButton(onClick = { organizeOpen = true }) { Text("Auto-organize") }
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { newFolderOpen = true }) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("New folder")
+                Text("Create folder")
             }
         }
-        if (state.folders.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
+        if (children.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                FilterChip(selected = selectedFolder == null, onClick = { actions.selectFolder(null) },
-                    label = { Text("All") })
-                state.folders.forEach { folder ->
-                    FilterChip(
-                        selected = selectedFolder == folder.id,
+                children.forEach { folder ->
+                    val artwork = state.favorites.asSequence().filter {
+                        isInFolderBranch(state.folders, state.folderAssignments[it.key], folder.id)
+                    }.take(3).toList()
+                    val target = dragLocation?.let { dropTargets[folder.id]?.contains(it) } == true
+                    Surface(
                         onClick = { actions.selectFolder(folder.id) },
-                        label = { Text(folder.path.ifBlank { folder.name }) }
-                    )
+                        modifier = Modifier.width(186.dp).onGloballyPositioned {
+                            dropTargets[folder.id] = it.boundsInRoot()
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (target) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (artwork.isEmpty()) {
+                                    Icon(Icons.Filled.Folder, contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                                } else {
+                                    artwork.forEach { StationArtwork(it, favorite = false, size = 40) }
+                                }
+                            }
+                            Text(folder.name, style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(plural(folder.stationCount, "station", "stations"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         if (visible.isEmpty()) {
             EmptyState(
                 icon = Icons.Filled.FavoriteBorder,
                 title = if (selectedFolder == null) "No favorites yet" else "This folder is empty",
-                text = if (selectedFolder == null) "Tap the heart on a station in Stations to keep it here."
-                else "Use the folder button on a favorite station to move it into this folder."
+                text = if (selectedFolder == null) "Save a station with the heart in Stations."
+                else "Use Move on a favorite station to choose this folder."
             )
         } else {
             LazyColumn(
@@ -784,35 +847,100 @@ private fun FavoritesScreen(state: UiState, actions: UiActions) {
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(visible, key = { index, item -> "fav-${item.key}#$index" }) { _, station ->
+                itemsIndexed(visible, key = { index, item -> "fav-" + item.key + "#" + index }) { _, station ->
+                    var handleOrigin by remember { mutableStateOf(Offset.Zero) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            StationCard(station, state, actions)
+                        if (children.isNotEmpty()) {
+                            Icon(
+                                Icons.Filled.DragIndicator,
+                                contentDescription = "Drag station to a folder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp).onGloballyPositioned {
+                                    handleOrigin = it.boundsInRoot().topLeft
+                                }.pointerInput(station.key, children) {
+                                    detectDragGestures(
+                                        onDragStart = { dragLocation = handleOrigin + it },
+                                        onDragCancel = { dragLocation = null },
+                                        onDragEnd = {
+                                            val point = dragLocation
+                                            dragLocation = null
+                                            val target = dropTargets.entries.firstOrNull {
+                                                point != null && it.value.contains(point)
+                                            }
+                                            if (target != null) actions.moveStationToFolder(station.key, target.key)
+                                        }
+                                    ) { change, _ ->
+                                        dragLocation = handleOrigin + change.position
+                                        change.consume()
+                                    }
+                                }.padding(9.dp)
+                            )
                         }
-                        IconButton(onClick = { pickerStation = station }) {
-                            Icon(Icons.Filled.Folder, contentDescription = "Move to folder",
-                                tint = MaterialTheme.colorScheme.primary)
-                        }
+                        Box(modifier = Modifier.weight(1f)) { StationCard(station, state, actions) }
+                        TextButton(onClick = { pickerStation = station }) { Text("Move") }
                     }
                 }
             }
         }
     }
-    if (newFolderOpen) {
-        NewFolderDialog(state, actions, onDismiss = { newFolderOpen = false })
-    }
-    pickerStation?.let { station ->
-        FolderPickerDialog(station, state, actions, onDismiss = { pickerStation = null })
-    }
+    if (newFolderOpen) NewFolderDialog(state, actions, { newFolderOpen = false }, selectedFolder?.id)
+    if (organizeOpen) OrganizationDialog(actions) { organizeOpen = false }
+    pickerStation?.let { FolderPickerDialog(it, state, actions) { pickerStation = null } }
+    FolderEditDialogs(renaming, deleting, actions, { renaming = null }, { deleting = null })
 }
 
 @Composable
-private fun NewFolderDialog(state: UiState, actions: UiActions, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var parentId by remember { mutableStateOf<String?>(null) }
+private fun OrganizationDialog(actions: UiActions, onDismiss: () -> Unit) {
+    var axis by remember { mutableStateOf(AutoFolderAxis.GENRE) }
+    val proposals = remember(axis) { actions.previewOrganization(axis) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New folder") },
+        title = { Text("Auto-organize favorites") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Preview folder suggestions for favorites that are still unfiled.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AutoFolderAxis.entries.forEach { option ->
+                        FilterChip(selected = axis == option, onClick = { axis = option },
+                            label = { Text(option.label) })
+                    }
+                }
+                if (proposals.isEmpty()) {
+                    Text("No unfiled favorites have this information.")
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(proposals, key = { it.name }) { proposal ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(proposal.name, Modifier.weight(1f))
+                                Text(plural(proposal.stationKeys.size, "station", "stations"))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = proposals.isNotEmpty(), onClick = {
+                actions.applyOrganization(proposals)
+                onDismiss()
+            }) { Text("Organize") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun NewFolderDialog(state: UiState, actions: UiActions, onDismiss: () -> Unit, initialParent: String? = null) {
+    var name by remember { mutableStateOf("") }
+    var parentId by remember(initialParent) { mutableStateOf(initialParent) }
+    val focus = remember { FocusRequester() }
+    val create = {
+        actions.createFolder(name, parentId)
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create folder") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -820,17 +948,17 @@ private fun NewFolderDialog(state: UiState, actions: UiActions, onDismiss: () ->
                     onValueChange = { name = it },
                     label = { Text("Folder name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) create() })
                 )
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 FolderDropdown(state.folders, parentId) { parentId = it }
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    actions.createFolder(name, parentId)
-                    onDismiss()
-                },
+                onClick = create,
                 enabled = name.isNotBlank()
             ) { Text("Create") }
         },
@@ -904,29 +1032,17 @@ private fun FolderPickRow(label: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun FoldersScreen(state: UiState, actions: UiActions) {
     var createOpen by remember { mutableStateOf(false) }
+    var organizeOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<FolderUi?>(null) }
     var deleting by remember { mutableStateOf<FolderUi?>(null) }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(plural(state.folders.size, "folder", "folders"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            var createFromOpen by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { createFromOpen = true }, shape = RoundedCornerShape(50)) {
-                    Text("Create from…")
-                }
-                DropdownMenu(expanded = createFromOpen, onDismissRequest = { createFromOpen = false }) {
-                    AutoFolderAxis.values().forEach { axis ->
-                        DropdownMenuItem(
-                            text = { Text(axis.label) },
-                            onClick = {
-                                createFromOpen = false
-                                actions.createFoldersFrom(axis)
-                            }
-                        )
-                    }
-                }
+            if (state.canUndoOrganization) {
+                TextButton(onClick = { actions.undoOrganization() }) { Text("Undo organization") }
             }
+            FilledTonalButton(onClick = { organizeOpen = true }) { Text("Auto-organize") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { createOpen = true }, shape = RoundedCornerShape(50)) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -961,29 +1077,41 @@ private fun FoldersScreen(state: UiState, actions: UiActions) {
         }
     }
     if (createOpen) NewFolderDialog(state, actions, onDismiss = { createOpen = false })
+    if (organizeOpen) OrganizationDialog(actions) { organizeOpen = false }
+    FolderEditDialogs(renaming, deleting, actions, { renaming = null }, { deleting = null })
+}
+
+@Composable
+private fun FolderEditDialogs(
+    renaming: FolderUi?,
+    deleting: FolderUi?,
+    actions: UiActions,
+    stopRenaming: () -> Unit,
+    stopDeleting: () -> Unit
+) {
     renaming?.let { folder ->
         var name by remember(folder.id) { mutableStateOf(folder.name) }
         AlertDialog(
-            onDismissRequest = { renaming = null },
+            onDismissRequest = stopRenaming,
             title = { Text("Rename folder") },
             text = {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Folder name") }, singleLine = true)
             },
             confirmButton = {
-                Button(onClick = { actions.renameFolder(folder.id, name); renaming = null }, enabled = name.isNotBlank()) { Text("Save") }
+                Button(onClick = { actions.renameFolder(folder.id, name); stopRenaming() }, enabled = name.isNotBlank()) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = stopRenaming) { Text("Cancel") } }
         )
     }
     deleting?.let { folder ->
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = stopDeleting,
             title = { Text("Delete ${folder.name}?") },
-            text = { Text("The folder is removed. Its stations and child folders move to the parent folder; no station is deleted.") },
+            text = { Text("Its stations and child folders move up one level.") },
             confirmButton = {
-                Button(onClick = { actions.deleteFolder(folder.id); deleting = null }) { Text("Delete folder") }
+                Button(onClick = { actions.deleteFolder(folder.id); stopDeleting() }) { Text("Delete folder") }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = stopDeleting) { Text("Cancel") } }
         )
     }
 }
@@ -1524,10 +1652,11 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Automatic uses the stream's own ICY/ID3 metadata and, when matched exactly, a " +
-                        "bundled ScrobbleRadio station connector. CUSTOM polls a JSON, XML or text endpoint " +
-                        "(the same parser as RadioDroid). SRM_ONLY (Recognition Mode) fingerprints the " +
-                        "built-in player's audio and never reads stream or channel metadata.",
+                    when (mode) {
+                        "CUSTOM" -> "Read track titles from a JSON, XML or text address."
+                        "SRM_ONLY" -> "Identify tracks from the audio RadioDroid plays."
+                        else -> "Use the station’s own track information and any matching station connector."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1540,10 +1669,10 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                             enabled = option != "SRM_ONLY" || srmAvailable,
                             label = {
                                 Text(
-                                    when {
-                                        option != "SRM_ONLY" -> option
-                                        srmAvailable -> "SRM_ONLY"
-                                        else -> "SRM_ONLY unavailable"
+                                    when (option) {
+                                        "AUTOMATIC" -> "Automatic"
+                                        "CUSTOM" -> "Custom source"
+                                        else -> if (srmAvailable) "Recognition only" else "Recognition unavailable"
                                     }
                                 )
                             }
@@ -1558,7 +1687,7 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                                 "two independent windows agree." +
                                 if (!state.settings.srmEnabled) " Enable Recognition Mode in Settings > Metadata to run it." else ""
                         } else {
-                            "SRM_ONLY needs the bundled recognition engine, which is not available. No stream or channel metadata is used for this station."
+                            "Recognition requires the bundled engine. The engine is unavailable."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (srmAvailable) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error

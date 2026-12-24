@@ -111,6 +111,7 @@ class DesktopBackend : UiActions {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val diagnostics = net.programmierecke.radiodroid2.logging.DiagnosticsLog()
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -149,6 +150,12 @@ class DesktopBackend : UiActions {
     private val scrobbles = ArrayList<ScrobbleRecord>()
     private val folders = ArrayList<FavoriteFolder>()
     private val folderAssignments = LinkedHashMap<String, String>()
+    private var lastOrganization: FolderOrganization? = null
+
+    private data class FolderOrganization(
+        val created: Map<String, String>,
+        val assigned: Map<String, String>
+    )
     private val importedStations = ArrayList<DesktopStation>()
     private val recordings = ArrayList<RecordingRecord>()
     private val schedules = ArrayList<ScheduledRecording>()
@@ -1279,7 +1286,6 @@ class DesktopBackend : UiActions {
     // ------------------------------------------------- statistics / log
 
     /** The in-app log: redacted, bounded, readable in the Diagnostics screen. */
-    private val diagnostics = net.programmierecke.radiodroid2.logging.DiagnosticsLog()
 
     init {
         diagnostics.setLevel(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Level.fromName(settings.logLevel))
@@ -2775,6 +2781,7 @@ class DesktopBackend : UiActions {
 
     override fun moveStationToFolder(stationKey: String, folderId: String?) {
         synchronized(foldersLock) {
+            if (folderId != null && folders.none { it.id == folderId }) return
             FolderManager.assign(folderAssignments, stationKey, folderId)
             store.saveFolderAssignments(folderAssignments)
         }
@@ -2792,64 +2799,85 @@ class DesktopBackend : UiActions {
 
     // --------------------------------------------------------- auto folders
 
-    override fun createFoldersFrom(axis: AutoFolderAxis) {
+    override fun previewOrganization(axis: AutoFolderAxis): List<FolderProposal> {
         val facts = when (axis) {
             AutoFolderAxis.GENRE -> AutoFolders.Axis.GENRE
             AutoFolderAxis.LOCATION -> AutoFolders.Axis.LOCATION
             AutoFolderAxis.LANGUAGE -> AutoFolders.Axis.LANGUAGE
         }
-        val unfiled = favoriteStationsUi().filter { station ->
-            synchronized(foldersLock) { folderAssignments[station.key] } == null
+        val unfiled = synchronized(foldersLock) {
+            favoriteStationsUi().filter { folderAssignments[it.key] == null }
         }
-        val proposals = AutoFolders.plan(
-            unfiled.map { AutoFolders.Favourite(it.key, it.tags, it.country, it.language) },
-            facts
-        )
-        var createdFolders = 0
-        var filedStations = 0
+        return AutoFolders.plan(
+            unfiled.map { AutoFolders.Favourite(it.key, it.tags, it.country, it.language) }, facts
+        ).map { FolderProposal(it.name, it.uuids.toList()) }
+    }
+
+    override fun applyOrganization(proposals: List<FolderProposal>) {
+        val favoriteKeys = favoriteStationsUi().mapTo(HashSet()) { it.key }
         synchronized(foldersLock) {
-            val rootsByName = HashMap<String, FavoriteFolder>()
-            for (folder in folders) {
-                if (folder.parentId == null) {
-                    val key = AutoFolders.nameKey(folder.name)
-                    if (!rootsByName.containsKey(key)) {
-                        rootsByName[key] = folder
-                    }
-                }
-            }
+            val created = LinkedHashMap<String, String>()
+            val assigned = LinkedHashMap<String, String>()
+            val roots = folders.filter { it.parentId == null }.groupBy { AutoFolders.nameKey(it.name) }
+                .mapValuesTo(HashMap()) { it.value.first() }
             for (proposal in proposals) {
+                val eligible = proposal.stationKeys.filter { it in favoriteKeys && folderAssignments[it] == null }
+                if (eligible.isEmpty()) continue
                 val key = AutoFolders.nameKey(proposal.name)
-                val existing = rootsByName[key]
-                val folderId = if (existing != null) {
-                    existing.id
-                } else {
-                    val created = FolderManager.create(folders, proposal.name, null) ?: continue
-                    rootsByName[key] = created
-                    createdFolders++
-                    created.id
+                val target = roots[key] ?: (FolderManager.create(folders, proposal.name, null) ?: continue).also {
+                    created[it.id] = it.name
+                    roots[key] = it
                 }
-                for (uuid in proposal.uuids) {
-                    if (folderAssignments[uuid] == null) {
-                        FolderManager.assign(folderAssignments, uuid, folderId)
-                        filedStations++
-                    }
+                for (station in eligible) {
+                    FolderManager.assign(folderAssignments, station, target.id)
+                    assigned[station] = target.id
                 }
             }
-            if (createdFolders > 0 || filedStations > 0) {
-                store.saveFolders(folders)
-                store.saveFolderAssignments(folderAssignments)
+            if (assigned.isEmpty()) {
+                update { it.copy(statusMessage = "No reviewed stations are still unfiled") }
+                return
+            }
+            store.saveFolders(folders)
+            store.saveFolderAssignments(folderAssignments)
+            lastOrganization = FolderOrganization(created, assigned)
+            update {
+                it.copy(
+                    folders = foldersUi(),
+                    folderAssignments = LinkedHashMap(folderAssignments),
+                    canUndoOrganization = true,
+                    statusMessage = if (assigned.size == 1) "Organized 1 station" else "Organized ${assigned.size} stations"
+                )
             }
         }
-        update {
-            it.copy(
-                folders = foldersUi(),
-                folderAssignments = synchronized(foldersLock) { LinkedHashMap(folderAssignments) },
-                statusMessage = if (createdFolders == 0 && filedStations == 0) {
-                    "No favourite without a folder carries that value"
-                } else {
-                    "Created $createdFolders folders and filed $filedStations stations"
+    }
+
+    override fun undoOrganization() {
+        synchronized(foldersLock) {
+            val previous = lastOrganization ?: return
+            for ((station, assignedFolder) in previous.assigned) {
+                if (folderAssignments[station] == assignedFolder) {
+                    FolderManager.assign(folderAssignments, station, null)
                 }
-            )
+            }
+            for ((id, name) in previous.created) {
+                if (folders.any { it.id == id && it.parentId == null && it.name == name } &&
+                    folders.none { it.parentId == id } && id !in folderAssignments.values
+                ) {
+                    FolderManager.delete(folders, folderAssignments, id)
+                }
+            }
+            store.saveFolders(folders)
+            store.saveFolderAssignments(folderAssignments)
+            lastOrganization = null
+            update {
+                it.copy(
+                    folders = foldersUi(),
+                    folderAssignments = LinkedHashMap(folderAssignments),
+                    selectedFolderId = it.selectedFolderId?.takeIf { id -> folders.any { folder -> folder.id == id } },
+                    canUndoOrganization = false,
+                    statusMessage = "Organization undone"
+                )
+            }
         }
     }
 

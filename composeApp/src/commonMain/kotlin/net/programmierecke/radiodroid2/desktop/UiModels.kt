@@ -306,6 +306,7 @@ data class UiState(
     val folders: List<FolderUi> = emptyList(),
     val folderAssignments: Map<String, String> = emptyMap(),
     val selectedFolderId: String? = null,
+    val canUndoOrganization: Boolean = false,
     val importedStations: List<StationUi> = emptyList(),
     val importNote: String = "",
     val recordingActive: Boolean = false,
@@ -374,9 +375,11 @@ data class UiState(
 /** The facts a folder of a favourite can be built from. */
 enum class AutoFolderAxis(val label: String) {
     GENRE("Genre"),
-    LOCATION("Location"),
+    LOCATION("Country"),
     LANGUAGE("Language")
 }
+
+data class FolderProposal(val name: String, val stationKeys: List<String>)
 
 /** All user actions the UI can trigger. Implemented by the JVM backend. */
 interface UiActions {
@@ -411,7 +414,9 @@ interface UiActions {
     fun selectFolder(folderId: String?)
     fun createFolder(name: String, parentId: String?)
     /** Files the favourites that are in no folder into folders built from one of their facts. */
-    fun createFoldersFrom(axis: AutoFolderAxis)
+    fun previewOrganization(axis: AutoFolderAxis): List<FolderProposal>
+    fun applyOrganization(proposals: List<FolderProposal>)
+    fun undoOrganization()
     fun renameFolder(id: String, name: String)
     fun deleteFolder(id: String)
     fun moveStationToFolder(stationKey: String, folderId: String?)

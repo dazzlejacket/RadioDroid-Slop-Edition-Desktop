@@ -779,3 +779,6 @@ claim.
   physical pixels), and the theme draws no hover feedback to calibrate
   against. The archive-phase screenshots of the packaged app remain the
   visual evidence for the desktop build.
+## Slop Edition Windows UX walkthrough
+
+The Windows package was built with :core:test :composeApp:jvmTest :composeApp:packagePortableZip. The live walkthrough used a separate --data-dir profile. It covered favorite capture, root and child folder creation, the Move picker, drag-and-drop, reopening the folder, renaming, the deletion confirmation and auto-organization with Undo. Screenshots and remaining gaps are in the workspace at validation/slop-edition-ux/RESULTS.md.
