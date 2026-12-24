@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Inbox
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -257,12 +259,12 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
 /** One broadcast of the archives, as a row. */
 @Composable
 private fun ArchiveEpisodeRow(episode: ArchiveEpisodeUi, resumeLabel: Long? = null,
-                              onOpen: () -> Unit) {
+                              onPlay: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -286,12 +288,18 @@ private fun ArchiveEpisodeRow(episode: ArchiveEpisodeUi, resumeLabel: Long? = nu
                         add(SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(episode.broadcastDateMs)))
                     }
                     if (resumeLabel != null && resumeLabel > 0L) {
-                        add("resumed at ${formatArchiveTime(resumeLabel)}")
+                        add("paused at ${formatArchiveTime(resumeLabel)}")
                     }
                 }.joinToString(" · ")
                 Text(detail, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
+            FilledTonalButton(onClick = onPlay) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (resumeLabel != null && resumeLabel > 0L) "Resume" else "Play")
             }
         }
     }
@@ -317,7 +325,7 @@ private fun ArchiveEntryRow(entry: ArchiveEntryUi, onOpen: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp),
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
