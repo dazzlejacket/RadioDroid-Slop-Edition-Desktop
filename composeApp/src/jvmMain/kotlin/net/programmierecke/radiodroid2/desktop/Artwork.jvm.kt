@@ -7,6 +7,16 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 import java.io.File
 
+private val cachedAppLogo: ImageBitmap? by lazy {
+    try {
+        val bytes = DesktopBackend::class.java.getResourceAsStream("/radiodroid-icon.png")?.use { it.readBytes() }
+            ?: return@lazy null
+        Image.makeFromEncoded(bytes).toComposeImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
 @Composable
 actual fun rememberImageFromFile(path: String?): ImageBitmap? {
     return remember(path) {
@@ -21,3 +31,6 @@ actual fun rememberImageFromFile(path: String?): ImageBitmap? {
         }
     }
 }
+
+@Composable
+actual fun rememberAppLogo(): ImageBitmap? = remember { cachedAppLogo }

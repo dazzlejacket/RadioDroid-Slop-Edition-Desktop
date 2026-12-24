@@ -9,3 +9,11 @@ import androidx.compose.ui.graphics.ImageBitmap
  */
 @Composable
 expect fun rememberImageFromFile(path: String?): ImageBitmap?
+
+/**
+ * Loads the bundled RadioDroid Slop Edition logo bitmap (radiodroid-icon.png)
+ * so top bar, empty states, mini-player, and station fallbacks use the real
+ * RadioDroid logo rather than placeholder icons.
+ */
+@Composable
+expect fun rememberAppLogo(): ImageBitmap?

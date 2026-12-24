@@ -147,6 +147,7 @@ fun main(args: Array<String>) {
     ) {
         LaunchedEffect(window) {
             window.minimumSize = Dimension(900, 620)
+            applyWindowIconImages(window)
         }
         MenuBar {
             Menu("File") {
@@ -220,6 +221,9 @@ fun main(args: Array<String>) {
             alwaysOnTop = true,
             onPreviewKeyEvent = keyHandler
         ) {
+            LaunchedEffect(window) {
+                applyWindowIconImages(window)
+            }
             MiniPlayerContent(state, backend)
         }
     }
@@ -228,6 +232,23 @@ fun main(args: Array<String>) {
         StartupLog.error("Fatal error in main/application", t)
         StartupLog.writeCrashReport("main/application", t)
         throw t
+    }
+}
+
+private fun applyWindowIconImages(window: java.awt.Window) {
+    // Only touch AWT Window.iconImages on Windows/Linux after Compose creates the window;
+    // macOS uses Contents/Resources/RadioDroid.icns from Info.plist.
+    val os = System.getProperty("os.name", "").lowercase()
+    if (os.contains("mac")) return
+    try {
+        val bytes = DesktopBackend::class.java.getResourceAsStream("/radiodroid-icon.png")?.use { it.readBytes() }
+            ?: return
+        val base = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)) ?: return
+        val sizes = listOf(16, 24, 32, 48, 64, 128)
+        val scaled = sizes.map { s -> base.getScaledInstance(s, s, java.awt.Image.SCALE_SMOOTH) }
+        window.iconImages = scaled
+    } catch (t: Throwable) {
+        StartupLog.error("Failed to set window iconImages", t)
     }
 }
 

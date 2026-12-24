@@ -208,13 +208,23 @@ private fun AppTopBar(state: UiState, actions: UiActions) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Radio, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                val appLogo = rememberAppLogo()
+                if (appLogo != null) {
+                    Image(
+                        bitmap = appLogo,
+                        contentDescription = "RadioDroid",
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Radio, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
@@ -528,9 +538,17 @@ internal fun StationArtwork(station: StationUi, favorite: Boolean, size: Int = 5
             contentAlignment = Alignment.Center
         ) {
             val bitmap = rememberImageFromFile(station.iconPath)
+            val appLogo = rememberAppLogo()
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().padding(6.dp),
+                    contentScale = ContentScale.Fit
+                )
+            } else if (appLogo != null) {
+                Image(
+                    bitmap = appLogo,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize().padding(6.dp),
                     contentScale = ContentScale.Fit
@@ -1022,11 +1040,21 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
                                 if (station != null) {
                                     StationArtwork(station, station.key in state.favoriteKeys)
                                 } else {
+                                    val appLogo = rememberAppLogo()
                                     Box(modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.Radio, contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                        if (appLogo != null) {
+                                            Image(
+                                                bitmap = appLogo,
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize().padding(6.dp),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                        } else {
+                                            Icon(Icons.Filled.Radio, contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -1269,12 +1297,22 @@ internal fun ArtworkBox(path: String?, size: Int, modifier: Modifier = Modifier)
                 contentScale = ContentScale.Fit
             )
         } else {
-            Icon(
-                Icons.Filled.Radio,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size((size * 0.5f).dp)
-            )
+            val appLogo = rememberAppLogo()
+            if (appLogo != null) {
+                Image(
+                    bitmap = appLogo,
+                    contentDescription = "RadioDroid",
+                    modifier = Modifier.fillMaxSize().padding(6.dp),
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Radio,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size((size * 0.5f).dp)
+                )
+            }
         }
     }
 }
