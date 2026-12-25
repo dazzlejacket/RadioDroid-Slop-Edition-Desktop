@@ -782,3 +782,36 @@ claim.
 ## Slop Edition Windows UX walkthrough
 
 The Windows package was built with :core:test :composeApp:jvmTest :composeApp:packagePortableZip. The live walkthrough used a separate --data-dir profile. It covered favorite capture, root and child folder creation, the Move picker, drag-and-drop, reopening the folder, renaming, the deletion confirmation and auto-organization with Undo. Screenshots and remaining gaps are in the workspace at validation/slop-edition-ux/RESULTS.md.
+
+## Consumer archives and folder verification addendum — 2026-12-25
+
+The final consumer pass fixed the remaining archive-playback and evidence gaps:
+
+- Podcast feeds use the same Android-tolerant XML hardening fallback and
+  media-style episode durations; episodes are not described as full broadcast
+  recordings with invented playlists.
+- The Archive player now exposes free seeking with a slider in addition to
+  playlist-track jumps.
+- The Current's real podcast enclosures traverse a long public-radio tracking
+  redirect chain that libVLC rejects. `PlaybackRedirectResolver` follows the
+  server-published chain once through OkHttp and passes only the resulting real
+  audio address to VLC. The regression test follows seven local redirects.
+- The final headless live check passed end to end:
+  `LIVE_ARCHIVES_RESULT ok=true`, including KOOP 40 episodes + playback,
+  WWOZ 131 episodes + playback, KVRX 88 episodes + playback, The Current 6
+  episodes + playback + seek to 90,805 ms for a 90,000 ms target, WFMU
+  playback/seek/resume, KEXP shows/tracks, and Internet Archive
+  browse/search/favorite/random. The complete output is in the outer workspace
+  at `validation/slop-edition-consumer-verification/logs/desktop-live-archives-final.txt`.
+- Compose window captures verify the integrated Favorites root (folder tiles,
+  counts and unfiled stations), the Archives hub, and The Current playing at
+  `1:43 / 3:18` after a seek. OS-level synthetic input remained unreliable on
+  this host; navigation was driven through the same backend actions the UI
+  invokes, and the temporary verification driver was removed before the final
+  build.
+
+Final build: `:core:test :composeApp:jvmTest :composeApp:compileKotlinJvm
+:composeApp:packagePortableZip -PexcludeLocalSecrets=true` completed
+successfully. Core: 37 suites / 152 tests / 0 failures. Compose JVM: 1 suite /
+3 tests / 0 failures. `RadioDroid-1.0.4-windows-x64-portable.zip` is
+171,627,589 bytes.
