@@ -397,7 +397,6 @@ private fun countryFlag(code: String): String {
 
 private fun stationSecondLine(station: StationUi): String {
     val parts = ArrayList<String>()
-    if (station.bitrate > 0) parts.add("${station.bitrate} kbps")
     val place = listOf(station.state, station.country).filter { it.isNotBlank() }.joinToString(", ")
     if (place.isNotBlank()) parts.add(place)
     if (station.language.isNotBlank()) parts.add(station.language.split(",", ";").take(2).joinToString(",") { it.trim() })
@@ -646,11 +645,9 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
     val favorite = station.key in state.favoriteKeys
     val secondLine = stationSecondLine(station)
     val verifiedQ = state.verifiedQualities[station.key]
-    val qualityVerified = verifiedQ != null
     val qualityBadge = verifiedQ?.concise?.ifBlank { null }
         ?: formatReportedConciseQuality(station.codec, station.bitrate, station.hls)
-    val qualityFull = verifiedQ?.detailed?.ifBlank { null }
-        ?: formatReportedFullQuality(station.codec, station.bitrate, station.hls)
+    val qualityDetails = verifiedQ?.detailed?.ifBlank { null } ?: ""
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -699,25 +696,15 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                 if (qualityBadge.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = if (qualityVerified) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.secondaryContainer
+                        color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            if (qualityVerified) "\u2713 $qualityBadge" else qualityBadge,
+                            qualityBadge,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (qualityVerified) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                if (station.hls && !qualityBadge.contains("HLS")) {
-                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Text("HLS", modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(4.dp))
                 }
@@ -761,8 +748,8 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                     modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 8.dp, bottom = 8.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (qualityFull.isNotBlank()) {
-                            Text("Quality: $qualityFull", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        if (qualityDetails.isNotBlank()) {
+                            Text("Stream details: $qualityDetails", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                         }
                         if (station.country.isNotBlank()) Text("Country: ${station.country}", style = MaterialTheme.typography.bodySmall)
                         if (station.language.isNotBlank()) Text("Language: ${station.language}", style = MaterialTheme.typography.bodySmall)
@@ -814,13 +801,6 @@ private fun formatReportedConciseQuality(codec: String, bitrate: Int, hls: Boole
     if (norm.isNotEmpty()) parts.add(norm) else if (hls) parts.add("HLS")
     if (bitrate > 0) parts.add("$bitrate kbps")
     return parts.joinToString(" ")
-}
-
-private fun formatReportedFullQuality(codec: String, bitrate: Int, hls: Boolean): String {
-    val concise = formatReportedConciseQuality(codec, bitrate, hls)
-    if (concise.isEmpty()) return ""
-    val prefix = if (hls) "Reported · HLS" else "Reported"
-    return "$prefix · $concise"
 }
 
 private val STATION_GROUP_SUFFIX_REGEX = Regex(
@@ -967,7 +947,7 @@ private fun CompareStreamsDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Ranked for your preferred quality (${preferredKey.replace('_', ' ')}). Verified values come from live playback; Reported values come from Radio Browser.",
+                    "Ranked using your preferred quality (${preferredKey.replace('_', ' ')}).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -979,8 +959,8 @@ private fun CompareStreamsDialog(
                 }
                 ranked.forEachIndexed { index, s ->
                     val vq = state.verifiedQualities[s.key]
-                    val detail = vq?.detailed?.ifBlank { null }
-                        ?: formatReportedFullQuality(s.codec, s.bitrate, s.hls).ifBlank { "Quality unknown" }
+                    val detail = vq?.concise?.ifBlank { null }
+                        ?: formatReportedConciseQuality(s.codec, s.bitrate, s.hls).ifBlank { "Quality unknown" }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (index == 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
@@ -1637,15 +1617,13 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (np.qualityVerified) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.secondaryContainer
+                                color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    (if (np.qualityVerified) "\u2713 " else "") + np.qualitySummary,
+                                    np.qualitySummary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (np.qualityVerified) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSecondaryContainer
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
                         }
@@ -1794,16 +1772,14 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (np.qualityVerified) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.secondaryContainer
+                        color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
                             np.qualityDetailed,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (np.qualityVerified) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }

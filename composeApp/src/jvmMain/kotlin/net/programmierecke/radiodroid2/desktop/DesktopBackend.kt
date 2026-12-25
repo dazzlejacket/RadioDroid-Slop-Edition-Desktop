@@ -293,7 +293,7 @@ class DesktopBackend : UiActions {
                 channelCount = quality.channelCount,
                 hlsAdaptive = quality.hlsAdaptive,
                 concise = quality.conciseLabel(),
-                detailed = quality.nowPlayingLabel()
+                detailed = quality.technicalDetailsLabel()
             )
             update { s ->
                 val updatedMap = s.verifiedQualities + (station.key() to uiQ)
@@ -301,7 +301,7 @@ class DesktopBackend : UiActions {
                 if (base.nowPlaying.stationKey != station.key()) base
                 else base.copy(nowPlaying = base.nowPlaying.copy(
                     qualitySummary = quality.conciseLabel(),
-                    qualityDetailed = quality.nowPlayingLabel(),
+                    qualityDetailed = quality.technicalDetailsLabel(),
                     qualityVerified = true
                 ))
             }
@@ -580,7 +580,7 @@ class DesktopBackend : UiActions {
             if (s.nowPlaying.stationKey != station.key()) s
             else s.copy(nowPlaying = s.nowPlaying.copy(
                 qualitySummary = initialQuality.conciseLabel(),
-                qualityDetailed = initialQuality.nowPlayingLabel(),
+                qualityDetailed = initialQuality.technicalDetailsLabel(),
                 qualityVerified = initialQuality.verified
             ))
         }

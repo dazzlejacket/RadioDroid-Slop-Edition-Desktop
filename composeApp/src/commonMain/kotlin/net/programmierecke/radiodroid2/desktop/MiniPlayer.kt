@@ -110,7 +110,7 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                             }
                             if (np.qualitySummary.isNotBlank()) {
                                 Text(
-                                    " · ${if (np.qualityVerified) "\u2713 " else ""}${np.qualitySummary}",
+                                    " · ${np.qualitySummary}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
