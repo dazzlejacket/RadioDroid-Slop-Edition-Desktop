@@ -64,4 +64,15 @@ class FolderManagerTest {
         assertFalse(assignments.containsKey("b"));
         assertEquals(1, folders.size());
     }
+    @Test
+    void filedStationsAreNotDuplicatedAtTheRootAndOrphansStayVisible() {
+        java.util.Set<String> folderIds = new java.util.HashSet<>();
+        folderIds.add("music");
+
+        assertTrue(FolderManager.showsAtRoot(folderIds, null));
+        assertTrue(FolderManager.showsAtRoot(folderIds, ""));
+        assertFalse(FolderManager.showsAtRoot(folderIds, "music"));
+        assertTrue(FolderManager.showsAtRoot(folderIds, "missing"));
+    }
+
 }

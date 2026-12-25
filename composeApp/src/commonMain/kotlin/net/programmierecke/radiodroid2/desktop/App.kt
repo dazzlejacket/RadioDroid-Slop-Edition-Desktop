@@ -124,6 +124,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import net.programmierecke.radiodroid2.desktop.core.FolderManager
 
 // Slop Edition palette, aligned with radiodroid-modern values/colors.xml and
 // Material 3 Expressive surface roles.
@@ -1019,7 +1020,10 @@ private fun FavoritesScreen(state: UiState, actions: UiActions) {
     var deleting by remember { mutableStateOf<FolderUi?>(null) }
     val selectedFolder = state.folders.firstOrNull { it.id == state.selectedFolderId }
     val children = state.folders.filter { it.parentId == selectedFolder?.id }
-    val visible = if (selectedFolder == null) state.favorites else state.favorites.filter {
+    val existingFolderIds = state.folders.map { it.id }.toSet()
+    val visible = if (selectedFolder == null) state.favorites.filter {
+        FolderManager.showsAtRoot(existingFolderIds, state.folderAssignments[it.key])
+    } else state.favorites.filter {
         isInFolderBranch(state.folders, state.folderAssignments[it.key], selectedFolder.id)
     }
     val dropTargets = remember(children) { mutableMapOf<String, Rect>() }

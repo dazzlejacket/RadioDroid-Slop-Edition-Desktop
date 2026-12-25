@@ -123,6 +123,16 @@ public final class FolderManager {
         return String.join(" / ", parts);
     }
 
+    /**
+     * True when a favourite with this assignment belongs to the root list.
+     * A missing folder must never hide a station, so orphaned assignments are
+     * treated as unfiled until the user moves them again.
+     */
+    public static boolean showsAtRoot(Set<String> existingFolderIds, String assignmentFolderId) {
+        return assignmentFolderId == null || assignmentFolderId.isEmpty()
+                || existingFolderIds == null || !existingFolderIds.contains(assignmentFolderId);
+    }
+
     /** True when station folder assignment belongs to the folder branch. */
     public static boolean isInBranch(List<FavoriteFolder> folders, String assignmentFolderId,
                                      String branchFolderId) {
