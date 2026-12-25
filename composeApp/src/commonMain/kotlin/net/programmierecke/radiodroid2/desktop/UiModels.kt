@@ -456,6 +456,8 @@ interface UiActions {
     fun searchArchives(query: String)
     /** Plays one historical broadcast; [resumeMs] continues where it stopped. */
     fun playArchiveEpisode(savedId: String)
+    /** Jumps to a place in the broadcast that plays. */
+    fun seekArchive(positionMs: Long)
     /** Jumps to a song of the broadcast that plays. */
     fun seekArchiveTrack(index: Int)
     /** Marks a broadcast as a favourite, or takes the mark away. */

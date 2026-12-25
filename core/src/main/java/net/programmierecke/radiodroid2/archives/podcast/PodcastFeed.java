@@ -102,8 +102,14 @@ public final class PodcastFeed {
                 factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             } catch (Exception ignored) {
             }
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
+            try {
+                factory.setXIncludeAware(false);
+            } catch (Exception ignored) {
+            }
+            try {
+                factory.setExpandEntityReferences(false);
+            } catch (Exception ignored) {
+            }
             Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
             NodeList channels = document.getElementsByTagName("channel");
             if (channels.getLength() == 0) {

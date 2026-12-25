@@ -31,6 +31,11 @@ public enum ArchiveSource {
         this.key = key;
     }
 
+    /** Whether the source publishes podcast episodes rather than full broadcast recordings. */
+    public boolean isPodcast() {
+        return this == KVRX || this == THE_CURRENT;
+    }
+
     /** The source that goes by that stable name, or {@code null}. */
     public static ArchiveSource byKey(String key) {
         for (ArchiveSource source : values()) {

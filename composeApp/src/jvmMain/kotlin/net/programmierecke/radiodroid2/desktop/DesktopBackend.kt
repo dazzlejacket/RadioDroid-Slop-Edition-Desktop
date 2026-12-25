@@ -3782,7 +3782,16 @@ class DesktopBackend : UiActions {
             val base = record?.let { recordToEpisode(it) }
                 ?: browseRow?.let { rowToEpisode(it, audioUrl) }
                 ?: return null
-            return Triple(base, emptyList(), audioUrl)
+            val playbackUrl = if (base.source == ArchiveSource.KVRX || base.source == ArchiveSource.THE_CURRENT) {
+                try {
+                    net.programmierecke.radiodroid2.desktop.core.PlaybackRedirectResolver.resolve(http, audioUrl)
+                } catch (_: Exception) {
+                    audioUrl
+                }
+            } else {
+                audioUrl
+            }
+            return Triple(base, emptyList(), playbackUrl)
         }
         return null
     }
@@ -3921,6 +3930,12 @@ class DesktopBackend : UiActions {
             }
             store.saveArchiveShows(ArrayList(archiveShows))
         }
+    }
+
+    /** Jumps to a place in the broadcast that plays. */
+    override fun seekArchive(positionMs: Long) {
+        if (archivePlayback == null) return
+        vlc.seekToMs(positionMs.coerceAtLeast(0L))
     }
 
     /** Jumps to a song of the broadcast that plays. */

@@ -27,7 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -200,8 +200,18 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                 TextButton(onClick = { actions.stopPlayback() }) { Text("Stop") }
             }
             if (state.archiveDurationMs > 0L) {
-                LinearProgressIndicator(
-                    progress = { (state.archivePositionMs.toFloat() / state.archiveDurationMs.toFloat()).coerceIn(0f, 1f) },
+                val fraction = (state.archivePositionMs.toFloat() / state.archiveDurationMs.toFloat()).coerceIn(0f, 1f)
+                var draggedFraction by remember(playing.savedId) { mutableStateOf<Float?>(null) }
+                Slider(
+                    value = draggedFraction ?: fraction,
+                    onValueChange = { draggedFraction = it },
+                    onValueChangeFinished = {
+                        val chosen = draggedFraction
+                        if (chosen != null) {
+                            actions.seekArchive((chosen * state.archiveDurationMs.toFloat()).toLong())
+                        }
+                        draggedFraction = null
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
@@ -249,6 +259,10 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                         }
                     }
                 }
+            } else if (playing.source == "kvrx" || playing.source == "the-current") {
+                Text("This episode does not publish a separate playlist.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (playing.source == "wfmu" || playing.source == "kexp") {
                 Text("The archive names no songs for this broadcast yet.",
                     style = MaterialTheme.typography.labelSmall,
@@ -288,6 +302,9 @@ private fun ArchiveEpisodeRow(episode: ArchiveEpisodeUi, resumeLabel: Long? = nu
                     if (episode.dj.isNotBlank()) add(episode.dj)
                     if (episode.broadcastDateMs > 0L) {
                         add(SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(episode.broadcastDateMs)))
+                    }
+                    if (episode.durationSeconds > 0L) {
+                        add(formatArchiveTime(episode.durationSeconds * 1000L))
                     }
                     if (resumeLabel != null && resumeLabel > 0L) {
                         add("paused at ${formatArchiveTime(resumeLabel)}")
