@@ -756,6 +756,7 @@ fun main() {
     } catch (_: AuthOnlyDone) {
         exitCode = if (authResultOk) 0 else 1
     } catch (_: ArchivesOnlyDone) {
+        println("LIVE_ARCHIVES_RESULT ok=$archivesResultOk")
         exitCode = if (archivesResultOk) 0 else 1
     } catch (failure: Throwable) {
         println("LIVE_CHECK failed: ${failure.javaClass.simpleName}: ${failure.message}")
@@ -793,6 +794,34 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
     fun step(name: String, pass: Boolean, detail: String = "") {
         println("LIVE_ARCHIVES $name pass=$pass $detail")
         if (!pass) ok = false
+    }
+
+    fun browseRows(entryId: String): List<ArchiveEpisodeUi> {
+        backend.openArchiveEntry(entryId)
+        waitUntil(45_000) {
+            backend.state.value.archiveEpisodes.isNotEmpty()
+                    || backend.state.value.archiveError != null
+        }
+        return backend.state.value.archiveEpisodes
+    }
+
+    fun stopArchivePlayback() {
+        backend.stopPlayback()
+        waitUntil(10_000) { backend.state.value.archivePlaying == null }
+    }
+
+    fun playRows(rows: List<ArchiveEpisodeUi>, attempts: Int): Pair<ArchiveEpisodeUi, Long>? {
+        for (candidate in rows.filter { it.audioUrl.isNotBlank() }.take(attempts)) {
+            backend.playArchiveEpisode(candidate.savedId)
+            val opened = waitUntilReturn(35_000) { backend.state.value.archivePlaying != null }
+            if (!opened) continue
+            val moved = waitUntilReturn(25_000) { backend.state.value.archivePositionMs > 0L }
+            if (moved) {
+                return candidate to backend.state.value.archivePositionMs
+            }
+            stopArchivePlayback()
+        }
+        return null
     }
 
     // 1. The directory of the shows of WFMU.
@@ -877,7 +906,65 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         step("kexp_tracks", false, "no hour to open")
     }
 
-    // 7. A browse of the Internet Archive (the captures of KALX).
+    // 7. KOOP: real recent recordings, their fresh playback session and
+    //    playback through the desktop backend.
+    val koop = browseRows("koop")
+    step("koop_episodes", koop.isNotEmpty(),
+        "count=${koop.size} first=${koop.firstOrNull()?.showTitle} error=${backend.state.value.archiveError}")
+    val koopPlayed = playRows(koop, 2)
+    step("koop_play", koopPlayed != null,
+        "picked=${koopPlayed?.first?.showTitle} positionMs=${koopPlayed?.second ?: 0L}")
+    stopArchivePlayback()
+
+    // 8. WWOZ: the published time-shifted recordings. They document no
+    //    separate tracklist, so playback itself is the integration test.
+    val wwoz = browseRows("wwoz")
+    step("wwoz_episodes", wwoz.isNotEmpty(),
+        "count=${wwoz.size} first=${wwoz.firstOrNull()?.showTitle} error=${backend.state.value.archiveError}")
+    val wwozPlayed = playRows(wwoz, 2)
+    step("wwoz_play", wwozPlayed != null,
+        "picked=${wwozPlayed?.first?.showTitle} positionMs=${wwozPlayed?.second ?: 0L}")
+    stopArchivePlayback()
+
+    // 9. KVRX: real podcast episodes. The rows must carry finite audio;
+    //    they are not represented as broadcast recordings.
+    val kvrx = browseRows("kvrx-podcast-network")
+    val kvrxDuration = kvrx.firstOrNull()?.durationSeconds ?: 0L
+    step("kvrx_episodes", kvrx.isNotEmpty() && kvrxDuration > 0L,
+        "count=${kvrx.size} first=${kvrx.firstOrNull()?.showTitle} duration=$kvrxDuration")
+    val kvrxPlayed = playRows(kvrx, 1)
+    step("kvrx_play", kvrxPlayed != null,
+        "picked=${kvrxPlayed?.first?.showTitle} positionMs=${kvrxPlayed?.second ?: 0L}")
+    stopArchivePlayback()
+
+    // 10. The Current: real podcast playback plus the same free seeking
+    //     that the Android episode screen exposes.
+    val current = browseRows("the-current-song-of-the-day")
+    val currentDuration = current.firstOrNull()?.durationSeconds ?: 0L
+    step("current_episodes", current.isNotEmpty() && currentDuration > 0L,
+        "count=${current.size} first=${current.firstOrNull()?.showTitle} duration=$currentDuration")
+    val currentPlayed = playRows(current, 1)
+    step("current_play", currentPlayed != null,
+        "picked=${currentPlayed?.first?.showTitle} positionMs=${currentPlayed?.second ?: 0L}")
+    if (currentPlayed != null) {
+        val durationMs = backend.state.value.archiveDurationMs
+        val targetMs = when {
+            durationMs > 120_000L -> 90_000L
+            durationMs > 20_000L -> durationMs / 2L
+            else -> 0L
+        }
+        backend.seekArchive(targetMs)
+        val seeked = targetMs > 0L && waitUntilReturn(15_000) {
+            Math.abs(backend.state.value.archivePositionMs - targetMs) < 15_000L
+        }
+        step("current_seek", seeked,
+            "targetMs=$targetMs positionMs=${backend.state.value.archivePositionMs} durationMs=$durationMs")
+    } else {
+        step("current_seek", false, "no playable episode")
+    }
+    stopArchivePlayback()
+
+    // 11. A browse of the Internet Archive (the captures of KALX).
     backend.openArchiveEntry("kalx")
     waitUntil(45_000) {
         backend.state.value.archiveEpisodes.isNotEmpty()
