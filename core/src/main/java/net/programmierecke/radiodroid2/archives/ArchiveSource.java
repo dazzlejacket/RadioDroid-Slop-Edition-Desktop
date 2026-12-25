@@ -14,7 +14,15 @@ public enum ArchiveSource {
     /** The own archive of the station at wfmu.org. */
     WFMU("wfmu"),
     /** The streaming archive of KEXP. */
-    KEXP("kexp");
+    KEXP("kexp"),
+    /** The two-week rewind archive of KOOP. */
+    KOOP("koop"),
+    /** The two-week stream archive of WWOZ. */
+    WWOZ("wwoz"),
+    /** The podcast feed of KVRX. */
+    KVRX("kvrx"),
+    /** The podcast feeds of 89.3 The Current. */
+    THE_CURRENT("the-current");
 
     /** The stable name of the source, used in saved rows. */
     public final String key;

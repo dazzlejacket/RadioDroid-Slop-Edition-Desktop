@@ -31,6 +31,12 @@ public final class ArchiveDirectory {
         WFMU,
         /** The streaming archive of KEXP: hours, DJs, programs, plays. */
         KEXP,
+        /** The two-week rewind archive of KOOP. */
+        KOOP,
+        /** The two-week stream archive of WWOZ. */
+        WWOZ,
+        /** A podcast feed published by a station. */
+        PODCAST,
         /** The captures of a station on the Internet Archive. */
         INTERNET_ARCHIVE_STATION,
         /** A free search over the Internet Archive. */
@@ -72,6 +78,18 @@ public final class ArchiveDirectory {
                 "The own show archive of the station: playlists, DJs, MP3 archives.", "wfmu"));
         stations.add(new Entry("kexp", Kind.KEXP, "KEXP 90.3",
                 "The streaming archive of the last two weeks, with the playlist of every hour.", "kexp"));
+        stations.add(new Entry("koop", Kind.KOOP, "KOOP 91.7",
+                "Time-shifted broadcast recordings from the last two weeks; recent shows may still be completing.", "koop"));
+        stations.add(new Entry("wwoz", Kind.WWOZ, "WWOZ 90.7",
+                "Broadcast recordings from the station's two-week archive. Tracklists are not published here.", "wwoz"));
+        stations.add(new Entry("the-current-song-of-the-day", Kind.PODCAST, "Song of the Day",
+                "89.3 The Current: podcast episodes, not full broadcast recordings.", "the-current-song-of-the-day"));
+        stations.add(new Entry("the-current-rewind", Kind.PODCAST, "The Current Rewind",
+                "89.3 The Current: music-documentary podcast episodes, not full broadcast recordings.", "the-current-rewind"));
+        stations.add(new Entry("the-current-wellness-wednesday", Kind.PODCAST, "Wellness Wednesday",
+                "89.3 The Current: archived podcast episodes, not full broadcast recordings.", "the-current-wellness-wednesday"));
+        stations.add(new Entry("kvrx-podcast-network", Kind.PODCAST, "KVRX Podcast Network",
+                "KVRX 91.7: interviews, live-session recordings and podcast episodes, not full broadcast recordings.", "kvrx-podcast-network"));
         stations.add(new Entry("kalx", Kind.INTERNET_ARCHIVE_STATION, "KALX 90.7",
                 "Berkeley: thousands of captured hours on the Internet Archive.",
                 "identifier:(KALX_90_7_FM_*)"));
