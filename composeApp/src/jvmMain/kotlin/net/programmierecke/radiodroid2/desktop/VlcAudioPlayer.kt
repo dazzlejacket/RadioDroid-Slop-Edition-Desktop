@@ -73,7 +73,7 @@ class VlcAudioPlayer(private val listener: Listener) {
         override fun error(mediaPlayer: MediaPlayer) {
             val gen = currentGeneration.get()
             if (gen != 0L) {
-                listener.onVlcError(gen, "VLC reported a playback error")
+                listener.onVlcError(gen, "The stream could not be played")
             }
         }
         override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
@@ -366,12 +366,12 @@ class VlcAudioPlayer(private val listener: Listener) {
             val started = p.media().play(url, *options.toTypedArray())
             if (!started) {
                 currentGeneration.set(0)
-                listener.onVlcError(generation, "VLC rejected the stream address")
+                listener.onVlcError(generation, "The stream address could not be opened")
             }
             started
         } catch (failure: Throwable) {
             currentGeneration.set(0)
-            listener.onVlcError(generation, "VLC could not start playback")
+            listener.onVlcError(generation, "Playback could not be started")
             false
         }
     }

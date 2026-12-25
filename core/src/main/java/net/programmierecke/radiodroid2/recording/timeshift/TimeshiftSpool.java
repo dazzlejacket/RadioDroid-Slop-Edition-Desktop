@@ -214,7 +214,7 @@ public final class TimeshiftSpool {
             try (Response response = call.execute()) {
                 ResponseBody body = response.body();
                 if (!response.isSuccessful() || body == null) {
-                    message = "The stream returned HTTP " + response.code();
+                    message = "The stream could not be reached";
                     return;
                 }
                 handle.contentType = response.header("Content-Type", "");

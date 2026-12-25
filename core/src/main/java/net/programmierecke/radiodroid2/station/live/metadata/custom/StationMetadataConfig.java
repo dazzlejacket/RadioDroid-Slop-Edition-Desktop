@@ -63,14 +63,12 @@ public final class StationMetadataConfig {
 
     /** The note shown for SRM_ONLY when the engine is missing. */
     public static String desktopUnavailableNote() {
-        return "Recognition Mode (SRM_ONLY) is not available on desktop. No stream or channel metadata is used for this station.";
+        return "Song identification is not available on this device.";
     }
 
     /** The note shown for SRM_ONLY when the engine is present. */
     public static String desktopRecognitionNote() {
-        return "Recognition Mode sends fingerprints of the built-in player's audio to the Shazam catalogue. "
-                + "It uses no microphone and never reads stream or channel metadata; a track is shown only after "
-                + "two independent windows agree.";
+        return "Songs are identified only from the audio you hear.";
     }
 
     public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title) {

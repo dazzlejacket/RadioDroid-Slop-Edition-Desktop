@@ -114,7 +114,7 @@ public final class IcyMetadataReader {
             response = call.execute();
             if (!isCurrent(myGeneration)) return;
             if (!response.isSuccessful()) {
-                safeError(listener, myGeneration, "Stream metadata request failed (HTTP " + response.code() + ")");
+                safeError(listener, myGeneration, "Song information is unavailable for this stream");
                 return;
             }
             ResponseBody body = response.body();

@@ -63,6 +63,7 @@ import net.programmierecke.radiodroid2.recording.CueSheetReader
 import net.programmierecke.radiodroid2.recording.RecordingFileNaming
 import net.programmierecke.radiodroid2.recording.RecordingSideCar
 import net.programmierecke.radiodroid2.recording.RecordingTimeline
+import net.programmierecke.radiodroid2.recording.RecordingUserMessage
 import net.programmierecke.radiodroid2.recording.hls.HlsStreamRecorder
 import net.programmierecke.radiodroid2.recording.timeshift.TimeshiftSpool
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleKind
@@ -273,7 +274,7 @@ class DesktopBackend : UiActions {
                         handleFailure(generation, "The stream ended; reconnecting")
                     }
                 }
-                VlcAudioPlayer.VlcState.ERROR -> handleFailure(generation, "VLC reported a playback error")
+                VlcAudioPlayer.VlcState.ERROR -> handleFailure(generation, "The stream could not be played")
             }
         }
 
@@ -465,7 +466,7 @@ class DesktopBackend : UiActions {
                 StationMetadataConfig.desktopRecognitionNote()
             config?.isRecognitionOnly() == true && vlc.srmEngineAvailable ->
                 StationMetadataConfig.desktopRecognitionNote() +
-                    " Enable Recognition Mode in Settings > Metadata to run it."
+                    " Turn on Identify songs in Settings > Metadata."
             config?.isRecognitionOnly() == true ->
                 StationMetadataConfig.desktopUnavailableNote()
             else -> ""
@@ -549,7 +550,7 @@ class DesktopBackend : UiActions {
                     StationMetadataConfig.desktopRecognitionNote()
                 vlc.srmEngineAvailable ->
                     StationMetadataConfig.desktopRecognitionNote() +
-                        " Enable Suzuki Recognition in Settings > Metadata to run it."
+                        " Turn on Identify songs in Settings > Metadata."
                 else -> StationMetadataConfig.desktopUnavailableNote()
             }
             update { s ->
@@ -590,7 +591,7 @@ class DesktopBackend : UiActions {
         }
         val started = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
         if (!started) {
-            handleFailure(generation, "VLC could not start this station")
+            handleFailure(generation, "This station could not be played")
         } else if (!station.isHls) {
             startSpoolIfNeeded(station)
         }
@@ -624,7 +625,7 @@ class DesktopBackend : UiActions {
             icyUnavailable = true
             update { s ->
                 if (s.nowPlaying.stationKey == station.key() && s.nowPlaying.metadataNote.isBlank()) {
-                    s.copy(nowPlaying = s.nowPlaying.copy(metadataNote = "The stream ended its metadata session."))
+                    s.copy(nowPlaying = s.nowPlaying.copy(metadataNote = "Song information is no longer available."))
                 } else s
             }
         }
@@ -692,7 +693,7 @@ class DesktopBackend : UiActions {
                 failures = minOf(failures + 1, 4)
                 update { s ->
                     if (s.nowPlaying.stationKey == station.key()) s.copy(nowPlaying = s.nowPlaying.copy(
-                        metadataNote = "Custom metadata endpoint unavailable; retrying..."
+                        metadataNote = "The custom song-information link is unavailable. Trying again…"
                     )) else s
                 }
                 delay(15_000L shl failures)
@@ -1026,7 +1027,7 @@ class DesktopBackend : UiActions {
             station.key(), station.name, confirmed.title, confirmed.artist, "",
             MetadataSource.SRM, now, now, TrackFreshness.VERIFIED
         )
-        acceptMetadata(station, result, null, "Audio verified · 2 independent matches")
+        acceptMetadata(station, result, null, "")
     }
 
     // ------------------------------------------------------ time shift
@@ -1190,7 +1191,7 @@ class DesktopBackend : UiActions {
         val station = currentStation
         val spool = spoolFor(station)
         if (station == null || spool == null || settings.timeshiftMinutes <= 0) {
-            update { it.copy(recordingNote = "The buffer of the time shift is switched off") }
+            update { it.copy(recordingNote = "Rewind buffering is off") }
             return
         }
         val buffered = TimeshiftSpool.bufferedMillis(spool)
@@ -1198,8 +1199,8 @@ class DesktopBackend : UiActions {
         if (buffered < 30_000L || (minutes > 0 && wantedMillis > buffered)) {
             update {
                 it.copy(
-                    recordingNote = "The buffer does not hold enough yet",
-                    statusMessage = "The buffer does not hold enough yet"
+                    recordingNote = "Not enough audio is buffered yet",
+                    statusMessage = "Not enough audio is buffered yet"
                 )
             }
             return
@@ -1210,8 +1211,8 @@ class DesktopBackend : UiActions {
         if (file == null) {
             update {
                 it.copy(
-                    recordingNote = "The part of the stream could not be saved",
-                    statusMessage = "The part of the stream could not be saved"
+                    recordingNote = "The clip could not be saved",
+                    statusMessage = "The clip could not be saved"
                 )
             }
             return
@@ -2086,7 +2087,7 @@ class DesktopBackend : UiActions {
                         StationMetadataConfig.desktopRecognitionNote()
                     vlc.srmEngineAvailable ->
                         StationMetadataConfig.desktopRecognitionNote() +
-                            " Enable Suzuki Recognition in Settings > Metadata to run it."
+                            " Turn on Identify songs in Settings > Metadata."
                     else -> StationMetadataConfig.desktopUnavailableNote()
                 }
                 if (note.isNotBlank()) {
@@ -2314,7 +2315,7 @@ class DesktopBackend : UiActions {
                 refreshSeconds = config.refreshSeconds,
                 maxAgeSeconds = config.maxAgeSeconds,
                 configured = configs.containsKey(key),
-                note = if (configs.containsKey(key)) "" else "No custom metadata source saved for this station yet."
+                note = if (configs.containsKey(key)) "" else "No custom song-information link is saved for this station yet."
             ))
         }
     }
@@ -2346,7 +2347,7 @@ class DesktopBackend : UiActions {
             return
         }
         if (mode == StationMetadataConfig.Mode.CUSTOM && metadata.url.isBlank()) {
-            update { it.copy(customMetadata = metadata.copy(note = "A custom endpoint URL is required for CUSTOM mode.")) }
+            update { it.copy(customMetadata = metadata.copy(note = "A custom song-information link is required.")) }
             return
         }
         val config = try {
@@ -2356,7 +2357,7 @@ class DesktopBackend : UiActions {
                 metadata.refreshSeconds, metadata.maxAgeSeconds
             )
         } catch (failure: IllegalArgumentException) {
-            update { it.copy(customMetadata = metadata.copy(note = failure.message ?: "Invalid metadata source")) }
+            update { it.copy(customMetadata = metadata.copy(note = "The song information settings are not valid.")) }
             return
         }
         configs[metadata.stationKey] = config
@@ -2364,7 +2365,7 @@ class DesktopBackend : UiActions {
         update {
             it.copy(
                 customMetadata = it.customMetadata.copy(open = false, configured = true),
-                statusMessage = "Metadata source saved"
+                statusMessage = "Song information settings saved"
             )
         }
         val station = currentStation
@@ -2379,7 +2380,7 @@ class DesktopBackend : UiActions {
         update {
             it.copy(
                 customMetadata = it.customMetadata.copy(open = false, configured = false),
-                statusMessage = "Metadata source removed"
+                statusMessage = "Song information settings removed"
             )
         }
         val station = currentStation
@@ -2397,7 +2398,7 @@ class DesktopBackend : UiActions {
                     nowPlaying = it.nowPlaying.copy(
                         metadataNote = StationMetadataConfig.desktopUnavailableNote()
                     ),
-                    statusMessage = "Suzuki Recognition is not available on this desktop build"
+                    statusMessage = "Song identification is not available on this device"
                 )
             }
             return
@@ -2417,7 +2418,7 @@ class DesktopBackend : UiActions {
                 feedStreamTitle(station, vlcTitle)
             }
         }
-        update { it.copy(statusMessage = "Refreshing metadata...") }
+        update { it.copy(statusMessage = "Refreshing song information...") }
     }
 
     /**
@@ -2454,7 +2455,7 @@ class DesktopBackend : UiActions {
                 StationMetadataConfig.desktopRecognitionNote()
             recognitionOnly && vlc.srmEngineAvailable ->
                 StationMetadataConfig.desktopRecognitionNote() +
-                    " Enable Suzuki Recognition in Settings > Metadata to run it."
+                    " Turn on Identify songs in Settings > Metadata."
             recognitionOnly -> StationMetadataConfig.desktopUnavailableNote()
             else -> ""
         }
@@ -2521,7 +2522,9 @@ class DesktopBackend : UiActions {
             val message = exportBackupTo(target)
             update { it.copy(backupNote = message, statusMessage = message) }
         } catch (failure: Throwable) {
-            val message = "Backup export failed: ${failure.message ?: failure.javaClass.simpleName}"
+            diagnostics.log(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.WARN,
+                "Backup", "Backup export failed: $failure")
+            val message = "The backup could not be exported. Check the destination and try again."
             update { it.copy(backupNote = message, statusMessage = message) }
         }
     }
@@ -2536,7 +2539,9 @@ class DesktopBackend : UiActions {
             val message = importBackupFrom(source)
             update { it.copy(backupNote = message, statusMessage = "Backup imported from ${source.name}") }
         } catch (failure: Throwable) {
-            val message = "Backup import failed: ${failure.message ?: failure.javaClass.simpleName}"
+            diagnostics.log(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.WARN,
+                "Backup", "Backup import failed: $failure")
+            val message = "The backup could not be imported. Check the file and try again."
             update { it.copy(backupNote = message, statusMessage = message) }
         }
     }
@@ -2563,7 +2568,7 @@ class DesktopBackend : UiActions {
         file.absoluteFile.parentFile?.mkdirs()
         Files.write(file.toPath(), bytes)
         return "Exported ${favoriteSnapshot.size} favorites, ${historySnapshot.size} history entries, " +
-            "${configSnapshot.size} metadata sources, ${folderSnapshot.size} folders and ${scheduleSnapshot.size} schedules to ${file.name}"
+            "${configSnapshot.size} song information settings, ${folderSnapshot.size} folders and ${scheduleSnapshot.size} schedules to ${file.name}"
     }
 
     /** Imports a `.rdbackup` zip, raw backup.json or settings-only JSON; testable without a dialog. */
@@ -2735,7 +2740,7 @@ class DesktopBackend : UiActions {
         for (note in result.notes) if (note.isNotBlank() && !notes.contains(note)) notes.add(note)
         val summary = buildString {
             append("Imported $addedFavorites favorites, $addedImported imported stations, $addedHistory history entries, ")
-            append("$addedConfigs metadata sources, $addedFolders folders, $addedSchedules schedules, ")
+            append("$addedConfigs song information settings, $addedFolders folders, $addedSchedules schedules, ")
             append("$addedAlarms alarms and ${result.settingsImported} settings from $fileName")
             if (notes.isNotEmpty()) {
                 append(". ")
@@ -2991,7 +2996,7 @@ class DesktopBackend : UiActions {
                     endedAtMillis = record.endedAtMillis,
                     sizeBytes = if (exists) file!!.length() else record.sizeBytes,
                     status = record.status,
-                    detail = record.detail,
+                    detail = if (record.detail.isBlank()) "" else RecordingUserMessage.of(record.detail),
                     exists = exists,
                     timeline = timeline,
                     playing = exists && np.recordingPlayback && playingName == record.fileName
@@ -3277,7 +3282,12 @@ class DesktopBackend : UiActions {
             complete -> "RECORDED"
             else -> "INCOMPLETE"
         }
-        record.detail = message
+        if (message.isNotBlank() && record.status != "RECORDED") {
+            diagnostics.log(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.WARN,
+                "Recording", "Recorder detail: $message")
+        }
+        val userMessage = RecordingUserMessage.of(message)
+        record.detail = userMessage
         if (finalBytes > 0L && record.fileName.isNotBlank()) {
             try {
                 val cueSheet = synchronized(session.timeline) { session.timeline.toCueSheet(record.fileName) }
@@ -3314,13 +3324,13 @@ class DesktopBackend : UiActions {
                 recordingTitle = if (recordingSession != null) it.recordingTitle else "",
                 recordingBytes = finalBytes,
                 recordingElapsedSeconds = 0,
-                recordingNote = message,
+                recordingNote = userMessage,
                 recordings = recordingsUi(),
                 schedules = schedulesUi(),
                 statusMessage = when (record.status) {
                     "RECORDED" -> "Recording saved: ${record.fileName}"
-                    "INCOMPLETE" -> "Recording incomplete: $message"
-                    else -> "Recording failed: $message"
+                    "INCOMPLETE" -> "Recording incomplete: $userMessage"
+                    else -> "Recording failed: $userMessage"
                 }
             )
         }
@@ -3398,7 +3408,7 @@ class DesktopBackend : UiActions {
         }
         val started = vlc.play(fileUri, generation, settings.volume, settings.muted)
         if (!started) {
-            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "VLC could not play the recording")) }
+            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "The recording could not be played")) }
         }
     }
 
@@ -3851,7 +3861,7 @@ class DesktopBackend : UiActions {
         else episode.offsetSeconds.toDouble()
         val started = vlc.play(playbackAddress, generation, settings.volume, settings.muted, startSeconds)
         if (!started) {
-            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "VLC could not play that broadcast")) }
+            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "That broadcast could not be played")) }
         }
     }
 
@@ -4138,10 +4148,9 @@ class DesktopBackend : UiActions {
             if (osScheduler.canRegister()) {
                 val error = osScheduler.register(schedule, java.time.ZoneId.systemDefault())
                 osSchedulerNote = if (error == null) {
-                    "The OS task is registered (${osScheduler.taskName(uid)}); the recording fires " +
-                        "even when the app is closed."
+                    "This recording runs even when RadioDroid is closed."
                 } else {
-                    "The OS task could not be registered: $error"
+                    "This recording cannot run when RadioDroid is closed. It still runs while the app is open."
                 }
                 diagnostics.summary("Schedule", "os_task", mapOf(
                     "uid" to uid.toString(),
@@ -4327,7 +4336,9 @@ class DesktopBackend : UiActions {
                 val summary = importContent(text, null, file.name)
                 update { it.copy(importNote = summary, statusMessage = summary) }
             } catch (failure: Throwable) {
-                val message = "Import failed: ${failure.message ?: failure.javaClass.simpleName}"
+                diagnostics.log(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.WARN,
+                    "Import", "Playlist file import failed: $failure")
+                val message = "The playlist file could not be read."
                 update { it.copy(importNote = message, statusMessage = message) }
             }
         }
@@ -4336,7 +4347,7 @@ class DesktopBackend : UiActions {
     override fun importFromUrl(url: String) {
         val target = url.trim().toHttpUrlOrNull()
         if (target == null || (target.scheme != "http" && target.scheme != "https")) {
-            update { it.copy(importNote = "Enter a valid http or https playlist URL", statusMessage = "Import failed") }
+            update { it.copy(importNote = "Enter a valid playlist address", statusMessage = "Import failed") }
             return
         }
         scope.launch {
@@ -4351,7 +4362,7 @@ class DesktopBackend : UiActions {
                         .header("Accept", "*/*").get().build()
                     client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful || response.body == null) {
-                            fetchError = "HTTP ${response.code}"
+                            fetchError = "The server refused the playlist."
                         } else {
                             val body = response.body!!
                             if (body.source().request(4L * 1024 * 1024 + 1)) {
@@ -4364,11 +4375,13 @@ class DesktopBackend : UiActions {
                     }
                 }
             } catch (failure: Throwable) {
-                fetchError = failure.message ?: failure.javaClass.simpleName
+                diagnostics.log(net.programmierecke.radiodroid2.logging.DiagnosticsLog.Severity.WARN,
+                    "Import", "Playlist download failed: $failure")
+                fetchError = "The playlist address could not be reached."
             }
             val text = fetchedText
             if (text == null) {
-                val message = "Import failed: ${fetchError ?: "unreachable"}"
+                val message = fetchError ?: "The playlist could not be imported. Check the address and try again."
                 update { it.copy(importNote = message, statusMessage = message) }
                 return@launch
             }
@@ -4411,11 +4424,11 @@ class DesktopBackend : UiActions {
                     XtreamException.Kind.NETWORK ->
                         "Could not reach the Xtream server. Check the connection and server address."
                     XtreamException.Kind.HTTP ->
-                        "The Xtream server returned HTTP ${failure.httpStatus}."
-                    else -> "The server returned an unsupported Xtream response."
+                        "The Xtream server refused the request."
+                    else -> "The server did not return a compatible station list."
                 }
             } catch (_: Throwable) {
-                error = "The server returned an unsupported Xtream response."
+                error = "The server did not return a compatible station list."
             }
             if (error != null) {
                 diagnostics.summary("Import", "xtream", mapOf("result" to "failed"))
@@ -4671,7 +4684,7 @@ class DesktopBackend : UiActions {
         val cleanName = name.trim()
         val parsed = url.trim().toHttpUrlOrNull()
         if (cleanName.isEmpty() || parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) {
-            update { it.copy(importNote = "Enter a station name and a valid http/https stream URL", statusMessage = "Station not added") }
+            update { it.copy(importNote = "Enter a station name and a valid stream address", statusMessage = "Station not added") }
             return
         }
         val stream = parsed.toString()

@@ -82,16 +82,13 @@ fun main(args: Array<String>) {
 
     DisposableEffect(Unit) {
         val mediaKeys = MediaKeyBridge.start(backend)
-        val os = System.getProperty("os.name", "").lowercase()
-        val trayLabel = if (traySupported) "tray/menu-bar active" else "tray not supported"
         val note = when {
+            mediaKeys != null && traySupported ->
+                "Media keys and the menu bar are available."
             mediaKeys != null ->
-                "Global media keys: play/pause, stop, next/previous favourite active (Windows). Menu bar: $trayLabel."
-            os.contains("mac") ->
-                "macOS: menu bar via Compose MenuBar/Tray is active; media keys work while a RadioDroid window has focus. " +
-                    "Global OS media-key / Now Playing integration is not wired in this prototype."
+                "Media keys are available."
             else ->
-                "Media keys work while a RadioDroid window has focus; menu bar: $trayLabel."
+                "Media keys work while a RadioDroid window has focus."
         }
         backend.setPlatformIntegration(note)
         onDispose { mediaKeys?.close() }
@@ -200,7 +197,7 @@ fun main(args: Array<String>) {
                     shortcut = KeyShortcut(Key.I, ctrl = true),
                     onClick = { backend.setNowPlayingExpanded(true) }
                 )
-                Item("Refresh metadata", enabled = state.nowPlaying.stationKey != null, onClick = { backend.refreshMetadata() })
+                Item("Refresh song info", enabled = state.nowPlaying.stationKey != null, onClick = { backend.refreshMetadata() })
             }
         }
         RadioDroidApp(state, backend)

@@ -81,7 +81,7 @@ public final class KexpArchiveClient {
         return get(listUrl("programs", 100, null).build(), body -> {
             List<KexpArchiveJson.Program> programs = KexpArchiveJson.parsePrograms(body);
             return programs.isEmpty()
-                    ? Outcome.<List<KexpArchiveJson.Program>>failure("The station named no programs.")
+                    ? Outcome.<List<KexpArchiveJson.Program>>failure("No programs are available right now.")
                     : Outcome.ok(programs);
         });
     }
@@ -92,7 +92,7 @@ public final class KexpArchiveClient {
         return get(listUrl("hosts", 200, null).build(), body -> {
             List<KexpArchiveJson.Host> hosts = KexpArchiveJson.parseHosts(body);
             return hosts.isEmpty()
-                    ? Outcome.<List<KexpArchiveJson.Host>>failure("The station named no hosts.")
+                    ? Outcome.<List<KexpArchiveJson.Host>>failure("No hosts are available right now.")
                     : Outcome.ok(hosts);
         });
     }
@@ -105,7 +105,7 @@ public final class KexpArchiveClient {
         return get(url.build(), body -> {
             KexpArchiveJson.Show show = KexpArchiveJson.parseFirstShow(body);
             return show != null ? Outcome.ok(show)
-                    : Outcome.<KexpArchiveJson.Show>failure("The station named no show for that hour.");
+                    : Outcome.<KexpArchiveJson.Show>failure("No show is available for that hour.");
         });
     }
 
@@ -117,7 +117,7 @@ public final class KexpArchiveClient {
         return get(url.build(), body -> {
             List<KexpArchiveJson.ShowSlot> slots = KexpArchiveJson.parseShowSlots(body);
             return slots.isEmpty()
-                    ? Outcome.<List<KexpArchiveJson.ShowSlot>>failure("The station named no shows of the last days.")
+                    ? Outcome.<List<KexpArchiveJson.ShowSlot>>failure("No recent shows are available right now.")
                     : Outcome.ok(slots);
         });
     }
@@ -202,7 +202,7 @@ public final class KexpArchiveClient {
         return get(url.build(), body -> {
             KexpArchiveJson.Streaming streaming = KexpArchiveJson.parseStreamingUrl(body);
             return streaming != null ? Outcome.ok(streaming)
-                    : Outcome.<KexpArchiveJson.Streaming>failure("The streaming archive named no audio for that moment.");
+                    : Outcome.<KexpArchiveJson.Streaming>failure("This hour is not available yet.");
         });
     }
 
@@ -254,7 +254,7 @@ public final class KexpArchiveClient {
         try (Response response = httpClient.newCall(request).execute()) {
             ResponseBody body = response.body();
             if (!response.isSuccessful() || body == null) {
-                return Outcome.failure("KEXP answered with " + response.code() + ".");
+                return Outcome.failure("The archive of KEXP could not be read right now.");
             }
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
             java.io.InputStream input = body.byteStream();
@@ -264,7 +264,7 @@ public final class KexpArchiveClient {
             while ((read = input.read(buffer)) > 0) {
                 total += read;
                 if (total > MAX_BODY_BYTES) {
-                    return Outcome.failure("The answer of KEXP was too large.");
+                    return Outcome.failure("The archive of KEXP could not be read right now.");
                 }
                 bytes.write(buffer, 0, read);
             }

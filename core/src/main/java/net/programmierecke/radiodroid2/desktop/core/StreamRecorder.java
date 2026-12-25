@@ -152,7 +152,7 @@ public final class StreamRecorder {
                 try (Response response = call.execute()) {
                     ResponseBody responseBody = response.body();
                     if (!response.isSuccessful() || responseBody == null) {
-                        message = "Stream returned HTTP " + response.code();
+                        message = "The stream could not be reached";
                         handle.finished = true;
                         listener.onFinished(false, 0L, message);
                         return;

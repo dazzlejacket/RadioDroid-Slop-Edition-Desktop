@@ -99,15 +99,6 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (np.source.isNotBlank()) {
-                                Text(
-                                    " · ${np.source}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                             if (np.qualitySummary.isNotBlank()) {
                                 Text(
                                     " · ${np.qualitySummary}",

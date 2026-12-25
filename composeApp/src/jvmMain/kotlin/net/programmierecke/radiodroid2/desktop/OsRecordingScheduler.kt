@@ -162,15 +162,11 @@ class OsRecordingScheduler {
         fun describe(scheduler: OsRecordingScheduler, registeredCount: Int): String {
             return when {
                 scheduler.canRegister() ->
-                    "Scheduled recordings fire through Windows Task Scheduler ($registeredCount registered), " +
-                        "so they happen even when the desktop app is closed."
+                    "Scheduled recordings run even when RadioDroid is closed ($registeredCount active)."
                 System.getProperty("os.name", "").lowercase().contains("win") ->
-                    "OS scheduling needs the packaged RadioDroid executable; a development run " +
-                        "keeps the in-app timers only."
+                    "Scheduled recordings run while RadioDroid is open in this development build. The installed app can also run them when it is closed."
                 else ->
-                    "OS scheduling through Windows Task Scheduler is implemented and verified on " +
-                        "Windows; the macOS launchd and Linux systemd timers follow the same " +
-                        "contract but are not wired on this build."
+                    "Scheduled recordings run while RadioDroid is open on this device."
             }
         }
     }

@@ -117,12 +117,12 @@ private fun StationSelector(
         Text(label, style = MaterialTheme.typography.labelMedium)
         Box {
             OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Text(selected?.name ?: "Manual station / stream URL", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(selected?.name ?: "Custom stream address", maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
                 Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(16.dp))
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("Manual station / stream URL") }, onClick = { onSelect(null); open = false })
+                DropdownMenuItem(text = { Text("Custom stream address") }, onClick = { onSelect(null); open = false })
                 choices.forEach { station ->
                     DropdownMenuItem(text = { Text(station.name) }, onClick = { onSelect(station); open = false })
                 }
@@ -237,7 +237,7 @@ private fun AlarmEditorDialog(state: UiState, actions: UiActions, existing: Alar
                     OutlinedTextField(value = manualName, onValueChange = { manualName = it },
                         label = { Text("Station name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = manualUrl, onValueChange = { manualUrl = it },
-                        label = { Text("Stream URL (http/https)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Stream address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = hour, onValueChange = { hour = it.filter(Char::isDigit).take(2) },
@@ -353,7 +353,7 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text("Saved in recordings/ with a .cue.txt track timeline.",
+                Text("Recordings include song markers when they are available.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -368,7 +368,7 @@ internal fun RecordingsScreen(state: UiState, actions: UiActions) {
                     Text("Time shift", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
-                    if (!state.timeshiftOn) "The buffer of the time shift is switched off"
+                    if (!state.timeshiftOn) "Rewind buffering is off"
                     else if (buffered >= 1000L) "${formatTimeshift(buffered)} in the buffer"
                     else "Nothing in the buffer yet",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -485,7 +485,7 @@ private fun RecordingCard(recording: RecordingUi, state: UiState, actions: UiAct
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         if (recording.timeline.isEmpty()) {
-                            Text("No track markers in the cue sheet.", style = MaterialTheme.typography.bodySmall,
+                            Text("No song markers were saved.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             recording.timeline.forEach { entry ->
@@ -603,7 +603,7 @@ private fun ScheduleEditorDialog(state: UiState, actions: UiActions, existing: S
                     OutlinedTextField(value = manualName, onValueChange = { manualName = it },
                         label = { Text("Station name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = manualUrl, onValueChange = { manualUrl = it },
-                        label = { Text("Stream URL (http/https)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Stream address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 OutlinedTextField(value = title, onValueChange = { title = it },
                     label = { Text("Programme title (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -815,8 +815,8 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = url, onValueChange = { url = it },
-                        label = { Text("Playlist URL (http/https)") }, singleLine = true, modifier = Modifier.weight(1f))
-                    Button(onClick = { actions.importFromUrl(url) }, enabled = url.isNotBlank()) { Text("Import URL") }
+                        label = { Text("Playlist address") }, singleLine = true, modifier = Modifier.weight(1f))
+                    Button(onClick = { actions.importFromUrl(url) }, enabled = url.isNotBlank()) { Text("Import address") }
                 }
                 if (state.importNote.isNotBlank()) {
                     Text(state.importNote, style = MaterialTheme.typography.bodySmall,
@@ -827,7 +827,7 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
         Text("The Xtream account is used once for the import and is never stored. Imported stations are grouped in the folder tree under Imported Playlists; re-importing the same account refreshes them in place. 'Near me' stays an Android-only source because it needs the location of the device.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.importedStations.size} imported station(s)", style = MaterialTheme.typography.titleSmall)
+            Text(plural(state.importedStations.size, "imported station", "imported stations"), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { actions.selectTab(AppTab.IMPORTED) }) { Text("Open Imported Stations") }
         }
@@ -883,7 +883,7 @@ internal fun AddStationScreen(state: UiState, actions: UiActions) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Station name") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Stream URL (http/https)") },
+        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Stream address") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = homepage, onValueChange = { homepage = it }, label = { Text("Homepage (optional)") },
             singleLine = true, modifier = Modifier.fillMaxWidth())

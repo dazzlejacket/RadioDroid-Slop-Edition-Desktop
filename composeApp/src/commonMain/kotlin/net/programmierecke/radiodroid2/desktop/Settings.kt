@@ -165,7 +165,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 Spacer(Modifier.height(10.dp))
                 Text("Preferred stream quality", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Guides stream comparison ranking and adaptive quality selection.",
+                    "Prefers higher- or lower-bandwidth streams when a station offers choices.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -212,8 +212,8 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             EqualizerDialog(settings, actions, onDismiss = { equalizerOpen = false })
         }
 
-        if (show("Metadata & Scrobbling", "scrobblradio discovery last.fm listenbrainz artwork lyrics recognition scrobbling save data cache")) {
-            SettingsCard("Metadata & Artwork", Icons.Filled.Album) {
+        if (show("Songs & Scrobbling", "scrobblradio discovery last.fm listenbrainz artwork lyrics recognition scrobbling save data cache")) {
+            SettingsCard("Songs & Artwork", Icons.Filled.Album) {
                 SettingsToggleRow(
                     title = "Use Last.fm for album artwork",
                     subtitle = "Automatically searches MusicBrainz, Cover Art Archive, Last.fm and iTunes for accurate covers; falls back to station logos.",
@@ -223,7 +223,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 Spacer(Modifier.height(10.dp))
                 SettingsToggleRow(
                     title = "Save Data (no external artwork lookups)",
-                    subtitle = "Disables external artwork downloads while keeping cached artwork, metadata, recognition and playback.",
+                    subtitle = "Uses less data by skipping external artwork downloads. Cached artwork, song information, and playback continue.",
                     checked = settings.saveDataArtwork,
                     onCheckedChange = { actions.updateSettings(settings.copy(saveDataArtwork = it)) }
                 )
@@ -244,14 +244,14 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 }
                 Spacer(Modifier.height(10.dp))
                 SettingsToggleRow(
-                    title = "Recognition Mode",
+                    title = "Identify songs",
                     subtitle = when {
                         !state.srmEngineAvailable ->
-                            "Audio recognition is not available in this build."
+                            "Song identification is not available on this device."
                         settings.srmEnabled ->
-                            "Identifies tracks on Recognition Only stations from the built-in player audio (no microphone). Publishes only after two 12-second windows agree."
+                            "Identifies songs from the audio you hear. No microphone is used."
                         else ->
-                            "Enable on-device audio fingerprinting for Recognition Only stations (no microphone)."
+                            "Identify songs from the audio you hear when station information is unavailable."
                     },
                     checked = settings.srmEnabled,
                     enabled = state.srmEngineAvailable,
@@ -259,15 +259,15 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 )
                 Spacer(Modifier.height(10.dp))
                 SettingsToggleRow(
-                    title = "Track lyrics (LRCLIB)",
-                    subtitle = "Looks up lyrics in the background for the currently playing track when artist and title match exactly.",
+                    title = "Song lyrics",
+                    subtitle = "Looks up lyrics for the current song when they are available.",
                     checked = settings.lyricsEnabled,
                     onCheckedChange = { actions.updateSettings(settings.copy(lyricsEnabled = it)) }
                 )
                 Spacer(Modifier.height(10.dp))
                 SettingsToggleRow(
                     title = "Automatic station connectors",
-                    subtitle = "Uses the bundled 119-station metadata catalogue (Spinitron, NPR, KEXP, KCRW, CHIRP, BBC, Melodía, and more) for stations without stream tags.",
+                    subtitle = "Looks up song information for supported stations when the stream does not include it.",
                     checked = settings.scrobbleRadioEnabled,
                     onCheckedChange = { actions.updateSettings(settings.copy(scrobbleRadioEnabled = it)) }
                 )
@@ -334,7 +334,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "Session key stored in ${auth.vaultDescription.ifBlank { "the local credential vault" }}.",
+                            "Your Last.fm session is stored securely on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -392,7 +392,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "User token stored in ${auth.vaultDescription.ifBlank { "the local credential vault" }}.",
+                            "Your ListenBrainz token is stored securely on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -494,7 +494,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                 Text("Portable backup (.rdbackup)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Export or import favorites, folders, metadata sources, settings, and track history across RadioDroid Desktop and Android. Passwords, session keys, and tokens are never exported.",
+                    "Export or import favorites, folders, song information settings, app settings, and track history across RadioDroid Desktop and Android. Passwords, session keys, and tokens are never exported.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -640,7 +640,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
             SettingsCard("Appearance", Icons.Filled.Tune) {
                 SettingsToggleRow(
                     title = "Dark theme",
-                    subtitle = "Switch between the Slop Edition light (default) and dark Material 3 palettes.",
+                    subtitle = "Switch between light and dark themes.",
                     checked = settings.darkTheme,
                     onCheckedChange = { actions.updateSettings(settings.copy(darkTheme = it)) }
                 )

@@ -717,7 +717,7 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                     )
                 }
                 IconButton(onClick = { actions.openMetadataEditor(station.key) }) {
-                    Icon(Icons.Filled.Tune, contentDescription = "Metadata source",
+                    Icon(Icons.Filled.Tune, contentDescription = "Song information settings",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FilledTonalButton(
@@ -759,7 +759,7 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                             OutlinedButton(onClick = { actions.openMetadataEditor(station.key) }) {
                                 Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Metadata source")
+                                Text("Song information")
                             }
                             OutlinedButton(onClick = { compareOpen = true }) {
                                 Text("Compare streams")
@@ -1334,7 +1334,7 @@ private fun FoldersScreen(state: UiState, actions: UiActions) {
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f).clickable { actions.selectFolder(folder.id) }) {
                                 Text(folder.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("${folder.path} · ${folder.stationCount} station(s)", style = MaterialTheme.typography.bodySmall,
+                                Text("${folder.path} · " + plural(folder.stationCount, "station", "stations"), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             TextButton(onClick = { actions.selectFolder(folder.id) }) { Text("Open") }
@@ -1421,7 +1421,7 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
         Spacer(Modifier.height(10.dp))
         if (groups.isEmpty()) {
             EmptyState(Icons.Filled.History, "Nothing heard yet",
-                "Stations and their recognized tracks are recorded here with their metadata source.")
+                "Stations and songs you hear are recorded here.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                 items(groups, key = { it.first.stationKey + "|" + it.first.stationName }) { pair ->
@@ -1467,7 +1467,7 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
                                     Text(trackLine, style = MaterialTheme.typography.bodyMedium, fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(formatTimestamp(latest.startedAtMillis) + " · ${tracks.size} track(s)",
+                                    Text(formatTimestamp(latest.startedAtMillis) + " · " + plural(tracks.size, "track", "tracks"),
                                         style = MaterialTheme.typography.labelMedium, fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -1494,9 +1494,7 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text(buildString {
                                                     if (item.album.isNotBlank()) append("${item.album} · ")
-                                                    append(item.source)
-                                                    if (item.rule.isNotBlank()) append(" · ${item.rule}")
-                                                    append(" · ${formatTimestamp(item.startedAtMillis)}")
+                                                    append(formatTimestamp(item.startedAtMillis))
                                                 }, style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1612,11 +1610,6 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                         Spacer(Modifier.width(6.dp))
                         Text(np.playbackState, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (np.source.isNotBlank() && !np.recordingPlayback) {
-                            Text(" · ${np.source}" + if (np.freshness.isNotBlank()) " (${np.freshness})" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
                         if (np.qualitySummary.isNotBlank() && !np.recordingPlayback) {
                             Spacer(Modifier.width(6.dp))
                             Surface(
@@ -1630,11 +1623,6 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
-                        }
-                        if (np.stationKey != null && np.minimumSeconds > 0 && !np.recordingPlayback) {
-                            Text(" · ${np.listenedSeconds}s / ${np.minimumSeconds}s",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1767,11 +1755,6 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetaBadge("Source", np.source.ifBlank { "none" })
-                    MetaBadge("Freshness", np.freshness.ifBlank { "unknown" })
-                    MetaBadge("Rule", np.rule.ifBlank { "none" })
-                }
                 if (np.qualityDetailed.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -1779,7 +1762,7 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            np.qualityDetailed,
+                            "Stream details: " + np.qualityDetailed,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -1787,37 +1770,12 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                         )
                     }
                 }
-                if (np.artworkNote.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(np.artworkNote, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (np.streamTitle.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Stream title: ${np.streamTitle}", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 if (np.metadataNote.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(np.metadataNote, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary)
                 }
                 Spacer(Modifier.height(12.dp))
-                if (np.minimumSeconds > 0 && !np.recordingPlayback) {
-                    val fraction = (np.listenedSeconds.toFloat() / np.minimumSeconds.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Listened ${np.listenedSeconds}s of the ${np.minimumSeconds}s scrobble minimum",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (np.reconnectAttempt > 0) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("Reconnect attempt ${np.reconnectAttempt}", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary)
-                }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
@@ -1832,12 +1790,12 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     ) {
                         Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Metadata source")
+                        Text("Song information")
                     }
                     OutlinedButton(onClick = { actions.refreshMetadata() }, enabled = np.stationKey != null && !np.recordingPlayback) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Refresh metadata")
+                        Text("Refresh song info")
                     }
                     if (np.artist.isNotBlank() && np.title.isNotBlank() && !np.recordingPlayback) {
                         OutlinedButton(onClick = { actions.openLyrics() }) {
@@ -1916,18 +1874,6 @@ private fun LyricsDialog(lyrics: LyricsUi, actions: UiActions) {
 }
 
 @Composable
-private fun MetaBadge(label: String, value: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
 private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
     val metadata = state.customMetadata
     var mode by remember(metadata.stationKey) { mutableStateOf(metadata.mode) }
@@ -1944,7 +1890,7 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
 
     AlertDialog(
         onDismissRequest = { actions.closeMetadataEditor() },
-        title = { Text("Metadata source - ${metadata.stationName.ifBlank { "station" }}") },
+        title = { Text("Song information - ${metadata.stationName.ifBlank { "station" }}") },
         text = {
             Column(
                 modifier = Modifier.width(560.dp).verticalScroll(rememberScrollState()),
@@ -1952,9 +1898,9 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
             ) {
                 Text(
                     when (mode) {
-                        "CUSTOM" -> "Read track titles from a JSON, XML or text address."
-                        "SRM_ONLY" -> "Identify tracks from the audio RadioDroid plays."
-                        else -> "Use the station’s own track information and any matching station connector."
+                        "CUSTOM" -> "Read song titles from a web link in JSON, XML, or plain text."
+                        "SRM_ONLY" -> "Identify songs from the audio RadioDroid plays."
+                        else -> "Use the station’s own song information when it is available."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1970,8 +1916,8 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                                 Text(
                                     when (option) {
                                         "AUTOMATIC" -> "Automatic"
-                                        "CUSTOM" -> "Custom source"
-                                        else -> if (srmAvailable) "Recognition only" else "Recognition unavailable"
+                                        "CUSTOM" -> "Custom link"
+                                        else -> if (srmAvailable) "Identify songs" else "Unavailable on this device"
                                     }
                                 )
                             }
@@ -1981,12 +1927,10 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                 if (mode == "SRM_ONLY") {
                     Text(
                         if (srmAvailable) {
-                            "Recognition Mode sends fingerprints of the built-in player's audio to the Shazam catalogue. " +
-                                "It uses no microphone and never reads stream or channel metadata; a track is shown only after " +
-                                "two independent windows agree." +
-                                if (!state.settings.srmEnabled) " Enable Recognition Mode in Settings > Metadata to run it." else ""
+                            "Songs are identified only from the audio you hear. No microphone is used." +
+                                if (!state.settings.srmEnabled) " Turn on Identify songs in Settings > Metadata." else ""
                         } else {
-                            "Recognition requires the bundled engine. The engine is unavailable."
+                            "Song identification is not available on this device."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (srmAvailable) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
@@ -2000,34 +1944,34 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                         }
                     }
                     OutlinedTextField(value = url, onValueChange = { url = it.trim() },
-                        label = { Text("Endpoint URL (https://...)") }, singleLine = true,
+                        label = { Text("Song information link (https://...)") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = artist, onValueChange = { artist = it },
-                            label = { Text("Artist path") }, singleLine = true, modifier = Modifier.weight(1f))
+                            label = { Text("Artist field") }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = title, onValueChange = { title = it },
-                            label = { Text("Title path") }, singleLine = true, modifier = Modifier.weight(1f))
+                            label = { Text("Title field") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = album, onValueChange = { album = it },
-                            label = { Text("Album path (optional)") }, singleLine = true, modifier = Modifier.weight(1f))
+                            label = { Text("Album field (optional)") }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = artwork, onValueChange = { artwork = it },
-                            label = { Text("Artwork URL path") }, singleLine = true, modifier = Modifier.weight(1f))
+                            label = { Text("Artwork field") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                     OutlinedTextField(value = timestamp, onValueChange = { timestamp = it },
-                        label = { Text("Timestamp path (optional)") }, singleLine = true,
+                        label = { Text("Song time field (optional)") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                     Text(
-                        if (format == "TEXT") "For plain text, the artist and title paths are the left/right delimiter used to split one line (for example \" - \")."
-                        else "Paths are dotted keys or slash-separated XML element names, as in RadioDroid.",
+                        if (format == "TEXT") "For plain text, enter the separator between artist and title (for example \" - \")."
+                        else "For structured data, enter the fields that contain the song details.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = refresh, onValueChange = { refresh = it.filter(Char::isDigit) },
-                            label = { Text("Refresh seconds (15-360)") }, singleLine = true, modifier = Modifier.weight(1f))
+                            label = { Text("Refresh every (seconds)") }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = maxAge, onValueChange = { maxAge = it.filter(Char::isDigit) },
-                            label = { Text("Max age seconds") }, singleLine = true, modifier = Modifier.weight(1f))
+                            label = { Text("Use for up to (seconds)") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
                 if (metadata.note.isNotBlank()) {

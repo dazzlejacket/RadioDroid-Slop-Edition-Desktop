@@ -50,7 +50,7 @@ public final class CustomMetadataService {
                 .build();
         try (Response response = client.newCall(request).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
-                throw new IOException("Metadata endpoint returned HTTP " + response.code());
+                throw new IOException("The song information link did not answer successfully");
             }
             ResponseBody body = response.body();
             if (body.source().request(MAX_BYTES + 1)) {

@@ -69,7 +69,7 @@ public final class ArchiveHttp {
             }
             byte[] bytes = readCapped(body.byteStream(), maxBytes);
             if (bytes == null) {
-                return failure("The answer of the archive was too large.");
+                return failure("The archive response could not be read.");
             }
             return reader.read(new String(bytes, StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException e) {

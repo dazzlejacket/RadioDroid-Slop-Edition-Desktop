@@ -39,7 +39,7 @@ class StationMetadataConfigPolicyTest {
         assertTrue(config.isRecognitionOnly());
         assertFalse(StationMetadataConfig.desktopAvailable(config.mode));
         String note = StationMetadataConfig.desktopUnavailableNote();
-        assertTrue(note.contains("SRM_ONLY"));
-        assertTrue(note.contains("No stream or channel metadata"));
+        assertTrue(note.contains("Song identification is not available"));
+        assertFalse(note.contains("SRM_ONLY"));
     }
 }
