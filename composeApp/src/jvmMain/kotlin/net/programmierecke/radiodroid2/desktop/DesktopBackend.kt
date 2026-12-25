@@ -20,7 +20,11 @@ import net.programmierecke.radiodroid2.archives.ArchiveSource
 import net.programmierecke.radiodroid2.archives.ArchiveTrack
 import net.programmierecke.radiodroid2.archives.ia.InternetArchiveClient
 import net.programmierecke.radiodroid2.archives.kexp.KexpArchiveClient
+import net.programmierecke.radiodroid2.archives.koop.KoopArchiveClient
+import net.programmierecke.radiodroid2.archives.podcast.PodcastClient
+import net.programmierecke.radiodroid2.archives.podcast.PodcastFeed
 import net.programmierecke.radiodroid2.archives.wfmu.WfmuClient
+import net.programmierecke.radiodroid2.archives.wwoz.WwozArchiveClient
 import net.programmierecke.radiodroid2.archives.wfmu.WfmuHtml
 import net.programmierecke.radiodroid2.desktop.core.ArchiveShowRecord
 import net.programmierecke.radiodroid2.desktop.core.AppStore
@@ -3404,6 +3408,9 @@ class DesktopBackend : UiActions {
     private val archiveIa = net.programmierecke.radiodroid2.archives.ia.InternetArchiveClient(http)
     private val wfmu = net.programmierecke.radiodroid2.archives.wfmu.WfmuClient(http)
     private val kexpArchive = net.programmierecke.radiodroid2.archives.kexp.KexpArchiveClient(http)
+    private val koopArchive = net.programmierecke.radiodroid2.archives.koop.KoopArchiveClient(http)
+    private val wwozArchive = net.programmierecke.radiodroid2.archives.wwoz.WwozArchiveClient(http)
+    private val podcastArchive = net.programmierecke.radiodroid2.archives.podcast.PodcastClient(http)
     private var archiveJob: Job? = null
 
     /** The browse that is open: which entry, which query, which page. */
@@ -3508,24 +3515,22 @@ class DesktopBackend : UiActions {
 
     override fun openArchiveEntry(entryId: String) {
         val entry = archiveDirectoryUi().firstOrNull { it.id == entryId }
-        val kind = when {
-            entryId == "wfmu" -> ArchiveDirectory.Kind.WFMU
-            entryId == "kexp" -> ArchiveDirectory.Kind.KEXP
+        val directoryEntry = ArchiveDirectory.byId(entryId)
+        val kind = directoryEntry?.kind ?: when {
             entryId.startsWith("genre:") -> ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH
             else -> ArchiveDirectory.Kind.INTERNET_ARCHIVE_STATION
         }
         val query = when {
+            directoryEntry != null -> directoryEntry.query
             entryId.startsWith("genre:") ->
                 ArchiveDirectory.genreQuery(entryId.removePrefix("genre:").replaceFirstChar { it.uppercase() })
             entryId.startsWith("ia-") -> {
                 // The collections of the hub carry their query in the directory.
                 ArchiveDirectory.collections().firstOrNull { it.id == entryId }?.query ?: "collection:(radio)"
             }
-            else -> {
-                ArchiveDirectory.stations().firstOrNull { it.id == entryId }?.query ?: "identifier:(${entryId.uppercase()}*)"
-            }
+            else -> "identifier:(${entryId.uppercase()}*)"
         }
-        val station = entry?.name ?: entryId
+        val station = entry?.name ?: directoryEntry?.name ?: entryId
         archiveBrowseEntry = ArchiveDirectory.Entry(entryId, kind, station, "", query)
         archiveBrowseQuery = query
         archiveBrowseStation = station
@@ -3577,6 +3582,41 @@ class DesktopBackend : UiActions {
                     update { it.copy(archiveLoading = false, archiveEpisodes = rows) }
                 } else {
                     update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                }
+            }
+            ArchiveDirectory.Kind.KOOP -> {
+                archiveCanLoadMore = false
+                val answer = koopArchive.recentEpisodes()
+                val episodes = answer.value
+                if (answer.successful && episodes != null) {
+                    update { it.copy(archiveLoading = false, archiveEpisodes = episodes.map { episode -> episodeUi(episode) }) }
+                } else {
+                    update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                }
+            }
+            ArchiveDirectory.Kind.WWOZ -> {
+                archiveCanLoadMore = false
+                val answer = wwozArchive.recentEpisodes()
+                val episodes = answer.value
+                if (answer.successful && episodes != null) {
+                    update { it.copy(archiveLoading = false, archiveEpisodes = episodes.map { episode -> episodeUi(episode) }) }
+                } else {
+                    update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                }
+            }
+            ArchiveDirectory.Kind.PODCAST -> {
+                archiveCanLoadMore = false
+                val definition = PodcastFeed.byId(query)
+                if (definition == null) {
+                    update { it.copy(archiveLoading = false, archiveError = "That podcast feed is not available.") }
+                } else {
+                    val answer = podcastArchive.episodes(definition)
+                    val episodes = answer.value
+                    if (answer.successful && episodes != null) {
+                        update { it.copy(archiveLoading = false, archiveEpisodes = episodes.map { episode -> episodeUi(episode) }) }
+                    } else {
+                        update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                    }
                 }
             }
             else -> {
@@ -3645,8 +3685,10 @@ class DesktopBackend : UiActions {
                 update { it.copy(archiveError = "That broadcast cannot be played.") }
                 return@launch
             }
-            val (episode, tracks) = episodeWithAudio
-            playArchive(episode, tracks)
+            val episode = episodeWithAudio.first
+            val tracks = episodeWithAudio.second
+            val playbackAddress = episodeWithAudio.third
+            playArchive(episode, tracks, playbackAddress)
         }
     }
 
@@ -3680,7 +3722,7 @@ class DesktopBackend : UiActions {
      * the audio in the metadata of the item, and the hour of KEXP comes with
      * its songs.
      */
-    private suspend fun resolveArchiveEpisode(savedId: String): Pair<ArchiveEpisode, List<ArchiveTrack>>? {
+    private suspend fun resolveArchiveEpisode(savedId: String): Triple<ArchiveEpisode, List<ArchiveTrack>, String>? {
         val record = synchronized(dataLock) { archiveShows.firstOrNull { it.savedId == savedId } }
         val browseRow = _state.value.archiveEpisodes.firstOrNull { it.savedId == savedId }
         if (savedId.startsWith("internet-archive:")) {
@@ -3688,14 +3730,14 @@ class DesktopBackend : UiActions {
             val station = record?.station ?: browseRow?.station ?: "Internet Archive"
             val item = archiveIa.item(identifier, station)
             val episode = item.value
-            if (item.successful && episode != null) return Pair(episode, emptyList())
+            if (item.successful && episode != null) return Triple(episode, emptyList(), episode.audioUrl)
             return null
         }
         if (savedId.startsWith("kexp:hour-")) {
             val hourMs = savedId.removePrefix("kexp:hour-").toLongOrNull() ?: return null
             val hour = kexpArchive.hour(hourMs)
             val resolvedHour = hour.value
-            if (hour.successful && resolvedHour != null) return Pair(resolvedHour.episode, resolvedHour.tracks)
+            if (hour.successful && resolvedHour != null) return Triple(resolvedHour.episode, resolvedHour.tracks, resolvedHour.episode.audioUrl)
             return null
         }
         if (savedId.startsWith("wfmu:")) {
@@ -3711,7 +3753,26 @@ class DesktopBackend : UiActions {
             val playlist = wfmu.playlist(showId)
             val tracks: List<ArchiveTrack> =
                 if (playlist.successful) playlist.value?.tracks ?: emptyList() else emptyList()
-            return Pair(episode, tracks)
+            return Triple(episode, tracks, episode.audioUrl)
+        }
+        if (savedId.startsWith("koop:")) {
+            val base = record?.let { recordToEpisode(it) }
+                ?: browseRow?.let { rowToEpisode(it, it.audioUrl) }
+                ?: return null
+            val playbackAnswer = koopArchive.authorizedPlaybackUrl(base.audioUrl)
+            val playbackAddress = playbackAnswer.value
+            if (!playbackAnswer.successful || playbackAddress == null) return null
+            val audioStartMs = base.broadcastDateMs - base.offsetSeconds * 1000L
+            val tracksAnswer = koopArchive.tracks(base.id, audioStartMs)
+            val tracks = if (tracksAnswer.successful) tracksAnswer.value ?: emptyList() else emptyList()
+            return Triple(base, tracks, playbackAddress)
+        }
+        if (savedId.startsWith("wwoz:") || savedId.startsWith("kvrx:") || savedId.startsWith("the-current:")) {
+            val audioUrl = record?.audioUrl ?: browseRow?.audioUrl ?: return null
+            val base = record?.let { recordToEpisode(it) }
+                ?: browseRow?.let { rowToEpisode(it, audioUrl) }
+                ?: return null
+            return Triple(base, emptyList(), audioUrl)
         }
         return null
     }
@@ -3747,7 +3808,7 @@ class DesktopBackend : UiActions {
     }
 
     /** Starts the playback of one broadcast, at the place where it stopped. */
-    private fun playArchive(episode: ArchiveEpisode, tracks: List<ArchiveTrack>) {
+    private fun playArchive(episode: ArchiveEpisode, tracks: List<ArchiveTrack>, playbackAddress: String) {
         val record = rememberArchiveEpisode(episode)
         val resumeMs = record?.lastPositionMs ?: 0L
         stopHelpers()
@@ -3788,7 +3849,7 @@ class DesktopBackend : UiActions {
         }
         val startSeconds = if (resumeMs > 0L) resumeMs / 1000.0
         else episode.offsetSeconds.toDouble()
-        val started = vlc.play(episode.audioUrl, generation, settings.volume, settings.muted, startSeconds)
+        val started = vlc.play(playbackAddress, generation, settings.volume, settings.muted, startSeconds)
         if (!started) {
             update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "VLC could not play that broadcast")) }
         }
@@ -3917,7 +3978,7 @@ class DesktopBackend : UiActions {
             val item = archiveIa.item(pick.id, pick.station)
             val episode = item.value
             if (item.successful && episode != null) {
-                playArchive(episode, emptyList())
+                playArchive(episode, emptyList(), episode.audioUrl)
                 update { it.copy(archiveLoading = false) }
             } else {
                 update { it.copy(archiveLoading = false, archiveError = "That broadcast cannot be played.") }
