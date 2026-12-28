@@ -128,6 +128,59 @@ tasks.register("packagePortableZip", Zip) {
     }
 }
 
+// ---- Windows installer (.exe): Inno Setup 6 wrapping the bundled-VLC app image ----
+def innoSetupCompiler = providers.gradleProperty("innoSetupCompiler")
+        .orElse(providers.environmentVariable("INNO_SETUP_COMPILER"))
+        .orElse("")
+def windowsInstallerDir = layout.buildDirectory.dir("compose/binaries/main/exe")
+def windowsInstallerScript = project.file("packaging/windows/RadioDroid.iss")
+
+tasks.register("packageWindowsInstaller") {
+    dependsOn("addBundledVlcToImage")
+    onlyIf { isWindowsHost }
+    inputs.dir(appImageDir)
+    inputs.file(windowsInstallerScript)
+    inputs.file(project.file("icons/radiodroid.ico"))
+    inputs.file(project.rootProject.file("LICENCE"))
+    outputs.file(windowsInstallerDir.map { it.file("RadioDroid-1.0.4-windows-x64-setup.exe") })
+    doLast {
+        def candidates = []
+        def configured = innoSetupCompiler.get().trim()
+        if (!configured.isEmpty()) candidates.add(file(configured))
+        candidates.add(file("C:/Program Files (x86)/Inno Setup 6/ISCC.exe"))
+        candidates.add(file("C:/Program Files/Inno Setup 6/ISCC.exe"))
+        def localAppData = System.getenv("LOCALAPPDATA")
+        if (localAppData != null && !localAppData.trim().isEmpty()) {
+            candidates.add(new File(localAppData, "Programs/Inno Setup 6/ISCC.exe"))
+        }
+        def iscc = candidates.find { it.isFile() }
+        if (iscc == null) {
+            throw new GradleException(
+                    "Inno Setup 6 (ISCC.exe) was not found. Install Inno Setup 6 " +
+                    "(e.g. 'choco install innosetup') or pass -PinnoSetupCompiler=path\\to\\ISCC.exe"
+            )
+        }
+        def outDir = windowsInstallerDir.get().asFile
+        outDir.mkdirs()
+        def cmd = [
+                iscc.absolutePath,
+                "/DAppVersion=1.0.4",
+                "/DAppImageDir=${appImageDir.get().asFile.absolutePath}",
+                "/DIconFile=${project.file("icons/radiodroid.ico").absolutePath}",
+                "/DLicenseFile=${project.rootProject.file("LICENCE").absolutePath}",
+                "/DOutputDir=${outDir.absolutePath}",
+                "/DOutputBaseFilename=RadioDroid-1.0.4-windows-x64-setup",
+                windowsInstallerScript.absolutePath
+        ]
+        def proc = new ProcessBuilder(cmd).inheritIO().start()
+        int code = proc.waitFor()
+        if (code != 0) {
+            throw new GradleException("ISCC.exe failed with exit code ${code}")
+        }
+        logger.lifecycle("Built Windows installer: ${new File(outDir, "RadioDroid-1.0.4-windows-x64-setup.exe").absolutePath}")
+    }
+}
+
 // ---- macOS: .app + .dmg with bundled libVLC (VLC.app layout) ----
 def vlcMacSource = providers.gradleProperty("vlcMacSourceDir")
         .orElse(providers.environmentVariable("RADIODROID_VLC_MAC_DIR"))

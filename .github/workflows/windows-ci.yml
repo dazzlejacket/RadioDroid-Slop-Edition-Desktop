@@ -62,33 +62,69 @@ jobs:
         run: |
           .\gradlew.bat :core:test :composeApp:jvmTest -PexcludeLocalSecrets=true --no-daemon --console=plain
 
-      - name: Build Windows portable zip with bundled libVLC and Last.fm credentials
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') -and -not (Test-Path 'C:\Program Files\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') -and -not (Test-Path 'C:\Program Files\Inno Setup 6\ISCC.exe')) {
+            Write-Error 'Inno Setup 6 ISCC.exe not found after install'
+            exit 1
+          }
+
+      - name: Build Windows portable zip and setup installer (.exe)
         shell: pwsh
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
-          .\gradlew.bat :composeApp:packagePortableZip `
+          .\gradlew.bat :composeApp:packagePortableZip :composeApp:packageWindowsInstaller `
             -PexcludeLocalSecrets=true `
             -PrequireLastFmCredentials=$env:REQUIRE_LASTFM_CREDENTIALS `
             --no-daemon --console=plain
 
-      - name: Verify packaged Windows portable zip (--verify-bundle)
+      - name: Verify packaged Windows portable zip and setup installer (--verify-bundle)
         shell: pwsh
         run: |
+          $extra = @('--verify-bundle')
+          if ($env:REQUIRE_LASTFM_CREDENTIALS -eq 'true') { $extra += '--require-lastfm' }
+
+          # 1. Verify portable zip
           $zip = Get-Item 'composeApp\build\compose\binaries\main\RadioDroid-1.0.4-windows-x64-portable.zip'
           $stage = Join-Path $env:RUNNER_TEMP 'radiodroid-win-verify'
           Expand-Archive -Path $zip.FullName -DestinationPath $stage -Force
           $exe = Join-Path $stage 'RadioDroid\RadioDroid.exe'
           if (-not (Test-Path $exe)) { Write-Error 'RadioDroid.exe missing from zip'; exit 1 }
-          $extra = @('--verify-bundle')
-          if ($env:REQUIRE_LASTFM_CREDENTIALS -eq 'true') { $extra += '--require-lastfm' }
           $p = Start-Process -FilePath $exe -ArgumentList $extra -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Error "Self-test failed with exit code $($p.ExitCode)"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Error "Portable self-test failed with exit code $($p.ExitCode)"; exit 1 }
+
+          # 2. Verify installable setup .exe
+          $setup = Get-Item 'composeApp\build\compose\binaries\main\exe\RadioDroid-1.0.4-windows-x64-setup.exe'
+          $installDir = Join-Path $env:RUNNER_TEMP 'radiodroid-win-installed'
+          $inst = Start-Process -FilePath $setup.FullName `
+            -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$installDir") `
+            -Wait -PassThru
+          if ($inst.ExitCode -ne 0) { Write-Error "Installer failed with exit code $($inst.ExitCode)"; exit 1 }
+          $installedExe = Join-Path $installDir 'RadioDroid.exe'
+          if (-not (Test-Path $installedExe)) { Write-Error 'RadioDroid.exe missing from installed directory'; exit 1 }
+          if (-not (Test-Path (Join-Path $installDir 'vlc\libvlc.dll'))) { Write-Error 'Bundled libvlc.dll missing from installed directory'; exit 1 }
+          $p2 = Start-Process -FilePath $installedExe -ArgumentList $extra -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { Write-Error "Installed app self-test failed with exit code $($p2.ExitCode)"; exit 1 }
+          $unins = Join-Path $installDir 'unins000.exe'
+          if (Test-Path $unins) {
+            Start-Process -FilePath $unins -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait | Out-Null
+          }
+
           New-Item -ItemType Directory -Force -Path 'windows-artifacts' | Out-Null
           Copy-Item $zip.FullName 'windows-artifacts\' -Force
-          $h = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower()
-          "$h  $($zip.Name)" | Set-Content -Encoding ascii 'windows-artifacts\SHA256SUMS-windows.txt'
+          Copy-Item $setup.FullName 'windows-artifacts\' -Force
+          $hZip = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower()
+          $hSetup = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$hZip  $($zip.Name)"
+            "$hSetup  $($setup.Name)"
+          ) | Set-Content -Encoding ascii 'windows-artifacts\SHA256SUMS-windows.txt'
           Get-Content 'windows-artifacts\SHA256SUMS-windows.txt'
 
       - name: Upload Windows artifacts
