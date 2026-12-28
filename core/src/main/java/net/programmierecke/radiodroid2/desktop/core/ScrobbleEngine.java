@@ -126,9 +126,9 @@ public final class ScrobbleEngine {
     public ScrobbleEngine(OkHttpClient baseHttp, Listener listener) {
         this.listener = listener;
         this.apiHttp = baseHttp.newBuilder()
-                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
                 .build();
         this.lfmPolicy = new LfmScrobblePolicy(minimumSeconds);
         this.lbPolicy = new LfmScrobblePolicy(minimumSeconds);

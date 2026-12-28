@@ -38,6 +38,21 @@ public class ListenBrainzApiClient {
     private final String token;
     private final String baseUrl;
 
+    /** Result of validating a ListenBrainz user token. */
+    public static final class ValidationResult {
+        public final boolean valid;
+        @NotNull
+        public final String username;
+        @NotNull
+        public final String errorMessage;
+
+        public ValidationResult(boolean valid, @Nullable String username, @Nullable String errorMessage) {
+            this.valid = valid;
+            this.username = username == null ? "" : username.trim();
+            this.errorMessage = errorMessage == null ? "" : errorMessage.trim();
+        }
+    }
+
     public ListenBrainzApiClient(@NotNull OkHttpClient httpClient, @NotNull String token) {
         this(httpClient, token, DEFAULT_BASE);
     }
@@ -45,9 +60,25 @@ public class ListenBrainzApiClient {
     public ListenBrainzApiClient(@NotNull OkHttpClient httpClient, @NotNull String token,
                                  @NotNull String baseUrl) {
         this.httpClient = httpClient;
-        this.token = token == null ? "" : token.trim();
+        this.token = normalizeToken(token);
         String normalized = baseUrl == null ? DEFAULT_BASE : baseUrl.trim();
         this.baseUrl = normalized.endsWith("/") ? normalized : normalized + "/";
+    }
+
+    private static String normalizeToken(@Nullable String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.regionMatches(true, 0, "Token ", 0, 6)) {
+            return trimmed.substring(6).trim();
+        }
+        return trimmed;
+    }
+
+    private static String userAgent() {
+        String version = BuildConfig.VERSION_NAME;
+        return (version != null && !version.isEmpty()) ? "RadioDroid/" + version : "RadioDroid";
     }
 
     /**
@@ -122,28 +153,47 @@ public class ListenBrainzApiClient {
 
     /** Behind the scenes the endpoint uses the token of the user; this validates it. */
     public boolean validateToken() {
+        return validateTokenDetailed().valid;
+    }
+
+    /** Validates the user token and returns the resolved username or error reason. */
+    @NotNull
+    public ValidationResult validateTokenDetailed() {
         if (token.isEmpty()) {
-            return false;
+            return new ValidationResult(false, "", "Token is empty.");
         }
         HttpUrl url = HttpUrl.parse(baseUrl + "validate-token");
-        if (url == null || !"https".equalsIgnoreCase(url.scheme())
-                && !"http".equalsIgnoreCase(url.scheme())) {
-            return false;
+        if (url == null || (!"https".equalsIgnoreCase(url.scheme())
+                && !"http".equalsIgnoreCase(url.scheme()))) {
+            return new ValidationResult(false, "", "Invalid ListenBrainz API address.");
         }
         Request request = new Request.Builder().url(url)
                 .header("Authorization", "Token " + token)
                 .header("Accept", "application/json")
+                .header("User-Agent", userAgent())
                 .get().build();
         Response response = null;
         try {
             response = httpClient.newCall(request).execute();
             if (!response.isSuccessful() || response.body() == null) {
-                return false;
+                return new ValidationResult(false, "",
+                        "ListenBrainz returned HTTP " + response.code() + ".");
             }
             JSONObject answer = new JSONObject(response.peekBody(64 * 1024).string());
-            return answer.optBoolean("valid", false) && answer.optBoolean("user_name", true);
+            boolean valid = answer.optBoolean("valid", false);
+            String user = answer.optString("user_name", "");
+            if (valid) {
+                return new ValidationResult(true, user, "");
+            }
+            String message = answer.optString("message", "");
+            return new ValidationResult(false, "",
+                    message.isEmpty() ? "ListenBrainz rejected the token." : message);
         } catch (Exception failure) {
-            return false;
+            String detail = failure.getMessage();
+            return new ValidationResult(false, "",
+                    detail == null || detail.trim().isEmpty()
+                            ? "Could not reach ListenBrainz."
+                            : "Could not reach ListenBrainz: " + detail.trim());
         } finally {
             if (response != null) {
                 response.close();
@@ -161,6 +211,7 @@ public class ListenBrainzApiClient {
                 .header("Authorization", "Token " + token)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
+                .header("User-Agent", userAgent())
                 .post(RequestBody.create(payload.toString(),
                         MediaType.parse("application/json; charset=utf-8")))
                 .build();

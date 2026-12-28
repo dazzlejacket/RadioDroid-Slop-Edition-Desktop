@@ -247,34 +247,6 @@ private fun AppTopBar(state: UiState, actions: UiActions) {
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.weight(1f))
-                val status = state.statusMessage
-                if (!status.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                status,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "Dismiss message",
-                                modifier = Modifier.size(16.dp).clickable { actions.clearStatus() },
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
         }
@@ -861,6 +833,7 @@ private fun applyQualityFilterAndSort(
         "BITRATE_DESC" -> filtered.sortedWith(compareByDescending<StationUi> { it.bitrate }.thenBy { it.name.lowercase() })
         "BITRATE_ASC" -> filtered.sortedWith(compareBy<StationUi> { if (it.bitrate <= 0) Int.MAX_VALUE else it.bitrate }.thenBy { it.name.lowercase() })
         "CODEC" -> filtered.sortedWith(compareBy<StationUi> { normalizeCodecUi(it.codec).ifEmpty { "ZZZ" } }.thenByDescending { it.bitrate })
+        "NAME" -> filtered.sortedBy { it.name.lowercase() }
         else -> filtered
     }
 }
@@ -899,14 +872,14 @@ private fun QualityFilterSortBar(
         Spacer(Modifier.width(6.dp))
         Text("Sort:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         listOf(
-            "DEFAULT" to "Default",
             "BITRATE_DESC" to "Bitrate \u2193",
             "BITRATE_ASC" to "Bitrate \u2191",
-            "CODEC" to "Codec"
+            "CODEC" to "Codec",
+            "NAME" to "A\u2013Z"
         ).forEach { (key, label) ->
             FilterChip(
                 selected = sortMode == key,
-                onClick = { onSortChange(key) },
+                onClick = { onSortChange(if (sortMode == key) "DEFAULT" else key) },
                 label = { Text(label, style = MaterialTheme.typography.labelSmall) }
             )
         }

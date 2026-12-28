@@ -2226,23 +2226,28 @@ class DesktopBackend : UiActions {
         update { it.copy(auth = authUi()) }
         scope.launch {
             val base = DesktopBuildConfig.listenBrainzApiBaseOverride()
-            val valid = try {
+            val result = try {
                 withContext(Dispatchers.IO) {
-                    val client = if (base.isBlank()) ListenBrainzApiClient(http, token)
-                    else ListenBrainzApiClient(http, token, base)
-                    client.validateToken()
+                    val lbHttp = http.newBuilder()
+                        .connectTimeout(20, TimeUnit.SECONDS)
+                        .readTimeout(30, TimeUnit.SECONDS)
+                        .callTimeout(45, TimeUnit.SECONDS)
+                        .build()
+                    val client = if (base.isBlank()) ListenBrainzApiClient(lbHttp, token)
+                    else ListenBrainzApiClient(lbHttp, token, base)
+                    client.validateTokenDetailed()
                 }
-            } catch (_: Throwable) {
-                false
+            } catch (t: Throwable) {
+                ListenBrainzApiClient.ValidationResult(false, "", t.message ?: "Could not reach ListenBrainz.")
             }
             authBusy = false
-            if (!valid) {
-                iconNoteLb = "ListenBrainz rejected the token or was unreachable."
+            if (!result.valid) {
+                iconNoteLb = result.errorMessage.ifBlank { "ListenBrainz rejected the token or was unreachable." }
                 update { it.copy(auth = authUi()) }
                 return@launch
             }
-            val user = username.trim()
-            credentials = credentials.copy(listenBrainzToken = token, listenBrainzUsername = user)
+            val user = username.trim().ifBlank { result.username }
+            credentials = credentials.copy(listenBrainzToken = token.trim(), listenBrainzUsername = user)
             vault.save(credentials)
             settings.listenBrainzUsername = user
             settings.listenBrainzEnabled = true
