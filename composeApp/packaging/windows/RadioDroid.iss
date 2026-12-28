@@ -2,7 +2,7 @@
 ; Built via Gradle task :composeApp:packageWindowsInstaller
 
 #ifndef AppVersion
-  #define AppVersion "1.0.6"
+  #define AppVersion "1.0.7"
 #endif
 #ifndef AppImageDir
   #error AppImageDir must be defined
@@ -29,8 +29,8 @@ AppPublisher=RadioDroid contributors (GPL-3.0)
 DefaultDirName={autopf}\RadioDroid
 DefaultGroupName=RadioDroid
 AllowNoIcons=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64
+ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 SetupIconFile={#IconFile}

@@ -1,4 +1,4 @@
-## RadioDroid Desktop 1.0.6
+## RadioDroid Desktop 1.0.7
 
 ### Highlights
 - **ListenBrainz sign-in & scrobbling**: Increased HTTP timeouts for slow TLS handshakes, fixed token validation parsing, stripped any accidental `Token ` prefix, auto-filled the resolved username, and surfaced specific error messages.
@@ -9,7 +9,7 @@
   - Removed the redundant `Top categories` bulk-import button from Import Stations.
 
 ### Downloads
-- **Windows (x64)**: `RadioDroid-1.0.6-windows-x64-setup.exe` (installer) or `RadioDroid-1.0.6-windows-x64-portable.zip` (portable)
-- **macOS (Apple Silicon)**: `RadioDroid-1.0.6-macos-arm64.dmg`
-- **macOS (Intel)**: `RadioDroid-1.0.6-macos-x64.dmg`
+- **Windows (x64)**: `RadioDroid-1.0.7-windows-x64-setup.exe` (installer) or `RadioDroid-1.0.7-windows-x64-portable.zip` (portable)
+- **macOS (Apple Silicon)**: `RadioDroid-1.0.7-macos-arm64.dmg`
+- **macOS (Intel)**: `RadioDroid-1.0.7-macos-x64.dmg`
 - Checksums are included in `SHA256SUMS-*.txt`.

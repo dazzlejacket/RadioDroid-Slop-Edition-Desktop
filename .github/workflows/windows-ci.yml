@@ -91,7 +91,7 @@ jobs:
           if ($env:REQUIRE_LASTFM_CREDENTIALS -eq 'true') { $extra += '--require-lastfm' }
 
           # 1. Verify portable zip
-          $zip = Get-Item 'composeApp\build\compose\binaries\main\RadioDroid-1.0.6-windows-x64-portable.zip'
+          $zip = Get-Item 'composeApp\build\compose\binaries\main\RadioDroid-1.0.7-windows-x64-portable.zip'
           $stage = Join-Path $env:RUNNER_TEMP 'radiodroid-win-verify'
           Expand-Archive -Path $zip.FullName -DestinationPath $stage -Force
           $exe = Join-Path $stage 'RadioDroid\RadioDroid.exe'
@@ -100,7 +100,7 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "Portable self-test failed with exit code $($p.ExitCode)"; exit 1 }
 
           # 2. Verify installable setup .exe
-          $setup = Get-Item 'composeApp\build\compose\binaries\main\exe\RadioDroid-1.0.6-windows-x64-setup.exe'
+          $setup = Get-Item 'composeApp\build\compose\binaries\main\exe\RadioDroid-1.0.7-windows-x64-setup.exe'
           $installDir = Join-Path $env:RUNNER_TEMP 'radiodroid-win-installed'
           $inst = Start-Process -FilePath $setup.FullName `
             -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$installDir") `
