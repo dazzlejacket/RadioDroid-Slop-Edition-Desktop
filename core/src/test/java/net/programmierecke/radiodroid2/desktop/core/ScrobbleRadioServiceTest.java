@@ -35,7 +35,7 @@ class ScrobbleRadioServiceTest {
     @Test
     void bundlesAndMatchesScrobbleRadioCatalogueByExactStreamOrHomepage() throws Exception {
         ScrobbleRadioService service = new ScrobbleRadioService(new OkHttpClient());
-        assertEquals(119, service.connectorCount());
+        assertEquals(173, service.connectorCount());
 
         // Exact stream association, independent of the station name.
         DesktopStation byStream = station("Renamed Directory Entry",

@@ -244,5 +244,22 @@ class KexpPlaySynchronizerTest {
                 HttpUrl.get("https://master.letio.com/io/?gs=7000&idCDN=90&try=0&type=segments.m3u8"), "");
         assertNotNull(melodia);
         assertEquals("melodia", melodia.id);
+
+        DiscoveryRegistry.Entry paradiseRock = registry.find(
+                HttpUrl.get("https://stream.radioparadise.com/rock-flac"), "");
+        assertNotNull(paradiseRock);
+        assertEquals("radioparadise-rock", paradiseRock.id);
+        assertEquals("https://api.radioparadise.com/api/now_playing?chan=2",
+                paradiseRock.endpoint.toString());
+        String body = "{\"artist\":\"Radiohead\",\"title\":\"Everything in Its Right Place\","
+                + "\"album\":\"Kid A\",\"cover\":\"https://img.radioparadise.com/covers/lrg/12345.jpg\"}";
+        HttpUrl stream = HttpUrl.get("https://stream.radioparadise.com/rock-flac");
+        DiscoveryTrack paradiseTrack = DiscoveryParsers.parse(paradiseRock.kind, "application/json", body,
+                stream, paradiseRock.identity, System.currentTimeMillis(), paradiseRock.config);
+        assertNotNull(paradiseTrack);
+        assertEquals("Radiohead", paradiseTrack.artist);
+        assertEquals("Everything in Its Right Place", paradiseTrack.title);
+        assertEquals("Kid A", paradiseTrack.album);
+        assertEquals("https://img.radioparadise.com/covers/lrg/12345.jpg", paradiseTrack.artworkUrl);
     }
 }

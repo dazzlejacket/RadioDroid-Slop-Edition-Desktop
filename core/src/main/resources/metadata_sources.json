@@ -1108,7 +1108,11 @@
       "identity": "scrobbleradio-soma.eightiesunderground",
       "endpoint": "https://somafm.com/songs/u80s.json",
       "streams": [
-        "https://ice2.somafm.com/u80s-128-aac"
+        "https://ice2.somafm.com/u80s-128-aac",
+        "https://ice4.somafm.com/u80s-128-aac",
+        "https://ice5.somafm.com/u80s-128-aac",
+        "https://ice6.somafm.com/u80s-128-aac",
+        "https://ice2.somafm.com/u80s-64-aac"
       ],
       "config": {
         "artistPath": "songs.0.artist",
@@ -1126,7 +1130,11 @@
       "identity": "scrobbleradio-soma.folkfwd",
       "endpoint": "https://somafm.com/songs/folkfwd.json",
       "streams": [
-        "https://ice5.somafm.com/folkfwd-128-aac"
+        "https://ice5.somafm.com/folkfwd-128-aac",
+        "https://ice2.somafm.com/folkfwd-128-aac",
+        "https://ice4.somafm.com/folkfwd-128-aac",
+        "https://ice6.somafm.com/folkfwd-128-aac",
+        "https://ice2.somafm.com/folkfwd-64-aac"
       ],
       "config": {
         "artistPath": "songs.0.artist",
@@ -1144,7 +1152,11 @@
       "identity": "scrobbleradio-soma.groovesalad",
       "endpoint": "https://somafm.com/songs/groovesalad.json",
       "streams": [
-        "https://ice5.somafm.com/groovesalad-128-aac"
+        "https://ice5.somafm.com/groovesalad-128-aac",
+        "https://ice2.somafm.com/groovesalad-128-aac",
+        "https://ice4.somafm.com/groovesalad-128-aac",
+        "https://ice6.somafm.com/groovesalad-128-aac",
+        "https://ice2.somafm.com/groovesalad-64-aac"
       ],
       "config": {
         "artistPath": "songs.0.artist",
@@ -1162,7 +1174,11 @@
       "identity": "scrobbleradio-soma.indiepop",
       "endpoint": "https://somafm.com/songs/indiepop.json",
       "streams": [
-        "https://ice5.somafm.com/indiepop-128-aac"
+        "https://ice5.somafm.com/indiepop-128-aac",
+        "https://ice2.somafm.com/indiepop-128-aac",
+        "https://ice4.somafm.com/indiepop-128-aac",
+        "https://ice6.somafm.com/indiepop-128-aac",
+        "https://ice2.somafm.com/indiepop-64-aac"
       ],
       "config": {
         "artistPath": "songs.0.artist",
@@ -1180,7 +1196,11 @@
       "identity": "scrobbleradio-soma.sonicuniverse",
       "endpoint": "https://somafm.com/songs/sonicuniverse.json",
       "streams": [
-        "https://ice5.somafm.com/sonicuniverse-128-aac"
+        "https://ice5.somafm.com/sonicuniverse-128-aac",
+        "https://ice2.somafm.com/sonicuniverse-128-aac",
+        "https://ice4.somafm.com/sonicuniverse-128-aac",
+        "https://ice6.somafm.com/sonicuniverse-128-aac",
+        "https://ice2.somafm.com/sonicuniverse-64-aac"
       ],
       "config": {
         "artistPath": "songs.0.artist",
@@ -1198,7 +1218,11 @@
       "identity": "scrobbleradio-soma.spacestation",
       "endpoint": "https://somafm.com/songs/spacestation.json",
       "streams": [
-        "https://ice4.somafm.com/spacestation-128-aac"
+        "https://ice4.somafm.com/spacestation-128-aac",
+        "https://ice2.somafm.com/spacestation-128-aac",
+        "https://ice5.somafm.com/spacestation-128-aac",
+        "https://ice6.somafm.com/spacestation-128-aac",
+        "https://ice2.somafm.com/spacestation-64-aac"
       ],
       "config": {
         "artistPath": "songs.0.artist",
@@ -2407,6 +2431,1165 @@
       },
       "documentation": "https://github.com/jbwharris/scrobblerad.io/blob/main/js/stations/xcsb.js",
       "note": "Reusable spinitron provider connector adapted from ScrobbleRadio (MIT License, Copyright (c) 2025 James Harris)."
+    },
+    {
+      "id": "radioparadise-main-mix",
+      "kind": "json-path",
+      "identity": "radioparadise-main-mix",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=0",
+      "streams": [
+        "https://stream.radioparadise.com/flac",
+        "https://stream.radioparadise.com/aac-128",
+        "https://stream.radioparadise.com/aac-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Main Mix live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-mellow",
+      "kind": "json-path",
+      "identity": "radioparadise-mellow",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=1",
+      "streams": [
+        "https://stream.radioparadise.com/mellow-flac",
+        "https://stream.radioparadise.com/mellow-128",
+        "https://stream.radioparadise.com/mellow-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Mellow Mix live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-rock",
+      "kind": "json-path",
+      "identity": "radioparadise-rock",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=2",
+      "streams": [
+        "https://stream.radioparadise.com/rock-flac",
+        "https://stream.radioparadise.com/rock-128",
+        "https://stream.radioparadise.com/rock-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Rock Mix (RockIt!) live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-global",
+      "kind": "json-path",
+      "identity": "radioparadise-global",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=3",
+      "streams": [
+        "https://stream.radioparadise.com/global-flac",
+        "https://stream.radioparadise.com/global-128",
+        "https://stream.radioparadise.com/global-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Global Mix (The Globe) live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-beyond",
+      "kind": "json-path",
+      "identity": "radioparadise-beyond",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=5",
+      "streams": [
+        "https://stream.radioparadise.com/beyond-flac",
+        "https://stream.radioparadise.com/beyond-128",
+        "https://stream.radioparadise.com/beyond-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Beyond Mix live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-velvet",
+      "kind": "json-path",
+      "identity": "radioparadise-velvet",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=9",
+      "streams": [
+        "https://stream.radioparadise.com/velvet-flac",
+        "https://stream.radioparadise.com/velvet-128",
+        "https://stream.radioparadise.com/velvet-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Velvet Mix live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-parasoul",
+      "kind": "json-path",
+      "identity": "radioparadise-parasoul",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=13",
+      "streams": [
+        "https://stream.radioparadise.com/parasoul-flac",
+        "https://stream.radioparadise.com/parasoul-128",
+        "https://stream.radioparadise.com/parasoul-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise ParaSoul Mix live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-serenity",
+      "kind": "json-path",
+      "identity": "radioparadise-serenity",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=42",
+      "streams": [
+        "https://stream.radioparadise.com/serenity-flac"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise Serenity Mix live now-playing JSON endpoint."
+    },
+    {
+      "id": "radioparadise-kfat",
+      "kind": "json-path",
+      "identity": "radioparadise-kfat",
+      "endpoint": "https://api.radioparadise.com/api/now_playing?chan=945",
+      "streams": [
+        "https://stream.radioparadise.com/kfat-flac",
+        "https://stream.radioparadise.com/kfat-128",
+        "https://stream.radioparadise.com/kfat-64"
+      ],
+      "config": {
+        "artistPath": "artist",
+        "titlePath": "title",
+        "albumPath": "album",
+        "artworkPath": "cover"
+      },
+      "documentation": "https://api.radioparadise.com/api/now_playing",
+      "note": "Official Radio Paradise KFAT live now-playing JSON endpoint."
+    },
+    {
+      "id": "somafm-7soul",
+      "kind": "json-path",
+      "identity": "somafm-7soul",
+      "endpoint": "https://somafm.com/songs/7soul.json",
+      "streams": [
+        "https://ice2.somafm.com/7soul-128-aac",
+        "https://ice4.somafm.com/7soul-128-aac",
+        "https://ice5.somafm.com/7soul-128-aac",
+        "https://ice6.somafm.com/7soul-128-aac",
+        "https://ice2.somafm.com/7soul-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-beatblender",
+      "kind": "json-path",
+      "identity": "somafm-beatblender",
+      "endpoint": "https://somafm.com/songs/beatblender.json",
+      "streams": [
+        "https://ice2.somafm.com/beatblender-128-aac",
+        "https://ice4.somafm.com/beatblender-128-aac",
+        "https://ice5.somafm.com/beatblender-128-aac",
+        "https://ice6.somafm.com/beatblender-128-aac",
+        "https://ice2.somafm.com/beatblender-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-bootliquor",
+      "kind": "json-path",
+      "identity": "somafm-bootliquor",
+      "endpoint": "https://somafm.com/songs/bootliquor.json",
+      "streams": [
+        "https://ice2.somafm.com/bootliquor-128-aac",
+        "https://ice4.somafm.com/bootliquor-128-aac",
+        "https://ice5.somafm.com/bootliquor-128-aac",
+        "https://ice6.somafm.com/bootliquor-128-aac",
+        "https://ice2.somafm.com/bootliquor-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-bossa",
+      "kind": "json-path",
+      "identity": "somafm-bossa",
+      "endpoint": "https://somafm.com/songs/bossa.json",
+      "streams": [
+        "https://ice2.somafm.com/bossa-128-aac",
+        "https://ice4.somafm.com/bossa-128-aac",
+        "https://ice5.somafm.com/bossa-128-aac",
+        "https://ice6.somafm.com/bossa-128-aac",
+        "https://ice2.somafm.com/bossa-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-brfm",
+      "kind": "json-path",
+      "identity": "somafm-brfm",
+      "endpoint": "https://somafm.com/songs/brfm.json",
+      "streams": [
+        "https://ice2.somafm.com/brfm-128-aac",
+        "https://ice4.somafm.com/brfm-128-aac",
+        "https://ice5.somafm.com/brfm-128-aac",
+        "https://ice6.somafm.com/brfm-128-aac",
+        "https://ice2.somafm.com/brfm-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-chillits",
+      "kind": "json-path",
+      "identity": "somafm-chillits",
+      "endpoint": "https://somafm.com/songs/chillits.json",
+      "streams": [
+        "https://ice2.somafm.com/chillits-128-aac",
+        "https://ice4.somafm.com/chillits-128-aac",
+        "https://ice5.somafm.com/chillits-128-aac",
+        "https://ice6.somafm.com/chillits-128-aac",
+        "https://ice2.somafm.com/chillits-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-christmas",
+      "kind": "json-path",
+      "identity": "somafm-christmas",
+      "endpoint": "https://somafm.com/songs/christmas.json",
+      "streams": [
+        "https://ice2.somafm.com/christmas-128-aac",
+        "https://ice4.somafm.com/christmas-128-aac",
+        "https://ice5.somafm.com/christmas-128-aac",
+        "https://ice6.somafm.com/christmas-128-aac",
+        "https://ice2.somafm.com/christmas-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-cliqhop",
+      "kind": "json-path",
+      "identity": "somafm-cliqhop",
+      "endpoint": "https://somafm.com/songs/cliqhop.json",
+      "streams": [
+        "https://ice2.somafm.com/cliqhop-128-aac",
+        "https://ice4.somafm.com/cliqhop-128-aac",
+        "https://ice5.somafm.com/cliqhop-128-aac",
+        "https://ice6.somafm.com/cliqhop-128-aac",
+        "https://ice2.somafm.com/cliqhop-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-covers",
+      "kind": "json-path",
+      "identity": "somafm-covers",
+      "endpoint": "https://somafm.com/songs/covers.json",
+      "streams": [
+        "https://ice2.somafm.com/covers-128-aac",
+        "https://ice4.somafm.com/covers-128-aac",
+        "https://ice5.somafm.com/covers-128-aac",
+        "https://ice6.somafm.com/covers-128-aac",
+        "https://ice2.somafm.com/covers-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-darkzone",
+      "kind": "json-path",
+      "identity": "somafm-darkzone",
+      "endpoint": "https://somafm.com/songs/darkzone.json",
+      "streams": [
+        "https://ice2.somafm.com/darkzone-128-aac",
+        "https://ice4.somafm.com/darkzone-128-aac",
+        "https://ice5.somafm.com/darkzone-128-aac",
+        "https://ice6.somafm.com/darkzone-128-aac",
+        "https://ice2.somafm.com/darkzone-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-deepspaceone",
+      "kind": "json-path",
+      "identity": "somafm-deepspaceone",
+      "endpoint": "https://somafm.com/songs/deepspaceone.json",
+      "streams": [
+        "https://ice2.somafm.com/deepspaceone-128-aac",
+        "https://ice4.somafm.com/deepspaceone-128-aac",
+        "https://ice5.somafm.com/deepspaceone-128-aac",
+        "https://ice6.somafm.com/deepspaceone-128-aac",
+        "https://ice2.somafm.com/deepspaceone-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-defcon",
+      "kind": "json-path",
+      "identity": "somafm-defcon",
+      "endpoint": "https://somafm.com/songs/defcon.json",
+      "streams": [
+        "https://ice2.somafm.com/defcon-128-aac",
+        "https://ice4.somafm.com/defcon-128-aac",
+        "https://ice5.somafm.com/defcon-128-aac",
+        "https://ice6.somafm.com/defcon-128-aac",
+        "https://ice2.somafm.com/defcon-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-deptstore",
+      "kind": "json-path",
+      "identity": "somafm-deptstore",
+      "endpoint": "https://somafm.com/songs/deptstore.json",
+      "streams": [
+        "https://ice2.somafm.com/deptstore-128-aac",
+        "https://ice4.somafm.com/deptstore-128-aac",
+        "https://ice5.somafm.com/deptstore-128-aac",
+        "https://ice6.somafm.com/deptstore-128-aac",
+        "https://ice2.somafm.com/deptstore-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-digitalis",
+      "kind": "json-path",
+      "identity": "somafm-digitalis",
+      "endpoint": "https://somafm.com/songs/digitalis.json",
+      "streams": [
+        "https://ice2.somafm.com/digitalis-128-aac",
+        "https://ice4.somafm.com/digitalis-128-aac",
+        "https://ice5.somafm.com/digitalis-128-aac",
+        "https://ice6.somafm.com/digitalis-128-aac",
+        "https://ice2.somafm.com/digitalis-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-doomed",
+      "kind": "json-path",
+      "identity": "somafm-doomed",
+      "endpoint": "https://somafm.com/songs/doomed.json",
+      "streams": [
+        "https://ice2.somafm.com/doomed-128-aac",
+        "https://ice4.somafm.com/doomed-128-aac",
+        "https://ice5.somafm.com/doomed-128-aac",
+        "https://ice6.somafm.com/doomed-128-aac",
+        "https://ice2.somafm.com/doomed-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-dronezone",
+      "kind": "json-path",
+      "identity": "somafm-dronezone",
+      "endpoint": "https://somafm.com/songs/dronezone.json",
+      "streams": [
+        "https://ice2.somafm.com/dronezone-128-aac",
+        "https://ice4.somafm.com/dronezone-128-aac",
+        "https://ice5.somafm.com/dronezone-128-aac",
+        "https://ice6.somafm.com/dronezone-128-aac",
+        "https://ice2.somafm.com/dronezone-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-dubstep",
+      "kind": "json-path",
+      "identity": "somafm-dubstep",
+      "endpoint": "https://somafm.com/songs/dubstep.json",
+      "streams": [
+        "https://ice2.somafm.com/dubstep-128-aac",
+        "https://ice4.somafm.com/dubstep-128-aac",
+        "https://ice5.somafm.com/dubstep-128-aac",
+        "https://ice6.somafm.com/dubstep-128-aac",
+        "https://ice2.somafm.com/dubstep-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-dz2",
+      "kind": "json-path",
+      "identity": "somafm-dz2",
+      "endpoint": "https://somafm.com/songs/dz2.json",
+      "streams": [
+        "https://ice2.somafm.com/dz2-128-aac",
+        "https://ice4.somafm.com/dz2-128-aac",
+        "https://ice5.somafm.com/dz2-128-aac",
+        "https://ice6.somafm.com/dz2-128-aac",
+        "https://ice2.somafm.com/dz2-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-fluid",
+      "kind": "json-path",
+      "identity": "somafm-fluid",
+      "endpoint": "https://somafm.com/songs/fluid.json",
+      "streams": [
+        "https://ice2.somafm.com/fluid-128-aac",
+        "https://ice4.somafm.com/fluid-128-aac",
+        "https://ice5.somafm.com/fluid-128-aac",
+        "https://ice6.somafm.com/fluid-128-aac",
+        "https://ice2.somafm.com/fluid-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-groovesalad2",
+      "kind": "json-path",
+      "identity": "somafm-groovesalad2",
+      "endpoint": "https://somafm.com/songs/groovesalad2.json",
+      "streams": [
+        "https://ice2.somafm.com/groovesalad2-128-aac",
+        "https://ice4.somafm.com/groovesalad2-128-aac",
+        "https://ice5.somafm.com/groovesalad2-128-aac",
+        "https://ice6.somafm.com/groovesalad2-128-aac",
+        "https://ice2.somafm.com/groovesalad2-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-gsclassic",
+      "kind": "json-path",
+      "identity": "somafm-gsclassic",
+      "endpoint": "https://somafm.com/songs/gsclassic.json",
+      "streams": [
+        "https://ice2.somafm.com/gsclassic-128-aac",
+        "https://ice4.somafm.com/gsclassic-128-aac",
+        "https://ice5.somafm.com/gsclassic-128-aac",
+        "https://ice6.somafm.com/gsclassic-128-aac",
+        "https://ice2.somafm.com/gsclassic-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-illstreet",
+      "kind": "json-path",
+      "identity": "somafm-illstreet",
+      "endpoint": "https://somafm.com/songs/illstreet.json",
+      "streams": [
+        "https://ice2.somafm.com/illstreet-128-aac",
+        "https://ice4.somafm.com/illstreet-128-aac",
+        "https://ice5.somafm.com/illstreet-128-aac",
+        "https://ice6.somafm.com/illstreet-128-aac",
+        "https://ice2.somafm.com/illstreet-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-insound",
+      "kind": "json-path",
+      "identity": "somafm-insound",
+      "endpoint": "https://somafm.com/songs/insound.json",
+      "streams": [
+        "https://ice2.somafm.com/insound-128-aac",
+        "https://ice4.somafm.com/insound-128-aac",
+        "https://ice5.somafm.com/insound-128-aac",
+        "https://ice6.somafm.com/insound-128-aac",
+        "https://ice2.somafm.com/insound-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-jollysoul",
+      "kind": "json-path",
+      "identity": "somafm-jollysoul",
+      "endpoint": "https://somafm.com/songs/jollysoul.json",
+      "streams": [
+        "https://ice2.somafm.com/jollysoul-128-aac",
+        "https://ice4.somafm.com/jollysoul-128-aac",
+        "https://ice5.somafm.com/jollysoul-128-aac",
+        "https://ice6.somafm.com/jollysoul-128-aac",
+        "https://ice2.somafm.com/jollysoul-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-live",
+      "kind": "json-path",
+      "identity": "somafm-live",
+      "endpoint": "https://somafm.com/songs/live.json",
+      "streams": [
+        "https://ice2.somafm.com/live-128-aac",
+        "https://ice4.somafm.com/live-128-aac",
+        "https://ice5.somafm.com/live-128-aac",
+        "https://ice6.somafm.com/live-128-aac",
+        "https://ice2.somafm.com/live-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-lush",
+      "kind": "json-path",
+      "identity": "somafm-lush",
+      "endpoint": "https://somafm.com/songs/lush.json",
+      "streams": [
+        "https://ice2.somafm.com/lush-128-aac",
+        "https://ice4.somafm.com/lush-128-aac",
+        "https://ice5.somafm.com/lush-128-aac",
+        "https://ice6.somafm.com/lush-128-aac",
+        "https://ice2.somafm.com/lush-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-metal",
+      "kind": "json-path",
+      "identity": "somafm-metal",
+      "endpoint": "https://somafm.com/songs/metal.json",
+      "streams": [
+        "https://ice2.somafm.com/metal-128-aac",
+        "https://ice4.somafm.com/metal-128-aac",
+        "https://ice5.somafm.com/metal-128-aac",
+        "https://ice6.somafm.com/metal-128-aac",
+        "https://ice2.somafm.com/metal-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-missioncontrol",
+      "kind": "json-path",
+      "identity": "somafm-missioncontrol",
+      "endpoint": "https://somafm.com/songs/missioncontrol.json",
+      "streams": [
+        "https://ice2.somafm.com/missioncontrol-128-aac",
+        "https://ice4.somafm.com/missioncontrol-128-aac",
+        "https://ice5.somafm.com/missioncontrol-128-aac",
+        "https://ice6.somafm.com/missioncontrol-128-aac",
+        "https://ice2.somafm.com/missioncontrol-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-n5md",
+      "kind": "json-path",
+      "identity": "somafm-n5md",
+      "endpoint": "https://somafm.com/songs/n5md.json",
+      "streams": [
+        "https://ice2.somafm.com/n5md-128-aac",
+        "https://ice4.somafm.com/n5md-128-aac",
+        "https://ice5.somafm.com/n5md-128-aac",
+        "https://ice6.somafm.com/n5md-128-aac",
+        "https://ice2.somafm.com/n5md-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-poptron",
+      "kind": "json-path",
+      "identity": "somafm-poptron",
+      "endpoint": "https://somafm.com/songs/poptron.json",
+      "streams": [
+        "https://ice2.somafm.com/poptron-128-aac",
+        "https://ice4.somafm.com/poptron-128-aac",
+        "https://ice5.somafm.com/poptron-128-aac",
+        "https://ice6.somafm.com/poptron-128-aac",
+        "https://ice2.somafm.com/poptron-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-reggae",
+      "kind": "json-path",
+      "identity": "somafm-reggae",
+      "endpoint": "https://somafm.com/songs/reggae.json",
+      "streams": [
+        "https://ice2.somafm.com/reggae-128-aac",
+        "https://ice4.somafm.com/reggae-128-aac",
+        "https://ice5.somafm.com/reggae-128-aac",
+        "https://ice6.somafm.com/reggae-128-aac",
+        "https://ice2.somafm.com/reggae-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-scanner",
+      "kind": "json-path",
+      "identity": "somafm-scanner",
+      "endpoint": "https://somafm.com/songs/scanner.json",
+      "streams": [
+        "https://ice2.somafm.com/scanner-128-aac",
+        "https://ice4.somafm.com/scanner-128-aac",
+        "https://ice5.somafm.com/scanner-128-aac",
+        "https://ice6.somafm.com/scanner-128-aac",
+        "https://ice2.somafm.com/scanner-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-secretagent",
+      "kind": "json-path",
+      "identity": "somafm-secretagent",
+      "endpoint": "https://somafm.com/songs/secretagent.json",
+      "streams": [
+        "https://ice2.somafm.com/secretagent-128-aac",
+        "https://ice4.somafm.com/secretagent-128-aac",
+        "https://ice5.somafm.com/secretagent-128-aac",
+        "https://ice6.somafm.com/secretagent-128-aac",
+        "https://ice2.somafm.com/secretagent-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-seventies",
+      "kind": "json-path",
+      "identity": "somafm-seventies",
+      "endpoint": "https://somafm.com/songs/seventies.json",
+      "streams": [
+        "https://ice2.somafm.com/seventies-128-aac",
+        "https://ice4.somafm.com/seventies-128-aac",
+        "https://ice5.somafm.com/seventies-128-aac",
+        "https://ice6.somafm.com/seventies-128-aac",
+        "https://ice2.somafm.com/seventies-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-sf1033",
+      "kind": "json-path",
+      "identity": "somafm-sf1033",
+      "endpoint": "https://somafm.com/songs/sf1033.json",
+      "streams": [
+        "https://ice2.somafm.com/sf1033-128-aac",
+        "https://ice4.somafm.com/sf1033-128-aac",
+        "https://ice5.somafm.com/sf1033-128-aac",
+        "https://ice6.somafm.com/sf1033-128-aac",
+        "https://ice2.somafm.com/sf1033-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-sfinsf",
+      "kind": "json-path",
+      "identity": "somafm-sfinsf",
+      "endpoint": "https://somafm.com/songs/sfinsf.json",
+      "streams": [
+        "https://ice2.somafm.com/sfinsf-128-aac",
+        "https://ice4.somafm.com/sfinsf-128-aac",
+        "https://ice5.somafm.com/sfinsf-128-aac",
+        "https://ice6.somafm.com/sfinsf-128-aac",
+        "https://ice2.somafm.com/sfinsf-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-specials",
+      "kind": "json-path",
+      "identity": "somafm-specials",
+      "endpoint": "https://somafm.com/songs/specials.json",
+      "streams": [
+        "https://ice2.somafm.com/specials-128-aac",
+        "https://ice4.somafm.com/specials-128-aac",
+        "https://ice5.somafm.com/specials-128-aac",
+        "https://ice6.somafm.com/specials-128-aac",
+        "https://ice2.somafm.com/specials-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-suburbsofgoa",
+      "kind": "json-path",
+      "identity": "somafm-suburbsofgoa",
+      "endpoint": "https://somafm.com/songs/suburbsofgoa.json",
+      "streams": [
+        "https://ice2.somafm.com/suburbsofgoa-128-aac",
+        "https://ice4.somafm.com/suburbsofgoa-128-aac",
+        "https://ice5.somafm.com/suburbsofgoa-128-aac",
+        "https://ice6.somafm.com/suburbsofgoa-128-aac",
+        "https://ice2.somafm.com/suburbsofgoa-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-synphaera",
+      "kind": "json-path",
+      "identity": "somafm-synphaera",
+      "endpoint": "https://somafm.com/songs/synphaera.json",
+      "streams": [
+        "https://ice2.somafm.com/synphaera-128-aac",
+        "https://ice4.somafm.com/synphaera-128-aac",
+        "https://ice5.somafm.com/synphaera-128-aac",
+        "https://ice6.somafm.com/synphaera-128-aac",
+        "https://ice2.somafm.com/synphaera-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-thetrip",
+      "kind": "json-path",
+      "identity": "somafm-thetrip",
+      "endpoint": "https://somafm.com/songs/thetrip.json",
+      "streams": [
+        "https://ice2.somafm.com/thetrip-128-aac",
+        "https://ice4.somafm.com/thetrip-128-aac",
+        "https://ice5.somafm.com/thetrip-128-aac",
+        "https://ice6.somafm.com/thetrip-128-aac",
+        "https://ice2.somafm.com/thetrip-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-thistle",
+      "kind": "json-path",
+      "identity": "somafm-thistle",
+      "endpoint": "https://somafm.com/songs/thistle.json",
+      "streams": [
+        "https://ice2.somafm.com/thistle-128-aac",
+        "https://ice4.somafm.com/thistle-128-aac",
+        "https://ice5.somafm.com/thistle-128-aac",
+        "https://ice6.somafm.com/thistle-128-aac",
+        "https://ice2.somafm.com/thistle-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-tikitime",
+      "kind": "json-path",
+      "identity": "somafm-tikitime",
+      "endpoint": "https://somafm.com/songs/tikitime.json",
+      "streams": [
+        "https://ice2.somafm.com/tikitime-128-aac",
+        "https://ice4.somafm.com/tikitime-128-aac",
+        "https://ice5.somafm.com/tikitime-128-aac",
+        "https://ice6.somafm.com/tikitime-128-aac",
+        "https://ice2.somafm.com/tikitime-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-vaporwaves",
+      "kind": "json-path",
+      "identity": "somafm-vaporwaves",
+      "endpoint": "https://somafm.com/songs/vaporwaves.json",
+      "streams": [
+        "https://ice2.somafm.com/vaporwaves-128-aac",
+        "https://ice4.somafm.com/vaporwaves-128-aac",
+        "https://ice5.somafm.com/vaporwaves-128-aac",
+        "https://ice6.somafm.com/vaporwaves-128-aac",
+        "https://ice2.somafm.com/vaporwaves-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-xmasinfrisko",
+      "kind": "json-path",
+      "identity": "somafm-xmasinfrisko",
+      "endpoint": "https://somafm.com/songs/xmasinfrisko.json",
+      "streams": [
+        "https://ice2.somafm.com/xmasinfrisko-128-aac",
+        "https://ice4.somafm.com/xmasinfrisko-128-aac",
+        "https://ice5.somafm.com/xmasinfrisko-128-aac",
+        "https://ice6.somafm.com/xmasinfrisko-128-aac",
+        "https://ice2.somafm.com/xmasinfrisko-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
+    },
+    {
+      "id": "somafm-xmasrocks",
+      "kind": "json-path",
+      "identity": "somafm-xmasrocks",
+      "endpoint": "https://somafm.com/songs/xmasrocks.json",
+      "streams": [
+        "https://ice2.somafm.com/xmasrocks-128-aac",
+        "https://ice4.somafm.com/xmasrocks-128-aac",
+        "https://ice5.somafm.com/xmasrocks-128-aac",
+        "https://ice6.somafm.com/xmasrocks-128-aac",
+        "https://ice2.somafm.com/xmasrocks-64-aac"
+      ],
+      "config": {
+        "artistPath": "songs.0.artist",
+        "titlePath": "songs.0.title",
+        "albumPath": "songs.0.album",
+        "timestampPath": "songs.0.date",
+        "timezone": "America/Los_Angeles"
+      },
+      "documentation": "https://somafm.com/support/api/",
+      "note": "Official SomaFM channel song history JSON endpoint."
     }
   ]
 }
