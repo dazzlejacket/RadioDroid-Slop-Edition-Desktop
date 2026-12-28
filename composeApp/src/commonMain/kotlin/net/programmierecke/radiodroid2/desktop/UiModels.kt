@@ -135,7 +135,9 @@ data class SettingsUi(
     val equalizerLevels: String = "",
     val equalizerPreamp: Int = 0,
     val lyricsEnabled: Boolean = false,
-    val minimumListeningSeconds: Int = 30
+    val minimumListeningSeconds: Int = 30,
+    /** What the window close button does: ask, minimize or quit. */
+    val closeAction: String = "ask"
 )
 
 data class AuthUi(

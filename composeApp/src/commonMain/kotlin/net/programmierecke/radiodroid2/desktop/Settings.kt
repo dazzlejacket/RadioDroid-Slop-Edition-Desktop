@@ -644,6 +644,30 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                     checked = settings.darkTheme,
                     onCheckedChange = { actions.updateSettings(settings.copy(darkTheme = it)) }
                 )
+                Spacer(Modifier.height(8.dp))
+                Text("When the window close button is pressed", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Choose whether closing the main window asks every time, keeps RadioDroid in the tray, or quits it completely.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    listOf(
+                        "ask" to "Ask every time",
+                        "minimize" to "Keep in tray",
+                        "quit" to "Quit completely"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = settings.closeAction == key,
+                            onClick = { actions.updateSettings(settings.copy(closeAction = key)) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
             }
         }
 

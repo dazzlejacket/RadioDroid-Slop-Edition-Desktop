@@ -1,7 +1,20 @@
 package net.programmierecke.radiodroid2.desktop
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -10,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -68,6 +82,9 @@ fun main(args: Array<String>) {
     }
     val state by backend.state.collectAsState()
     var mainVisible by remember { mutableStateOf(true) }
+    var closeDialogOpen by remember { mutableStateOf(false) }
+    var closeDialogRemember by remember { mutableStateOf(false) }
+    var closeDialogChoice by remember { mutableStateOf("minimize") }
     val traySupported = try { java.awt.SystemTray.isSupported() } catch (_: Throwable) { false }
     val fallbackIcon = rememberVectorPainter(Icons.Filled.Radio)
     val icon = remember {
@@ -78,6 +95,18 @@ fun main(args: Array<String>) {
     fun quit() {
         backend.shutdown()
         exitApplication()
+    }
+
+    fun requestMainWindowClose() {
+        when (state.settings.closeAction) {
+            "minimize" -> if (traySupported) mainVisible = false else quit()
+            "quit" -> quit()
+            else -> {
+                closeDialogChoice = if (traySupported) "minimize" else "quit"
+                closeDialogRemember = false
+                closeDialogOpen = true
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -129,13 +158,7 @@ fun main(args: Array<String>) {
     }
 
     Window(
-        onCloseRequest = {
-            if (traySupported) {
-                mainVisible = false
-            } else {
-                quit()
-            }
-        },
+        onCloseRequest = { requestMainWindowClose() },
         state = rememberWindowState(width = 1280.dp, height = 820.dp),
         visible = mainVisible,
         title = "RadioDroid Desktop",
@@ -201,6 +224,67 @@ fun main(args: Array<String>) {
             }
         }
         RadioDroidApp(state, backend)
+
+        if (closeDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { closeDialogOpen = false },
+                title = { Text("Close RadioDroid?") },
+                text = {
+                    Column {
+                        Text(
+                            "RadioDroid can keep playing in the system tray or shut down completely.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = closeDialogChoice == "minimize",
+                                enabled = traySupported,
+                                onClick = { closeDialogChoice = "minimize" }
+                            )
+                            Text("Keep playing in the tray")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = closeDialogChoice == "quit",
+                                onClick = { closeDialogChoice = "quit" }
+                            )
+                            Text("Quit completely")
+                        }
+                        if (!traySupported) {
+                            Text(
+                                "The system tray is not available on this desktop, so minimizing is not offered.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = closeDialogRemember,
+                                onCheckedChange = { closeDialogRemember = it }
+                            )
+                            Text("Remember my choice")
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        if (closeDialogRemember) backend.setCloseAction(closeDialogChoice)
+                        closeDialogOpen = false
+                        if (closeDialogChoice == "minimize" && traySupported) {
+                            mainVisible = false
+                        } else {
+                            quit()
+                        }
+                    }) {
+                        Text(if (closeDialogChoice == "minimize" && traySupported) "Keep playing" else "Quit")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { closeDialogOpen = false }) { Text("Cancel") }
+                }
+            )
+        }
     }
 
     if (state.miniPlayerOpen) {

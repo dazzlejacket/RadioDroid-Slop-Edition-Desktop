@@ -32,12 +32,14 @@ class AppStoreTest {
         settings.lastFmEnabled = true;
         settings.minimumListeningSeconds = 45;
         settings.volume = 63;
+        settings.closeAction = "minimize";
         store.saveSettings(settings);
         DesktopSettings loaded = store.loadSettings();
         assertFalse(loaded.darkTheme);
         assertTrue(loaded.lastFmEnabled);
         assertEquals(45, loaded.minimumListeningSeconds);
         assertEquals(63, loaded.volume);
+        assertEquals("minimize", loaded.closeAction);
 
         DesktopStation station = DesktopStation.fromJson(new JSONObject()
                 .put("stationuuid", "uuid-1")
@@ -84,9 +86,12 @@ class AppStoreTest {
     void settingsFromJsonClampInvalidValues() {
         DesktopSettings s = DesktopSettings.fromJson(new JSONObject()
                 .put("volume", 500)
-                .put("minimumListeningSeconds", 0));
+                .put("minimumListeningSeconds", 0)
+                .put("closeAction", "explode"));
         assertEquals(100, s.volume);
         assertEquals(1, s.minimumListeningSeconds);
+        assertEquals("ask", s.closeAction, "an unknown close action falls back to asking");
+        assertEquals("quit", DesktopSettings.fromJson(new JSONObject().put("closeAction", "quit")).closeAction);
     }
 
     @Test

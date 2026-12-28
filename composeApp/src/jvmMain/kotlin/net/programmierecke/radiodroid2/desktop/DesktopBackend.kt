@@ -2041,6 +2041,19 @@ class DesktopBackend : UiActions {
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
     }
 
+    /** Persists how the window close button behaves: ask, minimize or quit. */
+    fun setCloseAction(action: String) {
+        val normalized = normalizeCloseAction(action)
+        if (settings.closeAction == normalized) return
+        settings.closeAction = normalized
+        update { it.copy(settings = settingsUi()) }
+        scope.launch(Dispatchers.IO) { store.saveSettings(settings) }
+    }
+
+    private fun normalizeCloseAction(action: String): String {
+        return if (action == "minimize" || action == "quit") action else "ask"
+    }
+
     override fun updateSettings(settingsUi: SettingsUi) {
         val s = settings
         val discoveryChanged = s.scrobbleRadioEnabled != settingsUi.scrobbleRadioEnabled
@@ -2063,6 +2076,7 @@ class DesktopBackend : UiActions {
         s.equalizerPreamp = settingsUi.equalizerPreamp.coerceIn(-1500, 1500)
         s.lyricsEnabled = settingsUi.lyricsEnabled
         s.minimumListeningSeconds = settingsUi.minimumListeningSeconds.coerceIn(1, 3600)
+        s.closeAction = normalizeCloseAction(settingsUi.closeAction)
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
         reconfigureScrobble()
         vlc.setEqualizerSignal(
@@ -5184,7 +5198,8 @@ class DesktopBackend : UiActions {
         equalizerLevels = settings.equalizerLevels,
         equalizerPreamp = settings.equalizerPreamp,
         lyricsEnabled = settings.lyricsEnabled,
-        minimumListeningSeconds = settings.minimumListeningSeconds
+        minimumListeningSeconds = settings.minimumListeningSeconds,
+        closeAction = settings.closeAction
     )
 
     private fun authUi(): AuthUi = AuthUi(

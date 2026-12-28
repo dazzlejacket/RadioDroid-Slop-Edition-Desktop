@@ -43,6 +43,8 @@ public final class DesktopSettings {
     public String listenBrainzUsername = "";
     public int volume = 80;
     public boolean muted = false;
+    /** What the window close button does: ask, minimize or quit. */
+    public String closeAction = "ask";
 
     public JSONObject toJson() {
         return new JSONObject()
@@ -69,7 +71,8 @@ public final class DesktopSettings {
                 .put("lastFmUsername", lastFmUsername == null ? "" : lastFmUsername)
                 .put("listenBrainzUsername", listenBrainzUsername == null ? "" : listenBrainzUsername)
                 .put("volume", Math.max(0, Math.min(100, volume)))
-                .put("muted", muted);
+                .put("muted", muted)
+                .put("closeAction", normalizeCloseAction(closeAction));
     }
 
     public static DesktopSettings fromJson(JSONObject o) {
@@ -100,6 +103,12 @@ public final class DesktopSettings {
         s.listenBrainzUsername = o.optString("listenBrainzUsername", "");
         s.volume = Math.max(0, Math.min(100, o.optInt("volume", 80)));
         s.muted = o.optBoolean("muted", false);
+        s.closeAction = normalizeCloseAction(o.optString("closeAction", "ask"));
         return s;
+    }
+
+    private static String normalizeCloseAction(String value) {
+        if ("minimize".equals(value) || "quit".equals(value)) return value;
+        return "ask";
     }
 }
