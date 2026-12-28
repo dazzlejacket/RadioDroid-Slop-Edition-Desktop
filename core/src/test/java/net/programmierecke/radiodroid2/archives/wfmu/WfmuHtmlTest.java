@@ -65,9 +65,12 @@ class WfmuHtmlTest {
         assertTrue(playlist.tracks.size() >= 20, "the playlist of the broadcast holds many songs");
         ArchiveTrack first = playlist.tracks.get(0);
         assertEquals("dB's Analog Lounge Show Open", first.artist);
+        assertEquals("", first.title, "the show open has no visible song title");
         assertNull(first.offsetSeconds, "the show open carries no time, and none is invented");
         ArchiveTrack second = playlist.tracks.get(1);
         assertEquals("We Contain Multitudes", second.artist);
+        assertEquals("Say Nothing", second.title,
+                "hidden comment/favorite markup is not part of the song title");
         assertEquals(125L, second.offsetSeconds,
                 "the station logs the start time of the song: 0:02:05");
         assertEquals(true, second.hasOffset());
@@ -85,9 +88,12 @@ class WfmuHtmlTest {
         assertTrue(playlist.tracks.size() >= 40, "the playlist of the broadcast holds many songs");
         ArchiveTrack first = playlist.tracks.get(0);
         assertEquals("raindolls", first.artist);
+        assertEquals("disco santa claus", first.title,
+                "the arrow entity and hidden summary of the comment controls stay out");
         assertEquals(0L, first.offsetSeconds, "the first song begins at 0:00:00 of the archive");
         ArchiveTrack second = playlist.tracks.get(1);
         assertEquals("cheap trick", second.artist);
+        assertEquals("come on christmas", second.title);
         assertEquals(388L, second.offsetSeconds, "0:06:28 into the archive");
         ArchiveTrack third = playlist.tracks.get(2);
         assertEquals(531L, third.offsetSeconds, "0:08:51 into the archive");
@@ -102,6 +108,11 @@ class WfmuHtmlTest {
         assertTrue(withTimes >= 40, "nearly every song of the playlist carries its start time");
         assertTrue(ArchiveTracklist.allEntriesHaveOffsets(playlist.tracks.subList(1, 4)),
                 "a song with a time can be jumped to");
+    }
+
+    @Test
+    void numericEntitiesOfHtmlAreDecoded() {
+        assertEquals("one → two — three", WfmuHtml.htmlText("one &#x2192; two &#8212; three"));
     }
 
     @Test

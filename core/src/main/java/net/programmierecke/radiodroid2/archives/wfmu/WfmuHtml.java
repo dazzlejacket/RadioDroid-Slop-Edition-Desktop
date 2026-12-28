@@ -188,6 +188,10 @@ public final class WfmuHtml {
         }
     }
 
+    /** The first visible text run of a playlist cell. */
+    private static final Pattern FIRST_FONT_TEXT = Pattern.compile(
+            "<font[^>]*>([\\s\\S]*?)</font>");
+
     /** The cell of a class of a row of the playlist table. */
     @Nullable
     private static String cellText(@NotNull String cells, @NotNull String columnClass) {
@@ -197,7 +201,15 @@ public final class WfmuHtml {
         if (!matcher.find()) {
             return "";
         }
-        return htmlText(matcher.group(1));
+        String cellHtml = matcher.group(1);
+        // WFMU appends hidden comment/favorite markup to a song cell. The
+        // visible value is the first font element; reading the entire cell
+        // would turn a title into "title -> \"title\" by \"artist\"".
+        Matcher visible = FIRST_FONT_TEXT.matcher(cellHtml);
+        if (visible.find()) {
+            return htmlText(visible.group(1));
+        }
+        return htmlText(cellHtml);
     }
 
     /** The head of the page, where the title stands. */
@@ -285,18 +297,39 @@ public final class WfmuHtml {
         return value == null || value.isEmpty() ? null : value;
     }
 
+    /** A decimal or hexadecimal numeric entity of HTML. */
+    private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x[0-9A-Fa-f]+|[0-9]+);");
+
     /** Clears the entities and the tags out of a piece of HTML. */
     @NotNull
     static String htmlText(@Nullable String html) {
         if (html == null) {
             return "";
         }
-        String text = html.replaceAll("<[^>]*>", " ").replace("&amp;", "&")
+        String tagged = html.replaceAll("<[^>]*>", " ");
+        StringBuffer decodedNumeric = new StringBuffer();
+        Matcher numeric = NUMERIC_ENTITY.matcher(tagged);
+        while (numeric.find()) {
+            String entity = numeric.group(1);
+            String replacement = numeric.group(0);
+            try {
+                int codePoint = entity.charAt(0) == 'x' || entity.charAt(0) == 'X'
+                        ? Integer.parseInt(entity.substring(1), 16)
+                        : Integer.parseInt(entity, 10);
+                if (codePoint >= 0 && codePoint <= Character.MAX_CODE_POINT) {
+                    replacement = new String(Character.toChars(codePoint));
+                }
+            } catch (IllegalArgumentException e) {
+                // Keep an entity that is not a number HTML can mean.
+            }
+            numeric.appendReplacement(decodedNumeric, Matcher.quoteReplacement(replacement));
+        }
+        numeric.appendTail(decodedNumeric);
+        String text = decodedNumeric.toString().replace("&amp;", "&")
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
                 .replace("&#39;", "'").replace("&apos;", "'").replace("&nbsp;", " ")
                 .replace("&mdash;", "—").replace("&ndash;", "–")
-                .replace("&hellip;", "…").replace("&#x27;", "'")
-                .replace("&#39;", "'");
+                .replace("&hellip;", "…");
         return text.replaceAll("\\s+", " ").trim();
     }
 }
