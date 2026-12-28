@@ -2,7 +2,7 @@
 ; Built via Gradle task :composeApp:packageWindowsInstaller
 
 #ifndef AppVersion
-  #define AppVersion "1.0.4"
+  #define AppVersion "1.0.5"
 #endif
 #ifndef AppImageDir
   #error AppImageDir must be defined

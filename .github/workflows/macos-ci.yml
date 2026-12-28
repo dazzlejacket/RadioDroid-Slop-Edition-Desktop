@@ -13,7 +13,7 @@ on:
         default: 'true'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   macos-build-and-test:
@@ -148,9 +148,9 @@ jobs:
           "$INSTALLED/Contents/MacOS/RadioDroid" --verify-bundle $EXTRA_ARGS
 
           mkdir -p macos-artifacts
-          OUT_DMG="macos-artifacts/RadioDroid-1.0.4-macos-${{ matrix.arch }}.dmg"
+          OUT_DMG="macos-artifacts/RadioDroid-1.0.5-macos-${{ matrix.arch }}.dmg"
           cp "$DMG" "$OUT_DMG"
-          (cd macos-artifacts && shasum -a 256 "RadioDroid-1.0.4-macos-${{ matrix.arch }}.dmg" | tee "SHA256SUMS-macos-${{ matrix.arch }}.txt")
+          (cd macos-artifacts && shasum -a 256 "RadioDroid-1.0.5-macos-${{ matrix.arch }}.dmg" | tee "SHA256SUMS-macos-${{ matrix.arch }}.txt")
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
@@ -158,3 +158,11 @@ jobs:
           name: RadioDroid-macOS-${{ matrix.arch }}
           path: macos-artifacts/*
           if-no-files-found: error
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: docs/RELEASE_NOTES.md
+          files: macos-artifacts/*
+          fail_on_unmatched_files: true
