@@ -815,3 +815,110 @@ Final build: `:core:test :composeApp:jvmTest :composeApp:compileKotlinJvm
 successfully. Core: 37 suites / 152 tests / 0 failures. Compose JVM: 1 suite /
 3 tests / 0 failures. `RadioDroid-1.0.4-windows-x64-portable.zip` is
 171,627,589 bytes.
+
+## Desktop archive, metadata, volume and close-action defect batch — 2026-12-28
+
+This batch answered the desktop UX defects reported against the archives,
+Radio Paradise FLAC metadata, the volume control and the window close button.
+The product commits on `main` are:
+
+- `9d91a66` — WFMU playlist rows use the visible song cell and decode numeric
+  HTML entities, instead of mixing hidden comment/favourite markup into the
+  song title.
+- `22eeaa8` — the desktop metadata registry is at Android parity: 173
+  connectors, including the Radio Paradise FLAC channels and their official
+  now-playing endpoints.
+- `60e1a05` — archive browsing has explicit Back/All archives navigation,
+  sectioned station/collection/genre entry points, filtering, Internet
+  Archive year/sort controls and stale-response protection.
+- `f5e618b` — the window close button can ask every time, keep playing in the
+  tray, or quit; the choice can be remembered and is also editable in
+  Settings.
+- `bd1d5fc` — volume updates are coalesced off the Compose thread, the slider
+  is wider and supports one-percent mouse-wheel steps, and the requested
+  volume is reapplied once libVLC has a real audio output.
+
+### Commands and results
+
+Final build and unit verification on the committed tree:
+
+```text
+gradlew.bat :core:test :composeApp:jvmTest :composeApp:packagePortableZip --console=plain
+BUILD SUCCESSFUL in 44s
+core:       41 suites / 162 tests / 0 failures / 0 errors
+composeApp:  3 suites /   7 tests / 0 failures / 0 errors
+RadioDroid-1.0.8-windows-x64-portable.zip: 171,687,607 bytes
+```
+
+Archive end-to-end verification:
+
+```text
+LIVE_ARCHIVES_CHECK=1 gradlew.bat :composeApp:liveCheck --console=plain
+LIVE_ARCHIVES wfmu_shows pass=true count=581 first=Wake error=null
+LIVE_ARCHIVES wfmu_episodes pass=true count=21 first=Wake with Clay Pigeon from Dec 28, 2026
+LIVE_ARCHIVES wfmu_back pass=true count=581 first=wfmu-show:WA title=The shows of WFMU
+LIVE_ARCHIVES wfmu_episodes_after_back pass=true count=21 first=Wake with Clay Pigeon from Dec 28, 2026
+LIVE_ARCHIVES wfmu_play pass=true positionMs=1113
+LIVE_ARCHIVES wfmu_seek pass=true targetMs=168000 positionMs=168849 song=Stay
+LIVE_ARCHIVES wfmu_resume pass=true saved=168849 resumed=168849
+LIVE_ARCHIVES kexp_shows pass=true count=112 pick=The Afternoon Show
+LIVE_ARCHIVES kexp_tracks pass=true count=17 first=667s Rudolph's Revenge
+LIVE_ARCHIVES koop_episodes pass=true count=40 first=Writing on the Air error=null
+LIVE_ARCHIVES koop_play pass=true picked=Writing on the Air positionMs=1077
+LIVE_ARCHIVES wwoz_episodes pass=true count=131 first=New Orleans Music Show with Murf Reeves error=null
+LIVE_ARCHIVES wwoz_play pass=true picked=New Orleans Music Show with Murf Reeves positionMs=1117
+LIVE_ARCHIVES kvrx_episodes pass=true count=88 first=They Might Be Giants duration=1120
+LIVE_ARCHIVES kvrx_play pass=true picked=They Might Be Giants positionMs=1150
+LIVE_ARCHIVES current_episodes pass=true count=4 first=Erasure - Baby On The Radio Forever duration=204
+LIVE_ARCHIVES current_play pass=true picked=Erasure - Baby On The Radio Forever positionMs=1119
+LIVE_ARCHIVES current_seek pass=true targetMs=90000 positionMs=90805 durationMs=204281
+LIVE_ARCHIVES ia_browse pass=true count=25 first=KALX 90.7 FM : November 19, 2019 09:00AM-10:00AM PST error=null
+LIVE_ARCHIVES ia_search pass=true count=25 first=Qmusic (NL) - zondag 22 februari 2026
+LIVE_ARCHIVES ia_favorite pass=true savedId=internet-archive:nl-radio_qmusic_20260222_w1npqcnvv1
+LIVE_ARCHIVES ia_random pass=true picked=KSUN 1400 AM/K293CO 106.5 FM [La Mejor 106.5 FM / 1400 AM] : November 18, 2026 06:00AM-09:00AM MST error=null
+LIVE_ARCHIVES_RESULT ok=true
+BUILD SUCCESSFUL in 1m 37s
+```
+
+The `wfmu_back` and `wfmu_episodes_after_back` lines are new in this batch:
+the harness drills into a WFMU show, returns to the 581-row show directory,
+and opens the same show again. `song=Stay` is live evidence that the WFMU
+playlist parser exposes a real song title rather than hidden markup.
+
+Radio Paradise Rock FLAC live metadata verification:
+
+```text
+LIVE_DURATION_SECONDS=35
+LIVE_STATION_URL=https://stream.radioparadise.com/rock-flac
+LIVE_CAPTURE_SCROBBLE=0
+LIVE_BACKUP_CHECK=0
+gradlew.bat :composeApp:liveCheck --console=plain
+
+LIVE_CHECK scrobbleRadioConnectors=173
+LIVE_CHECK t=1s state=Playing title='It Ain't Over' artist='The Black Keys' source=DISCOVERY/recent artwork=true
+LIVE_CHECK final state=Playing title='It Ain't Over' artist='The Black Keys' album='Dropout Boogie' source=DISCOVERY/recent rule=explicit_artist
+LIVE_CHECK discovery=[connector=radioparadise-rock fetched='The Black Keys - It Ain't Over']
+LIVE_CHECK_RESULT ok=true playingObserved=true metadataObserved=true artworkObserved=true duration=35s
+BUILD SUCCESSFUL in 50s
+```
+
+The archive catalog unit test fixes the intended breadth at 11 station
+entries, 4 Internet Archive collections and 14 genre entry points — the same
+catalog carried by the ported Android `ArchiveDirectory`. The close-action
+storage test covers persistence of `minimize`, acceptance of `quit`, and the
+fallback of an unknown value to `ask`. The volume dispatcher test covers the
+immediate first write, the guaranteed newest trailing write and clamping to
+0–100.
+
+### Honest limits
+
+1. The Compose close dialog and volume slider were compile-verified and their
+   storage/worker logic was unit-tested, but they were not click-through
+   automated on this host. No manual audible measurement of volume latency is
+   claimed; the latency fix is code-level evidence (the UI thread no longer
+   waits on libVLC, and startup volume is reapplied after the audio output
+   exists).
+2. The archive playback/navigation checks are headless checks through the
+   same backend actions the Compose controls invoke; the Compose tree itself
+   was not driven by synthetic mouse input.
+3. macOS and Linux remain unverified in this batch.
