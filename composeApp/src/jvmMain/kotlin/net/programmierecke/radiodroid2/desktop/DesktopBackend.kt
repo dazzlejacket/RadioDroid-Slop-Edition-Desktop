@@ -138,6 +138,7 @@ class DesktopBackend : UiActions {
 
     @Volatile
     private var settings: DesktopSettings = store.loadSettings()
+    private var volumeSaveJob: Job? = null
     @Volatile
     private var credentials: StoredCredentials = vault.load()
     private val configs: MutableMap<String, StationMetadataConfig> =
@@ -329,6 +330,7 @@ class DesktopBackend : UiActions {
     }
 
     private val vlc = VlcAudioPlayer(vlcListener)
+    private val nativeVolumeUpdates = VolumeUpdateDispatcher { volume -> vlc.setVolume(volume) }
     private val scrobbleEngine = ScrobbleEngine(http, scrobbleListener)
     private val osScheduler = OsRecordingScheduler()
     @Volatile
@@ -2025,11 +2027,18 @@ class DesktopBackend : UiActions {
     override fun setVolume(volume: Int) {
         val clamped = volume.coerceIn(0, 100)
         val s = settings
+        // A drag emits one event per pixel. Native writes are coalesced on a
+        // worker so the Compose thread is never serialized behind libVLC's
+        // audio-output lock, while the first and final positions still apply.
+        nativeVolumeUpdates.submit(clamped)
         if (s.volume == clamped) return
         s.volume = clamped
-        vlc.setVolume(clamped)
         update { it.copy(volume = clamped) }
-        scope.launch(Dispatchers.IO) { store.saveSettings(s) }
+        volumeSaveJob?.cancel()
+        volumeSaveJob = scope.launch(Dispatchers.IO) {
+            delay(250L)
+            store.saveSettings(s)
+        }
     }
 
     override fun setMuted(muted: Boolean) {

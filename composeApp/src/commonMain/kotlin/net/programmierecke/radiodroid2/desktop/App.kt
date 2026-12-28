@@ -89,7 +89,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1623,11 +1622,10 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                     Icon(if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
                         contentDescription = if (state.muted) "Unmute" else "Mute")
                 }
-                Slider(
-                    value = state.volume.toFloat(),
-                    onValueChange = { actions.setVolume(it.toInt()) },
-                    valueRange = 0f..100f,
-                    modifier = Modifier.width(96.dp)
+                VolumeSlider(
+                    volume = state.volume,
+                    onVolumeChange = { actions.setVolume(it) },
+                    modifier = Modifier.width(180.dp)
                 )
                 Text("${state.volume}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
                 IconButton(onClick = { actions.setMiniPlayerOpen(true) }, enabled = np.stationKey != null) {

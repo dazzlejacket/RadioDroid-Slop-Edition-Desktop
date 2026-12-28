@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -162,10 +161,9 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                             contentDescription = if (state.muted) "Unmute" else "Mute"
                         )
                     }
-                    Slider(
-                        value = state.volume.toFloat(),
-                        onValueChange = { actions.setVolume(it.toInt()) },
-                        valueRange = 0f..100f,
+                    VolumeSlider(
+                        volume = state.volume,
+                        onVolumeChange = { actions.setVolume(it) },
                         modifier = Modifier.weight(1f)
                     )
                     Text(

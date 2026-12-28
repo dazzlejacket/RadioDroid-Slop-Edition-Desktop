@@ -37,6 +37,9 @@ class VlcAudioPlayer(private val listener: Listener) {
     @Volatile private var currentUrlIsHls: Boolean = false
     @Volatile private var lastQualitySampleMs: Long = 0L
     @Volatile private var lastReportedQuality: net.programmierecke.radiodroid2.station.StreamQuality? = null
+    @Volatile private var requestedVolume: Int = 80
+    @Volatile private var requestedMuted: Boolean = false
+    @Volatile private var applyVolumeAtFirstTime: Boolean = false
 
     var available: Boolean = false
         private set
@@ -64,6 +67,7 @@ class VlcAudioPlayer(private val listener: Listener) {
         override fun opening(mediaPlayer: MediaPlayer) = emitState(VlcState.CONNECTING)
         override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) = emitState(VlcState.BUFFERING)
         override fun playing(mediaPlayer: MediaPlayer) {
+            applyRequestedVolume(mediaPlayer)
             emitState(VlcState.PLAYING)
             probeAudioQuality(mediaPlayer, force = true)
         }
@@ -79,6 +83,10 @@ class VlcAudioPlayer(private val listener: Listener) {
         override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
             val gen = currentGeneration.get()
             if (gen != 0L && newTime >= 0) {
+                if (applyVolumeAtFirstTime) {
+                    applyVolumeAtFirstTime = false
+                    applyRequestedVolume(mediaPlayer)
+                }
                 listener.onVlcTime(gen, newTime)
                 probeAudioQuality(mediaPlayer, force = false)
             }
@@ -91,6 +99,19 @@ class VlcAudioPlayer(private val listener: Listener) {
     private fun emitState(state: VlcState) {
         val gen = currentGeneration.get()
         if (gen != 0L) listener.onVlcState(gen, state)
+    }
+
+    /**
+     * libVLC drops a volume written before its audio output exists. The
+     * requested value is therefore kept here and written again when playback
+     * reaches PLAYING; the user never hears a burst at VLC's default volume.
+     */
+    private fun applyRequestedVolume(mediaPlayer: MediaPlayer) {
+        try {
+            mediaPlayer.audio().setVolume(requestedVolume)
+            mediaPlayer.audio().setMute(requestedMuted)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun probeAudioQuality(mediaPlayer: MediaPlayer, force: Boolean) {
@@ -348,8 +369,11 @@ class VlcAudioPlayer(private val listener: Listener) {
             currentUrlIsHls = url.lowercase().contains(".m3u8") || url.lowercase().contains("/hls/")
             lastReportedQuality = null
             lastQualitySampleMs = 0L
-            p.audio().setVolume(volume.coerceIn(0, 100))
-            p.audio().setMute(muted)
+            requestedVolume = volume.coerceIn(0, 100)
+            requestedMuted = muted
+            applyVolumeAtFirstTime = true
+            p.audio().setVolume(requestedVolume)
+            p.audio().setMute(requestedMuted)
             applyEqualizer(
                 equalizerEnabledSignal, equalizerPreampSignal, equalizerLevelsSignal
             )
@@ -418,15 +442,17 @@ class VlcAudioPlayer(private val listener: Listener) {
     }
 
     fun setVolume(volume: Int) {
+        requestedVolume = volume.coerceIn(0, 100)
         try {
-            player?.audio()?.setVolume(volume.coerceIn(0, 100))
+            player?.audio()?.setVolume(requestedVolume)
         } catch (_: Throwable) {
         }
     }
 
     fun setMuted(muted: Boolean) {
+        requestedMuted = muted
         try {
-            player?.audio()?.setMute(muted)
+            player?.audio()?.setMute(requestedMuted)
         } catch (_: Throwable) {
         }
     }

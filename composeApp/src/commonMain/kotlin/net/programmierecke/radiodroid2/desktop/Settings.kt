@@ -121,10 +121,9 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                             contentDescription = if (state.muted) "Unmute" else "Mute"
                         )
                     }
-                    Slider(
-                        value = state.volume.toFloat(),
-                        onValueChange = { actions.setVolume(it.toInt()) },
-                        valueRange = 0f..100f,
+                    VolumeSlider(
+                        volume = state.volume,
+                        onVolumeChange = { actions.setVolume(it) },
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
