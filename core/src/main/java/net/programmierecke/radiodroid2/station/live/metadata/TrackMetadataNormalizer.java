@@ -552,6 +552,13 @@ public final class TrackMetadataNormalizer {
                         break;
                     }
                 }
+                if (!changed) {
+                    String withoutFreq = base.replaceAll("\\s+\\d{2,4}(?:\\.\\d+)?$", "").trim();
+                    if (!withoutFreq.isEmpty() && !withoutFreq.equals(base)) {
+                        base = withoutFreq;
+                        changed = true;
+                    }
+                }
             }
             if (!base.isEmpty() && !base.equals(name)) {
                 names.add(base);
@@ -608,20 +615,22 @@ public final class TrackMetadataNormalizer {
         }
 
         /**
-         * Reads a text of the form "Song by Artist".
+         * Reads a text of the form "Song by Artist" (including quoted titles
+         * like {@code "Moments" by The Kinks on Surface Noise on WFMU}).
          *
          * <p>The reading is only done when the part behind the "by" can be the
          * name of an artist. A title like "Stand by Me" is not read, because
          * "Me" is not the name of an artist.</p>
          */
         @Nullable
-        private static ByArtist byArtist(@NotNull String part) {
+        private ByArtist byArtist(@NotNull String part) {
             int index = part.indexOf(BY);
             if (index <= 0) {
                 return null;
             }
-            String left = part.substring(0, index).trim();
-            String right = part.substring(index + BY.length()).trim();
+            String left = stripOuterQuotes(part.substring(0, index).trim());
+            String right = stripOuterQuotes(stripStationOnSuffix(
+                    part.substring(index + BY.length()).trim(), stationName));
             if (left.isEmpty() || right.isEmpty()) {
                 return null;
             }
@@ -632,6 +641,63 @@ public final class TrackMetadataNormalizer {
                 return null;
             }
             return new ByArtist(left, right);
+        }
+
+        /**
+         * Strips balanced outer quotes around a title or artist (for example
+         * {@code "Moments"} -> {@code Moments}) without altering titles that
+         * contain multiple quoted segments like {@code "A" and "B"}.
+         */
+        @NotNull
+        private static String stripOuterQuotes(@NotNull String text) {
+            if (text.length() < 2) {
+                return text;
+            }
+            char first = text.charAt(0);
+            char last = text.charAt(text.length() - 1);
+            boolean straight = first == '"' && last == '"';
+            boolean curly = first == '\u201c' && last == '\u201d';
+            if (!straight && !curly) {
+                return text;
+            }
+            String inner = text.substring(1, text.length() - 1).trim();
+            if (inner.isEmpty() || inner.indexOf('"') >= 0
+                    || inner.indexOf('\u201c') >= 0 || inner.indexOf('\u201d') >= 0) {
+                return text;
+            }
+            return inner;
+        }
+
+        /**
+         * Strips trailing {@code on <Show> on <Station>} or {@code on <Station>}
+         * suffixes from an artist string when the trailing name matches the
+         * playing station (for example WFMU's
+         * {@code The Kinks on Surface Noise on WFMU}).
+         */
+        @NotNull
+        private static String stripStationOnSuffix(@NotNull String text, @NotNull String stationName) {
+            if (text.isEmpty() || stationName.isEmpty()) {
+                return text;
+            }
+            String lower = text.toLowerCase(Locale.ROOT);
+            for (String base : stationBaseNames(stationName)) {
+                String suffix = " on " + base.toLowerCase(Locale.ROOT);
+                if (lower.endsWith(suffix) && text.length() > suffix.length()) {
+                    String withoutStation = text.substring(0, text.length() - suffix.length()).trim();
+                    if (withoutStation.isEmpty()) {
+                        return text;
+                    }
+                    int showOn = withoutStation.toLowerCase(Locale.ROOT).lastIndexOf(" on ");
+                    if (showOn > 0) {
+                        String beforeShow = withoutStation.substring(0, showOn).trim();
+                        if (!beforeShow.isEmpty()) {
+                            return beforeShow;
+                        }
+                    }
+                    return withoutStation;
+                }
+            }
+            return text;
         }
 
         /**
