@@ -841,12 +841,27 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         backend.state.value.archiveEpisodes.any { it.savedId.startsWith("wfmu:") }
                 || backend.state.value.archiveError != null
     }
+    val firstEpisodeRows = backend.state.value.archiveEpisodes.filter { it.savedId.startsWith("wfmu:") }
+    step("wfmu_episodes", firstEpisodeRows.isNotEmpty(),
+        "count=${firstEpisodeRows.size} first=${firstEpisodeRows.firstOrNull()?.showTitle}")
+    if (firstEpisodeRows.isEmpty()) return false
+
+    // 3. Back restores the show directory, and the same show opens again.
+    backend.goArchiveBack()
+    val backRows = backend.state.value.archiveEpisodes
+    step("wfmu_back", backRows.any { it.savedId == shows[0].savedId },
+        "count=${backRows.size} first=${backRows.firstOrNull()?.savedId} title=${backend.state.value.archiveBrowseTitle}")
+    backend.playArchiveEpisode(shows[0].savedId)
+    waitUntil(40_000) {
+        backend.state.value.archiveEpisodes.any { it.savedId.startsWith("wfmu:") }
+                || backend.state.value.archiveError != null
+    }
     val episodes = backend.state.value.archiveEpisodes.filter { it.savedId.startsWith("wfmu:") }
-    step("wfmu_episodes", episodes.isNotEmpty(),
+    step("wfmu_episodes_after_back", episodes.isNotEmpty(),
         "count=${episodes.size} first=${episodes.firstOrNull()?.showTitle}")
     if (episodes.isEmpty()) return false
 
-    // 3. A real playback of the first episode.
+    // 4. A real playback of the first episode.
     backend.playArchiveEpisode(episodes[0].savedId)
     waitUntil(45_000) { backend.state.value.archivePlaying != null }
     waitUntil(25_000) { backend.state.value.nowPlaying.isPlaying }
@@ -854,7 +869,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
     val positionMs = backend.state.value.archivePositionMs
     step("wfmu_play", positionMs > 0, "positionMs=$positionMs")
 
-    // 4. A seek to a song that carries its start time.
+    // 5. A seek to a song that carries its start time.
     waitUntil(30_000) { backend.state.value.archiveTracks.any { it.offsetSeconds != null } }
     val tracks = backend.state.value.archiveTracks
     val targetIndex = tracks.indexOfFirst { it.offsetSeconds != null && it.offsetSeconds!! > 60 }
@@ -870,7 +885,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         step("wfmu_seek", false, "no song with a start time in ${tracks.size} tracks")
     }
 
-    // 5. The place of the listener is remembered: stop, play again.
+    // 6. The place of the listener is remembered: stop, play again.
     backend.stopPlayback()
     waitUntil(10_000) { backend.state.value.archivePlaying == null }
     val savedPosition = backend.state.value.archiveSaved
@@ -882,7 +897,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
     step("wfmu_resume", savedPosition > 0 && resumedMs >= savedPosition - 5_000,
         "saved=$savedPosition resumed=$resumedMs")
 
-    // 6. An hour of KEXP with its playlist; the places of the songs must
+    // 7. An hour of KEXP with its playlist; the places of the songs must
     //    be places inside the file, never moments of the wall clock.
     backend.openArchiveEntry("kexp")
     waitUntil(40_000) {
@@ -906,7 +921,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         step("kexp_tracks", false, "no hour to open")
     }
 
-    // 7. KOOP: real recent recordings, their fresh playback session and
+    // 8. KOOP: real recent recordings, their fresh playback session and
     //    playback through the desktop backend.
     val koop = browseRows("koop")
     step("koop_episodes", koop.isNotEmpty(),
@@ -916,7 +931,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         "picked=${koopPlayed?.first?.showTitle} positionMs=${koopPlayed?.second ?: 0L}")
     stopArchivePlayback()
 
-    // 8. WWOZ: the published time-shifted recordings. They document no
+    // 9. WWOZ: the published time-shifted recordings. They document no
     //    separate tracklist, so playback itself is the integration test.
     val wwoz = browseRows("wwoz")
     step("wwoz_episodes", wwoz.isNotEmpty(),
@@ -926,7 +941,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         "picked=${wwozPlayed?.first?.showTitle} positionMs=${wwozPlayed?.second ?: 0L}")
     stopArchivePlayback()
 
-    // 9. KVRX: real podcast episodes. The rows must carry finite audio;
+    // 10. KVRX: real podcast episodes. The rows must carry finite audio;
     //    they are not represented as broadcast recordings.
     val kvrx = browseRows("kvrx-podcast-network")
     val kvrxDuration = kvrx.firstOrNull()?.durationSeconds ?: 0L
@@ -937,7 +952,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         "picked=${kvrxPlayed?.first?.showTitle} positionMs=${kvrxPlayed?.second ?: 0L}")
     stopArchivePlayback()
 
-    // 10. The Current: real podcast playback plus the same free seeking
+    // 11. The Current: real podcast playback plus the same free seeking
     //     that the Android episode screen exposes.
     val current = browseRows("the-current-song-of-the-day")
     val currentDuration = current.firstOrNull()?.durationSeconds ?: 0L
@@ -964,7 +979,7 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
     }
     stopArchivePlayback()
 
-    // 11. A browse of the Internet Archive (the captures of KALX).
+    // 12. A browse of the Internet Archive (the captures of KALX).
     backend.openArchiveEntry("kalx")
     waitUntil(45_000) {
         backend.state.value.archiveEpisodes.isNotEmpty()

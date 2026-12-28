@@ -3427,6 +3427,25 @@ class DesktopBackend : UiActions {
     private val wwozArchive = net.programmierecke.radiodroid2.archives.wwoz.WwozArchiveClient(http)
     private val podcastArchive = net.programmierecke.radiodroid2.archives.podcast.PodcastClient(http)
     private var archiveJob: Job? = null
+    private val archiveBrowseVersion = AtomicLong(0)
+
+    /** One browse level the listener can return to. */
+    private data class ArchiveBrowseFrame(
+        val entry: ArchiveDirectory.Entry,
+        val query: String,
+        val station: String,
+        val page: Int,
+        val canLoadMore: Boolean,
+        val title: String,
+        val episodes: List<ArchiveEpisodeUi>,
+        val wfmuShowCode: String?,
+        val yearFrom: Int?,
+        val yearTo: Int?,
+        val oldestFirst: Boolean,
+        val years: List<Int>,
+        val selectedYear: Int?,
+        val usesInternetArchive: Boolean
+    )
 
     /** The browse that is open: which entry, which query, which page. */
     private var archiveBrowseEntry: ArchiveDirectory.Entry? = null
@@ -3434,6 +3453,13 @@ class DesktopBackend : UiActions {
     private var archiveBrowsePage = 1
     private var archiveBrowseStation = ""
     private var archiveCanLoadMore = false
+    private var archiveBrowseWfmuShowCode: String? = null
+    private var archiveBrowseYearFrom: Int? = null
+    private var archiveBrowseYearTo: Int? = null
+    private var archiveBrowseOldestFirst = false
+    private var archiveBrowseYears: List<Int> = emptyList()
+    private var archiveBrowseUsesInternetArchive = false
+    private val archiveBrowseBackStack = mutableListOf<ArchiveBrowseFrame>()
 
     /** The broadcast that plays, when one of the archives plays. */
     @Volatile
@@ -3444,14 +3470,14 @@ class DesktopBackend : UiActions {
     private fun archiveDirectoryUi(): List<ArchiveEntryUi> {
         val entries = ArrayList<ArchiveEntryUi>()
         for (entry in ArchiveDirectory.stations()) {
-            entries.add(ArchiveEntryUi(entry.id, entry.name, entry.detail))
+            entries.add(ArchiveEntryUi(entry.id, entry.name, entry.detail, ArchiveEntrySection.STATION))
         }
         for (entry in ArchiveDirectory.collections()) {
-            entries.add(ArchiveEntryUi(entry.id, entry.name, entry.detail))
+            entries.add(ArchiveEntryUi(entry.id, entry.name, entry.detail, ArchiveEntrySection.COLLECTION))
         }
         for (genre in ArchiveDirectory.genres()) {
             entries.add(ArchiveEntryUi("genre:${genre.lowercase()}", genre,
-                "Broadcasts of that genre on the Internet Archive"))
+                "Broadcasts of that genre on the Internet Archive", ArchiveEntrySection.GENRE))
         }
         return entries
     }
@@ -3528,6 +3554,115 @@ class DesktopBackend : UiActions {
         }
     }
 
+    /** Copies the private browse facts into every archive state update. */
+    private fun UiState.withArchiveBrowse(
+        loading: Boolean = archiveLoading,
+        episodes: List<ArchiveEpisodeUi> = archiveEpisodes,
+        error: String? = archiveError,
+        title: String = archiveBrowseTitle
+    ): UiState = copy(
+        archiveLoading = loading,
+        archiveEpisodes = episodes,
+        archiveError = error,
+        archiveBrowseTitle = title,
+        archiveCanGoBack = archiveBrowseBackStack.isNotEmpty(),
+        archiveCanLoadMore = archiveCanLoadMore,
+        archiveBrowseUsesInternetArchive = archiveBrowseUsesInternetArchive,
+        archiveYears = archiveBrowseYears,
+        archiveSelectedYear = archiveBrowseYearFrom,
+        archiveOldestFirst = archiveBrowseOldestFirst
+    )
+
+    /** Resets the browse facts that belong to one top-level archive entry. */
+    private fun resetArchiveBrowse(usesInternetArchive: Boolean) {
+        archiveBrowseBackStack.clear()
+        archiveBrowseWfmuShowCode = null
+        archiveBrowseYearFrom = null
+        archiveBrowseYearTo = null
+        archiveBrowseOldestFirst = false
+        archiveBrowseYears = emptyList()
+        archiveBrowseUsesInternetArchive = usesInternetArchive
+        archiveCanLoadMore = false
+    }
+
+    /** The years that appear in the rows of a browse, newest first. */
+    private fun yearsOfArchiveRows(rows: List<ArchiveEpisodeUi>): List<Int> {
+        val calendar = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+        return rows.mapNotNull { row ->
+            if (row.broadcastDateMs <= 0L) null
+            else {
+                calendar.timeInMillis = row.broadcastDateMs
+                calendar.get(java.util.Calendar.YEAR)
+            }
+        }.distinct().sortedDescending()
+    }
+
+    /** A snapshot of the browse that stands, before a drill-down replaces it. */
+    private fun snapshotArchiveBrowse(): ArchiveBrowseFrame? {
+        val entry = archiveBrowseEntry ?: return null
+        val state = _state.value
+        return ArchiveBrowseFrame(
+            entry = entry,
+            query = archiveBrowseQuery,
+            station = archiveBrowseStation,
+            page = archiveBrowsePage,
+            canLoadMore = archiveCanLoadMore,
+            title = state.archiveBrowseTitle,
+            episodes = state.archiveEpisodes,
+            wfmuShowCode = archiveBrowseWfmuShowCode,
+            yearFrom = archiveBrowseYearFrom,
+            yearTo = archiveBrowseYearTo,
+            oldestFirst = archiveBrowseOldestFirst,
+            years = archiveBrowseYears,
+            selectedYear = archiveBrowseYearFrom,
+            usesInternetArchive = archiveBrowseUsesInternetArchive
+        )
+    }
+
+    /** Restores one browse level exactly as it stood before the drill-down. */
+    private fun restoreArchiveBrowse(frame: ArchiveBrowseFrame) {
+        archiveBrowseEntry = frame.entry
+        archiveBrowseQuery = frame.query
+        archiveBrowseStation = frame.station
+        archiveBrowsePage = frame.page
+        archiveCanLoadMore = frame.canLoadMore
+        archiveBrowseWfmuShowCode = frame.wfmuShowCode
+        archiveBrowseYearFrom = frame.yearFrom
+        archiveBrowseYearTo = frame.yearTo
+        archiveBrowseOldestFirst = frame.oldestFirst
+        archiveBrowseYears = frame.years
+        archiveBrowseUsesInternetArchive = frame.usesInternetArchive
+        update {
+            it.withArchiveBrowse(
+                loading = false,
+                episodes = frame.episodes,
+                error = null,
+                title = frame.title
+            )
+        }
+    }
+
+    /** Reads the open Internet Archive browse again after a sort/filter change. */
+    private fun reloadInternetArchiveBrowse() {
+        val entry = archiveBrowseEntry ?: return
+        if (!archiveBrowseUsesInternetArchive || _state.value.archiveLoading) return
+        archiveBrowsePage = 1
+        archiveCanLoadMore = false
+        update { it.withArchiveBrowse(loading = true, episodes = emptyList(), error = null) }
+        launchArchiveBrowse(entry.kind, archiveBrowseQuery, archiveBrowseStation, 1)
+    }
+
+    private fun isCurrentArchiveBrowse(version: Long): Boolean {
+        return version == archiveBrowseVersion.get()
+    }
+
+    /** Starts one browse generation; older network answers cannot overwrite it. */
+    private fun launchArchiveBrowse(kind: ArchiveDirectory.Kind, query: String, station: String, page: Int) {
+        val version = archiveBrowseVersion.incrementAndGet()
+        archiveJob?.cancel()
+        archiveJob = scope.launch { readTheArchiveBrowse(kind, query, station, page, version) }
+    }
+
     override fun openArchiveEntry(entryId: String) {
         val entry = archiveDirectoryUi().firstOrNull { it.id == entryId }
         val directoryEntry = ArchiveDirectory.byId(entryId)
@@ -3550,24 +3685,26 @@ class DesktopBackend : UiActions {
         archiveBrowseQuery = query
         archiveBrowseStation = station
         archiveBrowsePage = 1
+        resetArchiveBrowse(kind == ArchiveDirectory.Kind.INTERNET_ARCHIVE_STATION
+            || kind == ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH)
         update {
-            it.copy(
-                archiveBrowseTitle = station,
-                archiveEpisodes = emptyList(),
-                archiveError = null,
-                archiveLoading = true
+            it.withArchiveBrowse(
+                loading = true,
+                episodes = emptyList(),
+                error = null,
+                title = station
             )
         }
-        archiveJob?.cancel()
-        archiveJob = scope.launch { readTheArchiveBrowse(kind, query, station, 1) }
+        launchArchiveBrowse(kind, query, station, 1)
     }
 
     /** Reads the first page of a browse and puts the rows into the state. */
     private suspend fun readTheArchiveBrowse(kind: ArchiveDirectory.Kind, query: String,
-                                             station: String, page: Int) {
+                                             station: String, page: Int, version: Long) {
         when (kind) {
             ArchiveDirectory.Kind.WFMU -> {
                 val answer = wfmu.showDirectory()
+                if (!isCurrentArchiveBrowse(version)) return
                 val shows = answer.value
                 if (answer.successful && shows != null) {
                     update {
@@ -3584,6 +3721,7 @@ class DesktopBackend : UiActions {
             ArchiveDirectory.Kind.KEXP -> {
                 val since = System.currentTimeMillis() - KexpArchiveClient.ARCHIVE_SPAN_MS + 86_400_000L
                 val answer = kexpArchive.recentShows(since)
+                if (!isCurrentArchiveBrowse(version)) return
                 val slots = answer.value
                 if (answer.successful && slots != null) {
                     val rows = slots.map { slot ->
@@ -3602,6 +3740,7 @@ class DesktopBackend : UiActions {
             ArchiveDirectory.Kind.KOOP -> {
                 archiveCanLoadMore = false
                 val answer = koopArchive.recentEpisodes()
+                if (!isCurrentArchiveBrowse(version)) return
                 val episodes = answer.value
                 if (answer.successful && episodes != null) {
                     update { it.copy(archiveLoading = false, archiveEpisodes = episodes.map { episode -> episodeUi(episode) }) }
@@ -3612,6 +3751,7 @@ class DesktopBackend : UiActions {
             ArchiveDirectory.Kind.WWOZ -> {
                 archiveCanLoadMore = false
                 val answer = wwozArchive.recentEpisodes()
+                if (!isCurrentArchiveBrowse(version)) return
                 val episodes = answer.value
                 if (answer.successful && episodes != null) {
                     update { it.copy(archiveLoading = false, archiveEpisodes = episodes.map { episode -> episodeUi(episode) }) }
@@ -3626,6 +3766,7 @@ class DesktopBackend : UiActions {
                     update { it.copy(archiveLoading = false, archiveError = "That podcast feed is not available.") }
                 } else {
                     val answer = podcastArchive.episodes(definition)
+                    if (!isCurrentArchiveBrowse(version)) return
                     val episodes = answer.value
                     if (answer.successful && episodes != null) {
                         update { it.copy(archiveLoading = false, archiveEpisodes = episodes.map { episode -> episodeUi(episode) }) }
@@ -3635,27 +3776,64 @@ class DesktopBackend : UiActions {
                 }
             }
             else -> {
-                val answer = archiveIa.search(query, null, null, page, "year desc", station)
+                val sort = if (archiveBrowseOldestFirst) "year asc" else "year desc"
+                val answer = archiveIa.search(query, archiveBrowseYearFrom, archiveBrowseYearTo,
+                    page, sort, station)
+                if (!isCurrentArchiveBrowse(version)) return
                 val found = answer.value
                 if (answer.successful && found != null) {
                     val rows = found.episodes.map { episode -> episodeUi(episode) }
                     archiveCanLoadMore =
                         found.numFound > page.toLong() * InternetArchiveClient.ROWS_PER_PAGE
+                    if (page == 1 && archiveBrowseYears.isEmpty()) {
+                        archiveBrowseYears = yearsOfArchiveRows(rows)
+                    }
                     if (page == 1) {
-                        update { it.copy(archiveLoading = false, archiveEpisodes = rows) }
+                        update { it.withArchiveBrowse(loading = false, episodes = rows, error = null) }
                     } else {
-                        update { it.copy(archiveLoading = false, archiveEpisodes = _state.value.archiveEpisodes + rows) }
+                        update {
+                            it.withArchiveBrowse(
+                                loading = false,
+                                episodes = _state.value.archiveEpisodes + rows,
+                                error = null
+                            )
+                        }
                     }
                 } else {
-                    update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                    archiveCanLoadMore = false
+                    update { it.withArchiveBrowse(loading = false, error = answer.errorMessage) }
                 }
             }
         }
     }
 
+    override fun goArchiveBack() {
+        archiveBrowseVersion.incrementAndGet()
+        archiveJob?.cancel()
+        if (archiveBrowseBackStack.isEmpty()) {
+            closeArchiveBrowse()
+            return
+        }
+        val frame = archiveBrowseBackStack.removeAt(archiveBrowseBackStack.lastIndex)
+        restoreArchiveBrowse(frame)
+    }
+
     override fun closeArchiveBrowse() {
+        archiveBrowseVersion.incrementAndGet()
         archiveBrowseEntry = null
-        update { it.copy(archiveBrowseTitle = "", archiveEpisodes = emptyList(), archiveError = null) }
+        archiveBrowseQuery = ""
+        archiveBrowseStation = ""
+        archiveBrowsePage = 1
+        resetArchiveBrowse(false)
+        archiveJob?.cancel()
+        update {
+            it.withArchiveBrowse(
+                loading = false,
+                episodes = emptyList(),
+                error = null,
+                title = ""
+            )
+        }
     }
 
     override fun browseArchivesMore() {
@@ -3663,8 +3841,20 @@ class DesktopBackend : UiActions {
         if (!archiveCanLoadMore || _state.value.archiveLoading) return
         archiveBrowsePage++
         update { it.copy(archiveLoading = true) }
-        archiveJob?.cancel()
-        archiveJob = scope.launch { readTheArchiveBrowse(entry.kind, archiveBrowseQuery, archiveBrowseStation, archiveBrowsePage) }
+        launchArchiveBrowse(entry.kind, archiveBrowseQuery, archiveBrowseStation, archiveBrowsePage)
+    }
+
+    override fun setArchiveOldestFirst(oldestFirst: Boolean) {
+        if (!archiveBrowseUsesInternetArchive || archiveBrowseOldestFirst == oldestFirst) return
+        archiveBrowseOldestFirst = oldestFirst
+        reloadInternetArchiveBrowse()
+    }
+
+    override fun selectArchiveYear(year: Int?) {
+        if (!archiveBrowseUsesInternetArchive || archiveBrowseYearFrom == year) return
+        archiveBrowseYearFrom = year
+        archiveBrowseYearTo = year
+        reloadInternetArchiveBrowse()
     }
 
     override fun searchArchives(query: String) {
@@ -3675,16 +3865,16 @@ class DesktopBackend : UiActions {
         archiveBrowseQuery = trimmed
         archiveBrowseStation = "Internet Archive"
         archiveBrowsePage = 1
+        resetArchiveBrowse(true)
         update {
-            it.copy(
-                archiveBrowseTitle = "Search: $trimmed",
-                archiveEpisodes = emptyList(),
-                archiveError = null,
-                archiveLoading = true
+            it.withArchiveBrowse(
+                loading = true,
+                episodes = emptyList(),
+                error = null,
+                title = "Search: $trimmed"
             )
         }
-        archiveJob?.cancel()
-        archiveJob = scope.launch { readTheArchiveBrowse(ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH, trimmed, "Internet Archive", 1) }
+        launchArchiveBrowse(ArchiveDirectory.Kind.INTERNET_ARCHIVE_SEARCH, trimmed, "Internet Archive", 1)
     }
 
     /** Plays a historical broadcast, continuing where the listener stopped. */
@@ -3709,24 +3899,43 @@ class DesktopBackend : UiActions {
 
     /** The episodes of one show of WFMU, in place of the directory. */
     private fun openTheEpisodesOfAWfmuShow(code: String) {
-        update { it.copy(archiveLoading = true, archiveError = null) }
+        val showRow = _state.value.archiveEpisodes.firstOrNull { it.savedId == "wfmu-show:$code" }
+        snapshotArchiveBrowse()?.let { frame ->
+            if (archiveBrowseBackStack.none { it.wfmuShowCode == frame.wfmuShowCode && it.title == frame.title }) {
+                archiveBrowseBackStack.add(frame)
+            }
+        }
+        archiveBrowseWfmuShowCode = code
+        archiveCanLoadMore = false
+        archiveBrowseUsesInternetArchive = false
+        update {
+            it.withArchiveBrowse(
+                loading = true,
+                episodes = emptyList(),
+                error = null,
+                title = showRow?.showTitle ?: "The archives of that show"
+            )
+        }
+        val version = archiveBrowseVersion.incrementAndGet()
         archiveJob?.cancel()
         archiveJob = scope.launch {
-            val answer = wfmu.episodes(code, _state.value.archiveEpisodes
-                .firstOrNull { it.savedId == "wfmu-show:$code" }?.dj)
+            val answer = wfmu.episodes(code, showRow?.dj)
+            if (!isCurrentArchiveBrowse(version)) return@launch
             val episodes = answer.value
             if (answer.successful && episodes != null) {
                 val rows = episodes.map { episode -> episodeUi(episode) }
                 update {
-                    it.copy(
-                        archiveLoading = false,
-                        archiveEpisodes = rows,
-                        archiveBrowseTitle = rows.firstOrNull()?.showTitle?.substringBefore(" from ")
+                    it.withArchiveBrowse(
+                        loading = false,
+                        episodes = rows,
+                        error = null,
+                        title = rows.firstOrNull()?.showTitle?.substringBefore(" from ")
+                            ?: showRow?.showTitle
                             ?: "The archives of that show"
                     )
                 }
             } else {
-                update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
+                update { it.withArchiveBrowse(loading = false, error = answer.errorMessage) }
             }
         }
     }
@@ -3979,7 +4188,18 @@ class DesktopBackend : UiActions {
             }
             store.saveArchiveShows(ArrayList(archiveShows))
         }
-        update { it.copy(archiveSaved = archiveSavedUi(), archiveEpisodes = withFavoriteMarks(_state.value.archiveEpisodes)) }
+        val favoriteNow = synchronized(dataLock) {
+            archiveShows.firstOrNull { it.savedId == savedId }?.favorite ?: false
+        }
+        update {
+            it.copy(
+                archiveSaved = archiveSavedUi(),
+                archiveEpisodes = withFavoriteMarks(_state.value.archiveEpisodes),
+                archivePlaying = it.archivePlaying?.let { playing ->
+                    if (playing.savedId == savedId) playing.copy(favorite = favoriteNow) else playing
+                }
+            )
+        }
     }
 
     /** Puts the favourite marks of the store onto the rows of the browse. */

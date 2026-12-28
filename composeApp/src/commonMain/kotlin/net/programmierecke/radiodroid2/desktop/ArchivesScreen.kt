@@ -3,30 +3,38 @@ package net.programmierecke.radiodroid2.desktop
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,6 +62,7 @@ import java.util.Locale
  * KEXP, with the broadcasts the app remembers and the search over the
  * audio of the archive.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ArchivesScreen(state: UiState, actions: UiActions) {
     var searchQuery by remember { mutableStateOf("") }
@@ -83,14 +92,23 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
         val browsing = state.archiveBrowseTitle.isNotBlank()
         if (browsing) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.archiveCanGoBack) {
+                    OutlinedButton(onClick = { actions.goArchiveBack() }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Back")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 OutlinedButton(onClick = { actions.closeArchiveBrowse() }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Directory")
+                    Text("All archives")
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(state.archiveBrowseTitle, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             // The filter of the section: the shows of a station by name,
@@ -102,15 +120,51 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (state.archiveBrowseUsesInternetArchive) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !state.archiveOldestFirst,
+                        onClick = { actions.setArchiveOldestFirst(false) },
+                        label = { Text("Newest first") }
+                    )
+                    FilterChip(
+                        selected = state.archiveOldestFirst,
+                        onClick = { actions.setArchiveOldestFirst(true) },
+                        label = { Text("Oldest first") }
+                    )
+                    if (state.archiveYears.isNotEmpty()) {
+                        FilterChip(
+                            selected = state.archiveSelectedYear == null,
+                            onClick = { actions.selectArchiveYear(null) },
+                            label = { Text("All years") }
+                        )
+                        state.archiveYears.forEach { year ->
+                            FilterChip(
+                                selected = state.archiveSelectedYear == year,
+                                onClick = { actions.selectArchiveYear(year) },
+                                label = { Text(year.toString()) }
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             val baseEpisodes = state.archiveEpisodes
             val visibleEpisodes = if (browseFilter.isBlank()) baseEpisodes
             else baseEpisodes.filter { archiveEpisodeMatches(it, browseFilter) }
             LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(visibleEpisodes, key = { it.savedId }) { episode ->
-                    ArchiveEpisodeRow(episode) { actions.playArchiveEpisode(episode.savedId) }
+                    ArchiveEpisodeRow(
+                        episode,
+                        onOpen = { actions.playArchiveEpisode(episode.savedId) },
+                        onToggleFavorite = { actions.toggleArchiveFavorite(episode.savedId) }
+                    )
                 }
-                if (baseEpisodes.isNotEmpty()) {
+                if (baseEpisodes.isNotEmpty() && state.archiveCanLoadMore) {
                     item {
                         TextButton(
                             onClick = { actions.browseArchivesMore() },
@@ -127,6 +181,9 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                 }
             }
         } else {
+            val stationEntries = state.archiveEntries.filter { it.section == ArchiveEntrySection.STATION }
+            val collectionEntries = state.archiveEntries.filter { it.section == ArchiveEntrySection.COLLECTION }
+            val genreEntries = state.archiveEntries.filter { it.section == ArchiveEntrySection.GENRE }
             LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,24 +210,69 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                     }
                 }
                 val saved = state.archiveSaved
-                if (saved.isNotEmpty()) {
+                val favorites = saved.filter { it.favorite }
+                val continuing = saved.filter { it.lastPositionMs > 0L }
+                if (favorites.isNotEmpty()) {
+                    item {
+                        Text("Favorite broadcasts", style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                    items(favorites, key = { "favorite:" + it.savedId }) { episode ->
+                        ArchiveEpisodeRow(
+                            episode,
+                            resumeLabel = episode.lastPositionMs,
+                            onOpen = { actions.playArchiveEpisode(episode.savedId) },
+                            onToggleFavorite = { actions.toggleArchiveFavorite(episode.savedId) }
+                        )
+                    }
+                }
+                if (continuing.isNotEmpty()) {
                     item {
                         Text("Continue listening", style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold)
                     }
-                    items(saved, key = { "saved:" + it.savedId }) { episode ->
-                        ArchiveEpisodeRow(episode, resumeLabel = episode.lastPositionMs) {
-                            actions.playArchiveEpisode(episode.savedId)
-                        }
+                    items(continuing, key = { "saved:" + it.savedId }) { episode ->
+                        ArchiveEpisodeRow(
+                            episode,
+                            resumeLabel = episode.lastPositionMs,
+                            onOpen = { actions.playArchiveEpisode(episode.savedId) },
+                            onToggleFavorite = { actions.toggleArchiveFavorite(episode.savedId) }
+                        )
                     }
                 }
                 item {
                     Spacer(Modifier.height(4.dp))
-                    Text("The archives of the stations", style = MaterialTheme.typography.titleSmall,
+                    Text("Station archives", style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold)
                 }
-                items(state.archiveEntries, key = { it.id }) { entry ->
+                items(stationEntries, key = { "station:" + it.id }) { entry ->
                     ArchiveEntryRow(entry) { actions.openArchiveEntry(entry.id) }
+                }
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Internet Archive collections", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                }
+                items(collectionEntries, key = { "collection:" + it.id }) { entry ->
+                    ArchiveEntryRow(entry) { actions.openArchiveEntry(entry.id) }
+                }
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Browse the Internet Archive by genre", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        genreEntries.forEach { entry ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { actions.openArchiveEntry(entry.id) },
+                                label = { Text(entry.name) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -197,7 +299,14 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                TextButton(onClick = { actions.stopPlayback() }) { Text("Stop") }
+                IconButton(onClick = { actions.toggleArchiveFavorite(playing.savedId) }) {
+                    Icon(
+                        if (playing.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (playing.favorite) "Remove archive favorite" else "Favorite this broadcast",
+                        tint = if (playing.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { actions.stopPlayback() }) { Text("Close") }
             }
             if (state.archiveDurationMs > 0L) {
                 val fraction = (state.archivePositionMs.toFloat() / state.archiveDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -227,34 +336,49 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
             }
             if (playing.description.isNotBlank()) {
                 Text(playing.description, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
             }
             val tracks = state.archiveTracks
             if (tracks.isNotEmpty()) {
-                Text("The playlist of the broadcast", style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold)
-                tracks.forEachIndexed { index, track ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { actions.seekArchiveTrack(index) }
-                            .padding(vertical = 2.dp)
-                    ) {
-                        if (track.offsetSeconds != null) {
-                            Text(formatArchiveTime(track.offsetSeconds * 1000L),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp))
-                        } else {
-                            Spacer(Modifier.width(52.dp))
+                var playlistExpanded by remember(playing.savedId) { mutableStateOf(false) }
+                val visibleTracks = if (playlistExpanded) tracks else tracks.take(5)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("The playlist of the broadcast", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (tracks.size > 5) {
+                        TextButton(onClick = { playlistExpanded = !playlistExpanded }) {
+                            Text(if (playlistExpanded) "Show less" else "All ${tracks.size}")
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(track.title.ifBlank { track.artist },
-                                style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                            if (track.artist.isNotBlank() && track.title.isNotBlank()) {
-                                Text(track.artist, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(max = 190.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    visibleTracks.forEachIndexed { index, track ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable { actions.seekArchiveTrack(index) }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            if (track.offsetSeconds != null) {
+                                Text(formatArchiveTime(track.offsetSeconds * 1000L),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp))
+                            } else {
+                                Spacer(Modifier.width(52.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(track.title.ifBlank { track.artist },
+                                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
+                                if (track.artist.isNotBlank() && track.title.isNotBlank()) {
+                                    Text(track.artist, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -274,25 +398,41 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
 
 /** One broadcast of the archives, as a row. */
 @Composable
-private fun ArchiveEpisodeRow(episode: ArchiveEpisodeUi, resumeLabel: Long? = null,
-                              onPlay: () -> Unit) {
+private fun ArchiveEpisodeRow(
+    episode: ArchiveEpisodeUi,
+    resumeLabel: Long? = null,
+    onOpen: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val opensEpisodes = episode.savedId.startsWith("wfmu-show:")
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
-            Icon(
-                if (episode.favorite) Icons.Filled.Favorite else Icons.Filled.Inbox,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = if (episode.favorite) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (opensEpisodes) {
+                Icon(
+                    Icons.Filled.Inbox,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        if (episode.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (episode.favorite) "Remove archive favorite" else "Favorite this broadcast",
+                        modifier = Modifier.size(24.dp),
+                        tint = if (episode.favorite) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(episode.showTitle, style = MaterialTheme.typography.bodyMedium,
@@ -315,10 +455,20 @@ private fun ArchiveEpisodeRow(episode: ArchiveEpisodeUi, resumeLabel: Long? = nu
                     overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
-            FilledTonalButton(onClick = onPlay) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+            FilledTonalButton(onClick = onOpen) {
+                Icon(
+                    if (opensEpisodes) Icons.Filled.ChevronRight else Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
                 Spacer(Modifier.width(4.dp))
-                Text(if (resumeLabel != null && resumeLabel > 0L) "Resume" else "Play")
+                Text(
+                    when {
+                        opensEpisodes -> "Episodes"
+                        resumeLabel != null && resumeLabel > 0L -> "Resume"
+                        else -> "Play"
+                    }
+                )
             }
         }
     }

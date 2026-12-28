@@ -276,10 +276,17 @@ data class AlarmUi(
 )
 
 /** One row of the Archives screen: a station, a collection or a genre. */
+enum class ArchiveEntrySection {
+    STATION,
+    COLLECTION,
+    GENRE
+}
+
 data class ArchiveEntryUi(
     val id: String,
     val name: String,
-    val detail: String
+    val detail: String,
+    val section: ArchiveEntrySection
 )
 
 /** One historical broadcast the archives offer. */
@@ -376,6 +383,18 @@ data class UiState(
     val archiveTracks: List<ArchiveTrackUi> = emptyList(),
     /** The title of the browse that is open, or "" when the hub stands. */
     val archiveBrowseTitle: String = "",
+    /** True when the open browse has a parent browse to return to. */
+    val archiveCanGoBack: Boolean = false,
+    /** True when the open Internet Archive browse has another page. */
+    val archiveCanLoadMore: Boolean = false,
+    /** True when the open browse reads the Internet Archive. */
+    val archiveBrowseUsesInternetArchive: Boolean = false,
+    /** The years found in the open Internet Archive browse, newest first. */
+    val archiveYears: List<Int> = emptyList(),
+    /** The year the Internet Archive browse is limited to, or null for all. */
+    val archiveSelectedYear: Int? = null,
+    /** True when the Internet Archive browse sorts oldest first. */
+    val archiveOldestFirst: Boolean = false,
     /** The broadcasts that the app remembers, the last one first. */
     val archiveSaved: List<ArchiveEpisodeUi> = emptyList(),
     /** True while the archive reads one of its sources. */
@@ -448,10 +467,16 @@ interface UiActions {
     fun playRecording(id: String)
     /** Opens the browse of one entry of the archives: station, collection or genre. */
     fun openArchiveEntry(entryId: String)
+    /** Goes back one browse level, or to the hub when the first level is open. */
+    fun goArchiveBack()
     /** Goes back from a browse to the hub of the archives. */
     fun closeArchiveBrowse()
     /** Reads the next page of the browse that is open. */
     fun browseArchivesMore()
+    /** Sorts the open Internet Archive browse oldest first or newest first. */
+    fun setArchiveOldestFirst(oldestFirst: Boolean)
+    /** Limits the open Internet Archive browse to one year, or null for every year. */
+    fun selectArchiveYear(year: Int?)
     /** Searches the audio of the Internet Archive. */
     fun searchArchives(query: String)
     /** Plays one historical broadcast; [resumeMs] continues where it stopped. */
