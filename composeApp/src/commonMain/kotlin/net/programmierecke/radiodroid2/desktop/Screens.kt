@@ -794,7 +794,7 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Import stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Supported sources: extended M3U/M3U8, PLS, OPML and Radio Browser JSON from a file or a URL; Xtream Codes accounts; and the four Radio Browser top lists. Stations are merged into Imported Stations without duplicates.",
+                Text("Supported sources: extended M3U/M3U8, PLS, OPML and Radio Browser JSON from a file or a URL, and Xtream Codes accounts. Stations are merged into Imported Stations without duplicates.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { actions.importFromFile() }) {
@@ -806,11 +806,6 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
                         Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Xtream")
-                    }
-                    Button(onClick = { actions.importTopCategories() }) {
-                        Icon(Icons.Filled.List, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Top categories")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -824,7 +819,7 @@ internal fun ImportScreen(state: UiState, actions: UiActions) {
                 }
             }
         }
-        Text("The Xtream account is used once for the import and is never stored. Imported stations are grouped in the folder tree under Imported Playlists; re-importing the same account refreshes them in place. 'Near me' stays an Android-only source because it needs the location of the device.",
+        Text("The Xtream account is used once for the import and is never stored. Imported stations are grouped in the folder tree under Imported Playlists; re-importing the same account refreshes them in place.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(plural(state.importedStations.size, "imported station", "imported stations"), style = MaterialTheme.typography.titleSmall)
