@@ -2,7 +2,7 @@
 ; Built via Gradle task :composeApp:packageWindowsInstaller
 
 #ifndef AppVersion
-  #define AppVersion "1.0.7"
+  #define AppVersion "1.0.8"
 #endif
 #ifndef AppImageDir
   #error AppImageDir must be defined
@@ -38,8 +38,8 @@ UninstallDisplayIcon={app}\RadioDroid.exe
 LicenseFile={#LicenseFile}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
-Compression=lzma2/normal
-SolidCompression=yes
+Compression=lzma2/fast
+SolidCompression=no
 WizardStyle=modern
 CloseApplications=yes
 
