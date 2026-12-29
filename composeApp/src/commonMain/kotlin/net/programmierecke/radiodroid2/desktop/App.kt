@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1558,11 +1560,17 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                     )
                     Text(
                         buildString {
-                            if (np.artist.isNotBlank()) append(np.artist)
-                            if (np.stationName.isNotBlank() && np.stationName != np.title) {
+                            fun appendPart(part: String) {
+                                if (part.isBlank()) return
                                 if (isNotEmpty()) append(" · ")
-                                append(np.stationName)
+                                append(part)
                             }
+                            appendPart(np.artist)
+                            if (np.showName != np.title) appendPart(np.showName)
+                            if (np.showHost.isNotBlank() && !np.showName.contains(np.showHost, ignoreCase = true)) {
+                                appendPart(np.showHost)
+                            }
+                            if (np.stationName != np.title) appendPart(np.stationName)
                             if (isEmpty()) append("Choose a station to start listening")
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -1582,6 +1590,23 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                         Spacer(Modifier.width(6.dp))
                         Text(np.playbackState, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (np.stationKey != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = when (np.playbackKind) {
+                                    "podcast" -> MaterialTheme.colorScheme.tertiaryContainer
+                                    "archive", "recording" -> MaterialTheme.colorScheme.surfaceVariant
+                                    else -> MaterialTheme.colorScheme.primaryContainer
+                                }
+                            ) {
+                                Text(
+                                    mediaKindLabel(np, short = true),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
                         if (np.qualitySummary.isNotBlank() && !np.recordingPlayback) {
                             Spacer(Modifier.width(6.dp))
                             Surface(
@@ -1601,7 +1626,7 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                 IconButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
                     Icon(Icons.Filled.Stop, contentDescription = "Stop")
                 }
-                if (!np.recordingPlayback) {
+                if (!np.recordingPlayback && !np.archivePlayback) {
                     IconButton(
                         onClick = { actions.rewindOrGoLive() },
                         enabled = np.stationKey != null
@@ -1615,8 +1640,10 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                         )
                     }
                 }
-                IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null && !np.recordingPlayback) {
-                    Icon(Icons.Filled.Replay, contentDescription = "Reconnect")
+                if (!np.recordingPlayback && !np.archivePlayback) {
+                    IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
+                        Icon(Icons.Filled.Replay, contentDescription = "Reconnect")
+                    }
                 }
                 IconButton(onClick = { actions.setMuted(!state.muted) }) {
                     Icon(if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
@@ -1688,6 +1715,17 @@ internal fun ArtworkBox(path: String?, size: Int, modifier: Modifier = Modifier)
     }
 }
 
+/** The media kind in the words a listener uses. */
+private fun mediaKindLabel(np: NowPlayingUi, short: Boolean = false): String {
+    return when (np.playbackKind) {
+        "podcast" -> if (short) "Podcast" else "Podcast episode"
+        "archive" -> if (short) "Archive" else "Archived broadcast"
+        "recording" -> "Recording"
+        else -> if (short) "Live" else "Live radio"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowPlayingDialog(state: UiState, actions: UiActions) {
     val np = state.nowPlaying
@@ -1713,8 +1751,20 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     Text(np.artist, style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text(mediaKindLabel(np),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold)
                 if (np.album.isNotBlank()) {
                     Text("Album: ${np.album}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (np.showName.isNotBlank()) {
+                    Text("Show: ${np.showName}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (np.showHost.isNotBlank()) {
+                    Text("Host: ${np.showHost}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1746,27 +1796,32 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                     Text(np.metadataNote, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary)
                 }
-                Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = {
-                            val key = np.stationKey
-                            if (key != null && !np.recordingPlayback) {
-                                actions.setNowPlayingExpanded(false)
-                                actions.openMetadataEditor(key)
-                            }
-                        },
-                        enabled = np.stationKey != null && !np.recordingPlayback
-                    ) {
-                        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Song information")
-                    }
-                    OutlinedButton(onClick = { actions.refreshMetadata() }, enabled = np.stationKey != null && !np.recordingPlayback) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Refresh song info")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (!np.recordingPlayback && !np.archivePlayback) {
+                        FilledTonalButton(
+                            onClick = {
+                                val key = np.stationKey
+                                if (key != null) {
+                                    actions.setNowPlayingExpanded(false)
+                                    actions.openMetadataEditor(key)
+                                }
+                            },
+                            enabled = np.stationKey != null
+                        ) {
+                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Song information")
+                        }
+                        OutlinedButton(onClick = { actions.refreshMetadata() }, enabled = np.stationKey != null) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Refresh song info")
+                        }
                     }
                     if (np.artist.isNotBlank() && np.title.isNotBlank() && !np.recordingPlayback) {
                         OutlinedButton(onClick = { actions.openLyrics() }) {
@@ -1775,10 +1830,12 @@ private fun NowPlayingDialog(state: UiState, actions: UiActions) {
                             Text("Lyrics")
                         }
                     }
-                    OutlinedButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null && !np.recordingPlayback) {
-                        Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Reconnect")
+                    if (!np.recordingPlayback && !np.archivePlayback) {
+                        OutlinedButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
+                            Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reconnect")
+                        }
                     }
                     OutlinedButton(onClick = { actions.setMiniPlayerOpen(true) }, enabled = np.stationKey != null) {
                         Icon(Icons.Filled.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(16.dp))

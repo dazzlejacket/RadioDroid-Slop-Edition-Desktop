@@ -20,6 +20,7 @@ public final class DiscoveryParsers {
     public static boolean supports(String kind) {
         return "icecast".equals(kind) || "shoutcast".equals(kind)
                 || "azuracast".equals(kind) || "infomaniak".equals(kind) || "kexp".equals(kind)
+                || "wfmu".equals(kind)
                 || "instant-audio".equals(kind) || "shoutcast-json".equals(kind)
                 || "chirp".equals(kind) || "kcrw".equals(kind)
                 || "json-path".equals(kind) || "securenet-playlist".equals(kind)

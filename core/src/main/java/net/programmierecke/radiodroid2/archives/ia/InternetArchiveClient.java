@@ -40,6 +40,8 @@ public final class InternetArchiveClient {
     /** The largest answer the app accepts. */
     private static final long MAX_BODY_BYTES = 4L * 1024L * 1024L;
 
+    private static final long MAX_SEARCH_RESULTS = 10_000L;
+
     private final OkHttpClient httpClient;
 
     public InternetArchiveClient(@NotNull OkHttpClient httpClient) {
@@ -97,6 +99,7 @@ public final class InternetArchiveClient {
                 .addQueryParameter("page", String.valueOf(Math.max(1, page)));
         url.addQueryParameter("fl[]", "identifier");
         url.addQueryParameter("fl[]", "title");
+        url.addQueryParameter("fl[]", "date");
         url.addQueryParameter("fl[]", "year");
         url.addQueryParameter("fl[]", "description");
         url.addQueryParameter("fl[]", "collection");
@@ -139,13 +142,23 @@ public final class InternetArchiveClient {
         if (pages <= 1L) {
             return first;
         }
-        long page = 1L + (Math.abs(seed) % pages);
+        long page = randomPage(first.value.numFound, ROWS_PER_PAGE, seed);
         if (page == 1L) {
             return first;
         }
         Outcome<InternetArchiveJson.SearchAnswer> chosen =
                 search(query, null, null, (int) Math.min(page, Integer.MAX_VALUE), null, station);
         return chosen.successful ? chosen : first;
+    }
+
+    static long randomPage(long numFound, int rowsPerPage, long seed) {
+        if (numFound <= 0L || rowsPerPage <= 0) {
+            return 1L;
+        }
+        long pages = (numFound + rowsPerPage - 1L) / rowsPerPage;
+        long reachablePages = Math.max(1L, MAX_SEARCH_RESULTS / rowsPerPage);
+        long boundedPages = Math.min(pages, reachablePages);
+        return 1L + Math.floorMod(seed, boundedPages);
     }
 
     /** Puts the kind and the years around the query of the user. */

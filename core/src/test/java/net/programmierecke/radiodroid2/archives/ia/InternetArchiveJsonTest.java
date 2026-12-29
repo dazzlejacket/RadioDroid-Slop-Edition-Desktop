@@ -59,6 +59,48 @@ class InternetArchiveJsonTest {
         assertNull(episode);
     }
 
+
+    @Test
+    void searchUsesThePublishedDateAndReadsEntitiesAsText() {
+        String json = "{\"response\":{\"numFound\":1,\"docs\":[{\"identifier\":\"headache-interview-berkeley-kalx\","
+                + "\"title\":\"Headache Interview Berkeley KALX\","
+                + "\"date\":\"2026-11-02T00:00:00Z\","
+                + "\"description\":\"KALX Berkeley - Headache (Joe &amp; Francis) Interview\"}]}}";
+        InternetArchiveJson.SearchAnswer answer = InternetArchiveJson.parseSearch(json, "KALX 90.7");
+        assertNotNull(answer);
+        assertEquals(1, answer.episodes.size());
+        ArchiveEpisode episode = answer.episodes.get(0);
+        assertEquals(msUtc(2026, 11, 2, 0), episode.broadcastDateMs);
+        assertEquals("Headache Interview Berkeley KALX", episode.showTitle);
+        assertEquals("KALX Berkeley - Headache (Joe & Francis) Interview", episode.description);
+    }
+
+    @Test
+    void anItemUsesThePublishedDateAndDoesNotInventOneFromAYear() {
+        String json = "{\"metadata\":{\"identifier\":\"headache-interview-berkeley-kalx\","
+                + "\"title\":\"Headache &amp; Francis\","
+                + "\"creator\":\"KALX Berkeley\","
+                + "\"date\":\"2026-11-02\","
+                + "\"description\":\"Joe &amp; Francis\"},"
+                + "\"files\":[{\"name\":\"show.mp3\",\"format\":\"VBR MP3\",\"length\":\"10:00\"}]}";
+        ArchiveEpisode episode = InternetArchiveJson.parseItem(json, "KALX 90.7");
+        assertNotNull(episode);
+        assertEquals("Headache & Francis", episode.showTitle);
+        assertEquals("Joe & Francis", episode.description);
+        assertEquals(msUtc(2026, 11, 2, 0), episode.broadcastDateMs);
+        assertEquals(0L, InternetArchiveJson.archiveDateMs("2026"),
+                "a year alone is not a broadcast date");
+    }
+
+    @Test
+    void theRandomPageStaysInsideTheSearchableWindow() {
+        assertEquals(400L, InternetArchiveClient.randomPage(4_000_000L, 25, 399L));
+        assertEquals(1L, InternetArchiveClient.randomPage(4_000_000L, 25, 400L));
+        assertEquals(2L, InternetArchiveClient.randomPage(50L, 25, 1L));
+        assertEquals(1L, InternetArchiveClient.randomPage(0L, 25, 99L));
+        assertTrue(InternetArchiveClient.randomPage(4_000_000L, 25, -401L) >= 1L);
+    }
+
     @Test
     void theLengthComesInTwoShapes() {
         assertEquals(3726L, InternetArchiveJson.lengthSeconds("3726.83"));

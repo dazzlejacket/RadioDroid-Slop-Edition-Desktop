@@ -68,6 +68,10 @@ data class NowPlayingUi(
     val title: String = "",
     val artist: String = "",
     val album: String = "",
+    /** The programme or show the current live broadcast belongs to, when published separately. */
+    val showName: String = "",
+    /** The host of the live programme, when the station publishes one separately. */
+    val showHost: String = "",
     val source: String = "",
     val freshness: String = "",
     val rule: String = "",
@@ -88,6 +92,8 @@ data class NowPlayingUi(
     val behindLive: Boolean = false,
     /** True while playing a historical broadcast of the archives. */
     val archivePlayback: Boolean = false,
+    /** What the listener is hearing: live radio, an archived broadcast, a podcast or a recording. */
+    val playbackKind: String = "live",
     /** Concise stream quality label, e.g. "AAC 128 kbps". */
     val qualitySummary: String = "",
     /** Full stream quality label with provenance, e.g. "Verified · AAC 128 kbps · 44.1 kHz · Stereo". */
@@ -306,6 +312,10 @@ data class ArchiveEpisodeUi(
     val offsetSeconds: Long,
     val webUrl: String,
     val streamOnly: Boolean,
+    /** True for a podcast episode rather than a full broadcast recording. */
+    val podcast: Boolean = false,
+    /** True while the station is still recording this schedule slot. */
+    val liveInProgress: Boolean = false,
     val favorite: Boolean = false,
     val lastPositionMs: Long = 0L
 )

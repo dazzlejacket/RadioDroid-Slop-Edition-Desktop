@@ -79,6 +79,7 @@ import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetad
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlaySynchronizer
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlayTimeline
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.WfmuNowPlaying
 import net.programmierecke.radiodroid2.station.live.metadata.lastfm.LfmApiClient
 import net.programmierecke.radiodroid2.station.live.metadata.listenbrainz.ListenBrainzApiClient
 import net.programmierecke.radiodroid2.station.live.metadata.srm.SrmConfirmation
@@ -94,6 +95,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -115,6 +117,10 @@ class DesktopBackend : UiActions {
     private val srmSampleRate = 16_000
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val vlcControlExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "RadioDroid-vlc-control").apply { isDaemon = true }
+    }
 
     private val diagnostics = net.programmierecke.radiodroid2.logging.DiagnosticsLog()
     private val _state = MutableStateFlow(UiState())
@@ -368,6 +374,8 @@ class DesktopBackend : UiActions {
     private var discoveryActiveUntil = 0L
     @Volatile
     private var discoveryEntryId = ""
+    private var wfmuShowDirectory: Map<String, WfmuHtml.Show> = emptyMap()
+    private var wfmuShowDirectoryFetchedAt = 0L
     @Volatile
     private var discoveryDiagnostic = "not-started"
     @Volatile
@@ -732,6 +740,13 @@ class DesktopBackend : UiActions {
             startKexpDiscoveryPoller(station, entry, generation)
             return
         }
+        if (entry.kind == "wfmu") {
+            // Do not let the first ambiguous ICY sentence win the race against
+            // the first fetch of the authoritative playlist endpoint.
+            discoveryActiveUntil = System.currentTimeMillis() + 30_000L
+            startWfmuDiscoveryPoller(station, entry, generation)
+            return
+        }
         discoveryJob = scope.launch {
             var failures = 0
             while (isActive && desiredPlaying && activeGeneration == generation
@@ -872,6 +887,137 @@ class DesktopBackend : UiActions {
                     delay(if (failures >= 2) 60_000L else 25_000L)
                 }
             }
+        }
+    }
+
+    /**
+     * WFMU discovery poller. The station's Icecast title is a display sentence
+     * whose "by" clause also contains the programme and the station name, so it
+     * cannot be split reliably. The station-owned JSON feed carries the song,
+     * programme and host-talk segment in separate fields; that answer is the
+     * authority for music and speech, and the ambiguous ICY sentence is not
+     * allowed to replace it during a short endpoint failure.
+     */
+    private fun startWfmuDiscoveryPoller(station: DesktopStation, entry: DiscoveryRegistry.Entry,
+                                         generation: Long) {
+        discoveryJob = scope.launch {
+            var failures = 0
+            var lastSpeechKey = ""
+            while (isActive && desiredPlaying && activeGeneration == generation
+                && currentStation?.key() == station.key() && !userPaused
+            ) {
+                val config = configs[station.key()]
+                if (config != null && !config.usesStreamMetadata()) break
+                val body = try {
+                    withContext(Dispatchers.IO) { scrobbleRadio.fetchBody(entry) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                }
+                val nowPlaying = try {
+                    WfmuNowPlaying.parse(body)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                }
+                if (!isActive || activeGeneration != generation || currentStation?.key() != station.key()) break
+                if (nowPlaying == null) {
+                    failures = minOf(failures + 1, 3)
+                    discoveryDiagnostic = "connector=wfmu fetch=unavailable/invalid"
+                    // For this station the ICY sentence is known to mix the show
+                    // into the artist. No song information is better than wrong
+                    // song information while the authoritative feed is down.
+                    discoveryActiveUntil = System.currentTimeMillis() + 60_000L
+                    discoveryEntryId = entry.id
+                    delay(if (failures >= 2) 45_000L else 20_000L)
+                    continue
+                }
+
+                failures = 0
+                discoveryActiveUntil = System.currentTimeMillis() + 45_000L
+                discoveryEntryId = entry.id
+                val showIdentity = try {
+                    wfmuShowIdentity(nowPlaying.programId, nowPlaying.programTitle)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    nowPlaying.programTitle to ""
+                }
+                if (!isActive || activeGeneration != generation || currentStation?.key() != station.key()) break
+                val showName = showIdentity.first
+                val showHost = showIdentity.second
+                val track = nowPlaying.track()
+                if (track != null) {
+                    lastSpeechKey = ""
+                    discoveryDiagnostic =
+                        "connector=wfmu segment=${nowPlaying.segmentId} fetched='${track.artist} - ${track.title}'"
+                    val eventAt = System.currentTimeMillis()
+                    val result = pipeline.process(
+                        station.key(), station.name, track.title, track.artist, track.album,
+                        MetadataSource.DISCOVERY, eventAt, nowPlaying.segmentId, TrackFreshness.RECENT
+                    )
+                    acceptMetadata(station, result, track.artworkUrl.ifBlank { null },
+                        "WFMU live playlist", showName, showHost)
+                } else {
+                    val speechKey = nowPlaying.programId + ":" + nowPlaying.segmentId + ":" + nowPlaying.spokenText
+                    discoveryDiagnostic = "connector=wfmu segment=${nowPlaying.segmentId} speech-or-missing"
+                    if (speechKey != lastSpeechKey) {
+                        lastSpeechKey = speechKey
+                        pipeline.reset()
+                        lyricsPrefetched = null
+                        val displayShow = showName.ifBlank { station.name }
+                        val note = if (nowPlaying.live) nowPlaying.spokenText
+                        else "No live song information is available."
+                        update { s ->
+                            if (s.nowPlaying.stationKey != station.key()) s
+                            else s.copy(nowPlaying = s.nowPlaying.copy(
+                                title = displayShow,
+                                artist = "",
+                                album = "",
+                                showName = displayShow,
+                                showHost = showHost,
+                                source = "DISCOVERY",
+                                freshness = "live",
+                                rule = "wfmu-program",
+                                streamTitle = "",
+                                metadataNote = note,
+                                artworkPath = null,
+                                artworkNote = "Looking up artwork..."
+                            ))
+                        }
+                        requestArtwork(station, "", "", "", station.favicon, "station icon")
+                    }
+                }
+                delay(15_000L)
+            }
+        }
+    }
+
+    /**
+     * Reads the public WFMU programme directory for the clean programme name
+     * and host. The now-playing feed names the programme by stable code and
+     * often by a display title; the directory is the station's own fielded
+     * source for the separate host name, so no "with"-suffix is stripped by hand.
+     */
+    private suspend fun wfmuShowIdentity(programId: String, fallbackTitle: String): Pair<String, String> {
+        if (programId.isBlank()) return fallbackTitle to ""
+        val now = System.currentTimeMillis()
+        val refreshAfterMs = if (wfmuShowDirectory.isEmpty()) 15L * 60L * 1000L else 6L * 60L * 60L * 1000L
+        if (now - wfmuShowDirectoryFetchedAt > refreshAfterMs) {
+            wfmuShowDirectoryFetchedAt = now
+            val outcome = withContext(Dispatchers.IO) { wfmu.showDirectory() }
+            val shows = outcome.value
+            if (outcome.successful && shows != null) {
+                wfmuShowDirectory = shows.associateBy { it.code }
+            }
+        }
+        val show = wfmuShowDirectory[programId]
+        return if (show != null) {
+            show.name to (show.dj ?: "")
+        } else {
+            fallbackTitle to ""
         }
     }
 
@@ -1467,7 +1613,9 @@ class DesktopBackend : UiActions {
         station: DesktopStation,
         result: MetadataPipeline.Result,
         artworkHint: String?,
-        noteOverride: String? = null
+        noteOverride: String? = null,
+        programName: String = "",
+        programHost: String = ""
     ) {
         // SRM_ONLY stations receive only their recognition results: the ICY
         // reader, the custom poller and the discovery poller are never started
@@ -1492,6 +1640,8 @@ class DesktopBackend : UiActions {
                 title = if (hasSong) metadata.getDisplayTitle() else station.name,
                 artist = if (hasSong) metadata.getDisplaySubtitle() else "",
                 album = if (hasSong) metadata.getAlbum() else "",
+                showName = programName,
+                showHost = programHost,
                 source = if (hasSong) metadata.getSource().name else "STREAM",
                 freshness = if (hasSong) metadata.getFreshness().getShortName() else "unknown",
                 rule = metadata.getRuleDescription(),
@@ -1774,18 +1924,28 @@ class DesktopBackend : UiActions {
     override fun togglePlayPause() {
         val station = currentStation
         val nowPlaying = _state.value.nowPlaying
-        if (station == null && !nowPlaying.recordingPlayback) return
+        if (station == null && !nowPlaying.recordingPlayback && !nowPlaying.archivePlayback) return
         val now = System.currentTimeMillis()
         if (nowPlaying.isPlaying) {
             userPaused = true
             reconnectController.onUserPaused()
-            vlc.setPaused(true)
+            vlcControlExecutor.execute {
+                try {
+                    vlc.setPaused(true)
+                } catch (_: Throwable) {
+                }
+            }
             scrobbleEngine.onPlaybackChanged(false, now)
             updatePlaybackState("Paused", false, true)
         } else if (nowPlaying.isPaused) {
             userPaused = false
             reconnectController.onUserResumed()
-            vlc.setPaused(false)
+            vlcControlExecutor.execute {
+                try {
+                    vlc.setPaused(false)
+                } catch (_: Throwable) {
+                }
+            }
             scrobbleEngine.onPlaybackChanged(true, now)
             updatePlaybackState("Playing", true, false)
         } else if (station != null && (nowPlaying.stationKey == null || nowPlaying.playbackState == "Stopped"
@@ -3425,7 +3585,8 @@ class DesktopBackend : UiActions {
                     playbackState = "Connecting",
                     minimumSeconds = settings.minimumListeningSeconds,
                     metadataNote = "Playing recording: ${record.fileName}",
-                    recordingPlayback = true
+                    recordingPlayback = true,
+                    playbackKind = "recording"
                 ),
                 recordings = recordingsUi(),
                 statusMessage = "Playing recording ${record.fileName}"
@@ -3529,6 +3690,7 @@ class DesktopBackend : UiActions {
             offsetSeconds = record.offsetSeconds,
             webUrl = record.webUrl ?: "",
             streamOnly = record.streamOnly,
+            podcast = net.programmierecke.radiodroid2.archives.ArchiveSource.byKey(record.source)?.isPodcast == true,
             favorite = record.favorite,
             lastPositionMs = record.lastPositionMs
         )
@@ -3551,6 +3713,7 @@ class DesktopBackend : UiActions {
             offsetSeconds = episode.offsetSeconds,
             webUrl = episode.webUrl ?: "",
             streamOnly = episode.streamOnly,
+            podcast = episode.source.isPodcast,
             favorite = record?.favorite ?: false,
             lastPositionMs = record?.lastPositionMs ?: 0L
         )
@@ -3747,14 +3910,18 @@ class DesktopBackend : UiActions {
                 if (!isCurrentArchiveBrowse(version)) return
                 val slots = answer.value
                 if (answer.successful && slots != null) {
-                    val rows = slots.map { slot ->
+                    val nowMs = System.currentTimeMillis()
+                    val rows = slots.mapIndexed { index, slot ->
                         val hourMs = slot.startMs - slot.startMs % 3_600_000L
-                        ArchiveEpisode(
+                        val episode = ArchiveEpisode(
                             "hour-$hourMs", ArchiveSource.KEXP, "KEXP 90.3",
                             slot.programName, slot.hostNames.ifBlank { null }, slot.tagline,
                             "", slot.imageUri, 0L, hourMs, 0L, null, false
                         )
-                    }.map { episode -> episodeUi(episode) }
+                        episodeUi(episode).copy(
+                            liveInProgress = kexpNewestSlotIsInProgress(slot.startMs, nowMs, index == 0)
+                        )
+                    }
                     update { it.copy(archiveLoading = false, archiveEpisodes = rows) }
                 } else {
                     update { it.copy(archiveLoading = false, archiveError = answer.errorMessage) }
@@ -4092,7 +4259,8 @@ class DesktopBackend : UiActions {
                     metadataNote = if (episode.streamOnly)
                         "Streaming only - this recording may only be streamed from the archive." else "",
                     recordingPlayback = false,
-                    archivePlayback = true
+                    archivePlayback = true,
+                    playbackKind = if (episode.source.isPodcast) "podcast" else "archive"
                 ),
                 archivePlaying = episodeUi(episode),
                 archiveTracks = tracks.map { track ->
@@ -4100,6 +4268,7 @@ class DesktopBackend : UiActions {
                 },
                 archivePositionMs = 0L,
                 archiveDurationMs = episode.durationSeconds * 1000L,
+                archiveError = null,
                 statusMessage = "Playing ${episode.showTitle}"
             )
         }
@@ -4139,6 +4308,13 @@ class DesktopBackend : UiActions {
             existing.audioUrl = episode.audioUrl
             existing.station = episode.station
             existing.showTitle = episode.showTitle
+            existing.dj = episode.dj
+            existing.description = episode.description
+            existing.artworkUrl = episode.artworkUrl
+            if (episode.durationSeconds > 0L) existing.durationSeconds = episode.durationSeconds
+            if (episode.broadcastDateMs > 0L) existing.broadcastDateMs = episode.broadcastDateMs
+            existing.webUrl = episode.webUrl
+            existing.streamOnly = episode.streamOnly
             return existing
         }
     }
@@ -4156,7 +4332,31 @@ class DesktopBackend : UiActions {
                 }
             }
         }
-        update { it.copy(archivePositionMs = positionMs, archiveDurationMs = durationMs) }
+        val currentTrack = currentArchiveTrackIndex(_state.value.archiveTracks, positionMs)
+            ?.let { index -> _state.value.archiveTracks.getOrNull(index) }
+        update { state ->
+            val updatedNowPlaying = if (state.nowPlaying.archivePlayback) {
+                if (currentTrack != null) {
+                    val trackTitle = currentTrack.title.ifBlank { currentTrack.artist }
+                    state.nowPlaying.copy(
+                        title = trackTitle,
+                        artist = if (currentTrack.title.isBlank()) "" else currentTrack.artist,
+                        album = currentTrack.album
+                    )
+                } else {
+                    state.nowPlaying.copy(
+                        title = episode.showTitle,
+                        artist = episode.dj ?: "",
+                        album = ""
+                    )
+                }
+            } else state.nowPlaying
+            state.copy(
+                archivePositionMs = positionMs,
+                archiveDurationMs = durationMs,
+                nowPlaying = updatedNowPlaying
+            )
+        }
         val now = System.currentTimeMillis()
         if (now - archivePositionSavedAt < 5_000L) return
         archivePositionSavedAt = now
@@ -4167,19 +4367,26 @@ class DesktopBackend : UiActions {
             }
             store.saveArchiveShows(ArrayList(archiveShows))
         }
+        update { it.copy(archiveSaved = archiveSavedUi()) }
     }
 
     /** Jumps to a place in the broadcast that plays. */
     override fun seekArchive(positionMs: Long) {
         if (archivePlayback == null) return
-        vlc.seekToMs(positionMs.coerceAtLeast(0L))
+        val targetMs = positionMs.coerceAtLeast(0L)
+        vlcControlExecutor.execute {
+            try {
+                vlc.seekToMs(targetMs)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     /** Jumps to a song of the broadcast that plays. */
     override fun seekArchiveTrack(index: Int) {
         val track = _state.value.archiveTracks.getOrNull(index) ?: return
         val offset = track.offsetSeconds ?: return
-        vlc.seekToMs(offset * 1000L)
+        seekArchive(offset * 1000L)
     }
 
     override fun toggleArchiveFavorite(savedId: String) {
@@ -4247,14 +4454,22 @@ class DesktopBackend : UiActions {
                 update { it.copy(archiveLoading = false, archiveError = "The archive could not be read.") }
                 return@launch
             }
-            val pick = found.episodes[(seed / 7 % found.episodes.size).toInt()]
-            val item = archiveIa.item(pick.id, pick.station)
-            val episode = item.value
-            if (item.successful && episode != null) {
-                playArchive(episode, emptyList(), episode.audioUrl)
-                update { it.copy(archiveLoading = false) }
-            } else {
-                update { it.copy(archiveLoading = false, archiveError = "That broadcast cannot be played.") }
+            val start = (seed / 7 % found.episodes.size).toInt()
+            val attempts = minOf(6, found.episodes.size)
+            var played = false
+            for (step in 0 until attempts) {
+                val pick = found.episodes[(start + step) % found.episodes.size]
+                val item = archiveIa.item(pick.id, pick.station)
+                val episode = item.value
+                if (item.successful && episode != null) {
+                    playArchive(episode, emptyList(), episode.audioUrl)
+                    update { it.copy(archiveLoading = false) }
+                    played = true
+                    break
+                }
+            }
+            if (!played) {
+                update { it.copy(archiveLoading = false, archiveError = "No playable broadcast was found in this archive page.") }
             }
         }
     }
@@ -5308,6 +5523,10 @@ class DesktopBackend : UiActions {
         }
         try {
             icy.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            vlcControlExecutor.shutdownNow()
         } catch (_: Throwable) {
         }
         try {

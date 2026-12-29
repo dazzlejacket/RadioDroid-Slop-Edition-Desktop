@@ -1,5 +1,6 @@
 package net.programmierecke.radiodroid2.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
@@ -43,12 +43,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -205,13 +207,13 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                         OutlinedButton(onClick = { actions.playRandomArchive() }) {
                             Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Random vintage")
+                            Text("Random broadcast")
                         }
                     }
                 }
                 val saved = state.archiveSaved
                 val favorites = saved.filter { it.favorite }
-                val continuing = saved.filter { it.lastPositionMs > 0L }
+                val continuing = saved.filter { it.lastPositionMs > 0L && !it.favorite }
                 if (favorites.isNotEmpty()) {
                     item {
                         Text("Favorite broadcasts", style = MaterialTheme.typography.titleSmall,
@@ -285,6 +287,12 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (playing.podcast) "Podcast episode" else "Archived broadcast",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary)
@@ -306,7 +314,7 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                         tint = if (playing.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(onClick = { actions.stopPlayback() }) { Text("Close") }
+                TextButton(onClick = { actions.stopPlayback() }) { Text("Stop") }
             }
             if (state.archiveDurationMs > 0L) {
                 val fraction = (state.archivePositionMs.toFloat() / state.archiveDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -342,9 +350,22 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
             val tracks = state.archiveTracks
             if (tracks.isNotEmpty()) {
                 var playlistExpanded by remember(playing.savedId) { mutableStateOf(false) }
-                val visibleTracks = if (playlistExpanded) tracks else tracks.take(5)
+                val currentTrackIndex = currentArchiveTrackIndex(tracks, state.archivePositionMs)
+                val windowStart = archiveTrackWindowStart(tracks.size, currentTrackIndex)
+                val visibleTracks = if (playlistExpanded) {
+                    tracks.mapIndexed { index, track -> index to track }
+                } else {
+                    val end = minOf(tracks.size, windowStart + 5)
+                    (windowStart until end).map { index -> index to tracks[index] }
+                }
+                val playlistListState = rememberLazyListState()
+                LaunchedEffect(playing.savedId, currentTrackIndex, playlistExpanded) {
+                    if (playlistExpanded && currentTrackIndex != null) {
+                        playlistListState.animateScrollToItem((currentTrackIndex - 1).coerceAtLeast(0))
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("The playlist of the broadcast", style = MaterialTheme.typography.titleSmall,
+                    Text("Playlist", style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (tracks.size > 5) {
                         TextButton(onClick = { playlistExpanded = !playlistExpanded }) {
@@ -352,16 +373,36 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                         }
                     }
                 }
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .heightIn(max = 190.dp)
-                        .verticalScroll(rememberScrollState())
+                currentTrackIndex?.let { index ->
+                    val currentTrack = tracks[index]
+                    Text(
+                        "Current track: " +
+                            listOf(currentTrack.title, currentTrack.artist)
+                                .filter { it.isNotBlank() }.joinToString(" — "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                LazyColumn(
+                    state = playlistListState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 190.dp)
                 ) {
-                    visibleTracks.forEachIndexed { index, track ->
+                    items(visibleTracks, key = { it.first }) { indexedTrack ->
+                        val index = indexedTrack.first
+                        val track = indexedTrack.second
+                        val isCurrent = index == currentTrackIndex
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().clickable { actions.seekArchiveTrack(index) }
-                                .padding(vertical = 2.dp)
+                            modifier = Modifier.fillMaxWidth()
+                                .background(
+                                    if (isCurrent) MaterialTheme.colorScheme.secondaryContainer
+                                    else Color.Transparent,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable(enabled = track.offsetSeconds != null) { actions.seekArchiveTrack(index) }
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
                             if (track.offsetSeconds != null) {
                                 Text(formatArchiveTime(track.offsetSeconds * 1000L),
@@ -372,7 +413,9 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(track.title.ifBlank { track.artist },
-                                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
                                 if (track.artist.isNotBlank() && track.title.isNotBlank()) {
                                     Text(track.artist, style = MaterialTheme.typography.labelSmall,
@@ -380,15 +423,20 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                                         overflow = TextOverflow.Ellipsis)
                                 }
                             }
+                            if (isCurrent) {
+                                Text("Now", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
-            } else if (playing.source == "kvrx" || playing.source == "the-current") {
-                Text("This episode does not publish a separate playlist.",
+            } else if (playing.podcast) {
+                Text("This podcast episode does not publish a separate playlist.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (playing.source == "wfmu" || playing.source == "kexp") {
-                Text("The archive names no songs for this broadcast yet.",
+                Text("No playlist is published for this broadcast.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -438,10 +486,16 @@ private fun ArchiveEpisodeRow(
                 Text(episode.showTitle, style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val detail = buildList {
+                    if (episode.liveInProgress) add("On air now")
+                    if (episode.podcast) add("Podcast")
                     add(episode.station)
                     if (episode.dj.isNotBlank()) add(episode.dj)
                     if (episode.broadcastDateMs > 0L) {
-                        add(SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(episode.broadcastDateMs)))
+                        add(formatArchiveDate(
+                            episode.broadcastDateMs,
+                            includeTime = episode.source == "kexp",
+                            useUtc = episode.source == "internet-archive"
+                        ))
                     }
                     if (episode.durationSeconds > 0L) {
                         add(formatArchiveTime(episode.durationSeconds * 1000L))
@@ -455,20 +509,26 @@ private fun ArchiveEpisodeRow(
                     overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
-            FilledTonalButton(onClick = onOpen) {
-                Icon(
-                    if (opensEpisodes) Icons.Filled.ChevronRight else Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    when {
-                        opensEpisodes -> "Episodes"
-                        resumeLabel != null && resumeLabel > 0L -> "Resume"
-                        else -> "Play"
-                    }
-                )
+            if (episode.liveInProgress && !opensEpisodes) {
+                Text("Recording", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold)
+            } else {
+                FilledTonalButton(onClick = onOpen) {
+                    Icon(
+                        if (opensEpisodes) Icons.Filled.ChevronRight else Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        when {
+                            opensEpisodes -> "Episodes"
+                            resumeLabel != null && resumeLabel > 0L -> "Resume"
+                            else -> "Play"
+                        }
+                    )
+                }
             }
         }
     }
@@ -508,6 +568,21 @@ internal fun formatArchiveTime(millis: Long): String {
     val seconds = total % 60L
     return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     else String.format(Locale.US, "%d:%02d", minutes, seconds)
+}
+
+/** The date of a broadcast, with the start time only when the source publishes one. */
+internal fun formatArchiveDate(millis: Long, includeTime: Boolean = false, useUtc: Boolean = false): String {
+    val date = Date(millis)
+    val dayFormat = SimpleDateFormat("d MMM yyyy", Locale.US)
+    val timeFormat = SimpleDateFormat("h:mm a", Locale.US)
+    if (useUtc) {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        dayFormat.timeZone = utc
+        timeFormat.timeZone = utc
+    }
+    val day = dayFormat.format(date)
+    if (!includeTime) return day
+    return day + " · " + timeFormat.format(date)
 }
 
 /** True when the filter of the section finds the broadcast in the row. */

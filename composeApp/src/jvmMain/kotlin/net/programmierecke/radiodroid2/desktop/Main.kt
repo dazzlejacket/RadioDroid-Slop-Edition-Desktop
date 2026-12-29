@@ -86,6 +86,7 @@ fun main(args: Array<String>) {
     var closeDialogRemember by remember { mutableStateOf(false) }
     var closeDialogChoice by remember { mutableStateOf("minimize") }
     val traySupported = try { java.awt.SystemTray.isSupported() } catch (_: Throwable) { false }
+    val livePlayback = state.nowPlaying.playbackKind == "live"
     val fallbackIcon = rememberVectorPainter(Icons.Filled.Radio)
     val icon = remember {
         loadAppIconPainter() ?: fallbackIcon
@@ -143,7 +144,7 @@ fun main(args: Array<String>) {
                     onClick = { backend.togglePlayPause() }
                 )
                 Item("Stop", enabled = state.nowPlaying.stationKey != null, onClick = { backend.stopPlayback() })
-                Item("Reconnect", enabled = state.nowPlaying.stationKey != null, onClick = { backend.reconnect() })
+                Item("Reconnect", enabled = livePlayback && state.nowPlaying.stationKey != null, onClick = { backend.reconnect() })
                 Item("Next favourite", onClick = { backend.playRelativeFavorite(1) })
                 Item("Previous favourite", onClick = { backend.playRelativeFavorite(-1) })
                 Separator()
@@ -190,7 +191,7 @@ fun main(args: Array<String>) {
                 )
                 Item(
                     "Reconnect",
-                    enabled = state.nowPlaying.stationKey != null,
+                    enabled = livePlayback && state.nowPlaying.stationKey != null,
                     onClick = { backend.reconnect() }
                 )
                 Separator()
@@ -220,7 +221,7 @@ fun main(args: Array<String>) {
                     shortcut = KeyShortcut(Key.I, ctrl = true),
                     onClick = { backend.setNowPlayingExpanded(true) }
                 )
-                Item("Refresh song info", enabled = state.nowPlaying.stationKey != null, onClick = { backend.refreshMetadata() })
+                Item("Refresh song info", enabled = livePlayback && state.nowPlaying.stationKey != null, onClick = { backend.refreshMetadata() })
             }
         }
         RadioDroidApp(state, backend)

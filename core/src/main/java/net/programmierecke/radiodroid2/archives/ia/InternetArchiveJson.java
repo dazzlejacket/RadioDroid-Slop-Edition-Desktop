@@ -12,12 +12,16 @@ import org.jetbrains.annotations.Nullable;
 
 import net.programmierecke.radiodroid2.archives.ArchiveEpisode;
 import net.programmierecke.radiodroid2.archives.ArchiveSource;
+import net.programmierecke.radiodroid2.utils.HtmlText;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -122,17 +126,55 @@ public final class InternetArchiveJson {
                 if (identifier.isEmpty()) {
                     continue;
                 }
-                String title = doc.optString("title", identifier);
+                String title = HtmlText.text(doc.optString("title", identifier));
+                if (title.isEmpty()) {
+                    title = identifier;
+                }
+                long dateMs = broadcastDateMs(identifier);
+                if (dateMs == 0L) {
+                    dateMs = archiveDateMs(text(doc.opt("date")));
+                }
+                String description = text(doc.opt("description"));
                 episodes.add(new ArchiveEpisode(identifier, ArchiveSource.INTERNET_ARCHIVE,
-                        station, title, null, text(doc.opt("description")),
+                        station, title, null,
+                        description == null ? null : HtmlText.text(description),
                         "", thumbUrl(identifier),
-                        0L, broadcastDateMs(identifier), 0L,
+                        0L, dateMs, 0L,
                         detailsUrl(identifier), streamOnly(doc)));
             }
             return new SearchAnswer(response.optLong("numFound", 0L), episodes);
         } catch (Exception e) {
             return null;
         }
+    }
+
+
+    /**
+     * The publication date that the archive writes in the metadata of an
+     * item. A bare year is deliberately not expanded into a day: the app
+     * must not present a guessed first of January as the date of a broadcast.
+     */
+    public static long archiveDateMs(@Nullable String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return 0L;
+        }
+        String text = value.trim();
+        for (String format : new String[] {"yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"}) {
+            try {
+                SimpleDateFormat parser = new SimpleDateFormat(format, Locale.US);
+                parser.setLenient(false);
+                parser.setTimeZone(TimeZone.getTimeZone("UTC"));
+                ParsePosition position = new ParsePosition(0);
+                Date parsed = parser.parse(text, position);
+                if (parsed != null && position.getIndex() == text.length()) {
+                    return parsed.getTime();
+                }
+            } catch (Exception e) {
+                // Try the next shape of the archive.
+            }
+        }
+        return 0L;
     }
 
     /** One file of an item, with the length that the archive names. */
@@ -244,7 +286,10 @@ public final class InternetArchiveJson {
             if (identifier.isEmpty()) {
                 return null;
             }
-            String title = metadata != null ? metadata.optString("title", identifier) : identifier;
+            String title = metadata != null ? HtmlText.text(metadata.optString("title", identifier)) : identifier;
+            if (title.isEmpty()) {
+                title = identifier;
+            }
             File audio = bestAudioFile(root.optJSONArray("files") != null
                     ? root.getJSONArray("files") : new JSONArray());
             if (audio == null) {
@@ -255,12 +300,18 @@ public final class InternetArchiveJson {
                 Object restricted = metadata.opt("access-restricted-item");
                 streamOnly = "true".equals(restricted);
             }
+            long dateMs = broadcastDateMs(identifier);
+            if (dateMs == 0L && metadata != null) {
+                dateMs = archiveDateMs(text(metadata.opt("date")));
+            }
+            String creator = text(metadata != null ? metadata.opt("creator") : null);
+            String description = text(metadata != null ? metadata.opt("description") : null);
             return new ArchiveEpisode(identifier, ArchiveSource.INTERNET_ARCHIVE,
                     station, title,
-                    text(metadata != null ? metadata.opt("creator") : null),
-                    text(metadata != null ? metadata.opt("description") : null),
+                    creator == null ? null : HtmlText.text(creator),
+                    description == null ? null : HtmlText.text(description),
                     fileUrl(identifier, audio.name), thumbUrl(identifier),
-                    audio.lengthSeconds, broadcastDateMs(identifier), 0L,
+                    audio.lengthSeconds, dateMs, 0L,
                     detailsUrl(identifier), streamOnly);
         } catch (Exception e) {
             return null;

@@ -35,7 +35,7 @@ class ScrobbleRadioServiceTest {
     @Test
     void bundlesAndMatchesScrobbleRadioCatalogueByExactStreamOrHomepage() throws Exception {
         ScrobbleRadioService service = new ScrobbleRadioService(new OkHttpClient());
-        assertEquals(173, service.connectorCount());
+        assertEquals(174, service.connectorCount());
 
         // Exact stream association, independent of the station name.
         DesktopStation byStream = station("Renamed Directory Entry",
@@ -43,6 +43,13 @@ class ScrobbleRadioServiceTest {
         DiscoveryRegistry.Entry streamEntry = service.find(byStream);
         assertNotNull(streamEntry);
         assertEquals("scrobbleradio-88nine", streamEntry.id);
+
+        DesktopStation wfmuBest = station("WFMU – Best Available",
+                "http://stream0.wfmu.org/freeform-best-available", "https://wfmu.org/");
+        DiscoveryRegistry.Entry wfmuEntry = service.find(wfmuBest);
+        assertNotNull(wfmuEntry);
+        assertEquals("wfmu", wfmuEntry.id);
+        assertEquals("wfmu", wfmuEntry.kind);
 
         // Unambiguous homepage host match for an alternate bitrate/mount.
         DesktopStation byHomepage = station("Anything", "https://example.invalid/other-mount",

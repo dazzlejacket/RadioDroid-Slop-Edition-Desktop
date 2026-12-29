@@ -29,6 +29,54 @@ class ArchivesScreenLogicTest {
         assertTrue(archiveEpisodeMatches(episode, "  "))
     }
 
+
+
+
+    @Test
+    fun onlyTheNewestStartedKexpSlotIsStillRecording() {
+        val now = 1_000_000L
+        assertTrue(kexpNewestSlotIsInProgress(now - 1L, now, newest = true))
+        assertFalse(kexpNewestSlotIsInProgress(now - 1L, now, newest = false))
+        assertFalse(kexpNewestSlotIsInProgress(now + 1L, now, newest = true))
+        assertFalse(kexpNewestSlotIsInProgress(0L, now, newest = true))
+    }
+
+    @Test
+    fun internetArchiveDatesAreShownOnTheDateTheArchivePublished() {
+        val midnightUtc = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2026, 10, 2, 0, 0, 0)
+        }.timeInMillis
+        assertEquals("2 Nov 2026", formatArchiveDate(midnightUtc, useUtc = true))
+    }
+
+    @Test
+    fun theCurrentArchiveTrackIsTheLastPublishedOffsetBeforeThePlayhead() {
+        val tracks = listOf(
+            ArchiveTrackUi(0L, "Artist A", "Song A", ""),
+            ArchiveTrackUi(600L, "Artist B", "Song B", ""),
+            ArchiveTrackUi(null, "Artist C", "No timestamp", ""),
+            ArchiveTrackUi(1200L, "Artist D", "Song D", "")
+        )
+        assertEquals(0, currentArchiveTrackIndex(tracks, 0L))
+        assertEquals(0, currentArchiveTrackIndex(tracks, 1_000L))
+        assertEquals(1, currentArchiveTrackIndex(tracks, 601_000L))
+        assertEquals(1, currentArchiveTrackIndex(tracks, 1_199_000L),
+            "a row without a timestamp must not become the seek position")
+        assertEquals(3, currentArchiveTrackIndex(tracks, 1_200_000L))
+    }
+
+    @Test
+    fun theCollapsedPlaylistWindowKeepsTheCurrentTrackVisible() {
+        assertEquals(0, archiveTrackWindowStart(4, null))
+        assertEquals(0, archiveTrackWindowStart(20, null))
+        assertEquals(0, archiveTrackWindowStart(20, 0))
+        assertEquals(0, archiveTrackWindowStart(20, 2))
+        assertEquals(1, archiveTrackWindowStart(20, 3))
+        assertEquals(10, archiveTrackWindowStart(20, 12))
+        assertEquals(15, archiveTrackWindowStart(20, 19))
+    }
+
     private fun episode(
         showTitle: String,
         dj: String,

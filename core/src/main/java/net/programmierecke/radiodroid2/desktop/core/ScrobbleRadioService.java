@@ -91,7 +91,7 @@ public final class ScrobbleRadioService {
      */
     public DiscoveryTrack fetch(DiscoveryRegistry.Entry entry, DesktopStation station, long now) {
         if (entry == null || station == null) return null;
-        if ("kexp".equals(entry.kind)) return null;
+        if ("kexp".equals(entry.kind) || "wfmu".equals(entry.kind)) return null;
         HttpUrl endpoint = entry.endpoint;
         HttpUrl stream = HttpUrl.parse(station.getPlaybackUrl());
         if (stream == null) return null;
