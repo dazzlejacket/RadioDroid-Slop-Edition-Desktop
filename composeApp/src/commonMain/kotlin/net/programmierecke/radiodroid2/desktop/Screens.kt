@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -919,8 +920,9 @@ internal fun ImportedStationsScreen(state: UiState, actions: UiActions) {
             EmptyState(Icons.Filled.FileDownload, "No imported stations yet",
                 "Import an M3U, PLS, OPML or JSON playlist, or add a station manually.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                itemsIndexed(state.importedStations, key = { index, item -> "imported-${item.key}#$index" }) { _, station ->
+            val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(state.importedStations, key = { "imported-" + it.key }) { station ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) { StationCard(station, state, actions) }
                         IconButton(onClick = { actions.removeImportedStation(station.key) }) {

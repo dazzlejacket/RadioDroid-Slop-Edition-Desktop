@@ -59,6 +59,17 @@ class InternetArchiveJsonTest {
         assertNull(episode);
     }
 
+    @Test
+    void aFingerprintIsNeverTheAudioFileOfALiveMusicItem() {
+        String json = "{\"metadata\":{\"identifier\":\"show\",\"title\":\"Show\"},"
+                + "\"files\":[{\"name\":\"show.ffp\",\"format\":\"Flac FingerPrint\"},"
+                + "{\"name\":\"show-t01.flac\",\"format\":\"Flac\",\"length\":\"4:00\"}]}";
+        ArchiveEpisode episode = InternetArchiveJson.parseItem(json, "Internet Archive");
+        assertNotNull(episode);
+        assertEquals("https://archive.org/download/show/show-t01.flac", episode.audioUrl);
+        assertEquals(240L, episode.durationSeconds);
+    }
+
 
     @Test
     void searchUsesThePublishedDateAndReadsEntitiesAsText() {
@@ -90,6 +101,14 @@ class InternetArchiveJsonTest {
         assertEquals(msUtc(2026, 11, 2, 0), episode.broadcastDateMs);
         assertEquals(0L, InternetArchiveJson.archiveDateMs("2026"),
                 "a year alone is not a broadcast date");
+    }
+
+    @Test
+    void theSearchQueryAdmitsAudioAndLiveMusicItems() {
+        assertEquals("(collection:(etree)) AND (mediatype:(audio) OR mediatype:(etree))",
+                InternetArchiveClient.withAudioAndYears("collection:(etree)", null, null));
+        assertEquals("(concert) AND year:[1990 TO 2001] AND (mediatype:(audio) OR mediatype:(etree))",
+                InternetArchiveClient.withAudioAndYears("concert", 1990, 2001));
     }
 
     @Test

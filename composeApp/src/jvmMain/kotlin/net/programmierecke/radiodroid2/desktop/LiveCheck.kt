@@ -175,7 +175,7 @@ fun main() {
             // with a start time, the remembering of the place, an hour of
             // KEXP with its playlist, a browse of the Internet Archive and
             // the search over the historical broadcasts.
-            val archivesOk = runArchivesCheck(backend)
+            val archivesOk = runArchivesCheck(backend, captured, minScrobble)
             archivesResultOk = archivesOk
             throw ArchivesOnlyDone()
         }
@@ -814,7 +814,7 @@ private class ArchivesOnlyDone : RuntimeException()
  * remembering of the place, an hour of KEXP with its playlist, a browse of
  * the Internet Archive and the search over the historical broadcasts.
  */
-private fun runArchivesCheck(backend: DesktopBackend): Boolean {
+private fun runArchivesCheck(backend: DesktopBackend, captured: MutableList<String>, minScrobbleSeconds: Int): Boolean {
     var ok = true
     fun step(name: String, pass: Boolean, detail: String = "") {
         println("LIVE_ARCHIVES $name pass=$pass $detail")
@@ -906,6 +906,20 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         }
         step("wfmu_seek", seeked,
             "targetMs=$targetMs positionMs=${backend.state.value.archivePositionMs} song=${tracks[targetIndex].title}")
+        if (seeked) {
+            val nowPlayingCaptured = waitUntilReturn(12_000) {
+                synchronized(captured) {
+                    captured.any { it.startsWith("lastfm-nowplaying") || it.startsWith("listenbrainz-nowplaying") }
+                }
+            }
+            val completedCaptured = waitUntilReturn((minScrobbleSeconds + 18) * 1000L) {
+                synchronized(captured) {
+                    captured.any { it.startsWith("lastfm-scrobble") || it.startsWith("listenbrainz-single") }
+                }
+            }
+            step("wfmu_scrobble", nowPlayingCaptured && completedCaptured,
+                "minimum=${minScrobbleSeconds}s nowPlaying=$nowPlayingCaptured completed=$completedCaptured capture=[${summarizeCaptured(captured)}]")
+        }
     } else {
         step("wfmu_seek", false, "no song with a start time in ${tracks.size} tracks")
     }
@@ -1038,7 +1052,19 @@ private fun runArchivesCheck(backend: DesktopBackend): Boolean {
         step("ia_favorite", false, "nothing to mark")
     }
 
-    // 10. A random vintage broadcast out of the collections.
+    // 10. The Live Music Archive is browsable as well. Its items use the
+    //     mediatype "etree", so a search limited to mediatype "audio" makes
+    //     the whole collection look empty even though the concerts exist.
+    backend.openArchiveEntry("ia-etree")
+    waitUntil(45_000) {
+        backend.state.value.archiveEpisodes.isNotEmpty()
+                || backend.state.value.archiveError != null
+    }
+    val liveMusic = backend.state.value.archiveEpisodes
+    step("ia_etree_browse", liveMusic.isNotEmpty(),
+        "count=${liveMusic.size} first=${liveMusic.firstOrNull()?.showTitle} error=${backend.state.value.archiveError}")
+
+    // 11. A random vintage broadcast out of the collections.
     backend.playRandomArchive()
     waitUntil(45_000) { backend.state.value.archivePlaying != null }
     val random = backend.state.value.archivePlaying

@@ -31,6 +31,13 @@ class VlcAudioPlayer(private val listener: Listener) {
 
     enum class VlcState { CONNECTING, BUFFERING, PLAYING, PAUSED, STOPPED, ENDED, ERROR }
 
+    /** Cumulative libVLC counters used to prove that bytes and audible output are moving. */
+    data class AudioProgressSample(
+        val inputBytesRead: Long,
+        val decodedAudio: Long,
+        val audioBuffersPlayed: Long
+    )
+
     private var factory: MediaPlayerFactory? = null
     private var player: MediaPlayer? = null
     private val currentGeneration = java.util.concurrent.atomic.AtomicLong(0)
@@ -404,6 +411,26 @@ class VlcAudioPlayer(private val listener: Listener) {
         try {
             player?.controls()?.setPause(paused)
         } catch (_: Throwable) {
+        }
+    }
+
+    /** Reads the cumulative stream counters without interpreting them as track metadata. */
+    fun audioProgressSample(): AudioProgressSample? {
+        val mediaPlayer = player ?: return null
+        return try {
+            val info = mediaPlayer.media().info() ?: return null
+            val stats = uk.co.caprica.vlcj.media.MediaStatistics()
+            if (!info.statistics(stats)) {
+                null
+            } else {
+                AudioProgressSample(
+                    stats.inputBytesRead().toLong(),
+                    stats.decodedAudio().toLong(),
+                    stats.audioBuffersPlayed().toLong()
+                )
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 

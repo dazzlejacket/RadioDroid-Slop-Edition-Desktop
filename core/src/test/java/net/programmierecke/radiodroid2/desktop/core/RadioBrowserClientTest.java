@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import net.programmierecke.radiodroid2.radiobrowser.DirectoryAccess;
 import net.programmierecke.radiodroid2.radiobrowser.MirrorCircuit;
@@ -92,5 +93,40 @@ class RadioBrowserClientTest {
         assertEquals(1, firstMirrorCalls.get());
         assertEquals(1, secondMirrorCalls.get());
         assertNotNull(result.stations.get(0).getName());
+    }
+
+    @Test
+    void resolvesOneHistoricalStationByItsRadioBrowserUuid() {
+        String uuid = "12345678-1234-4abc-9def-123456789abc";
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        AtomicInteger calls = new AtomicInteger();
+        OkHttpClient fake = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    calls.incrementAndGet();
+                    requestedPath.set(chain.request().url().encodedPath());
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    STATIONS_JSON.replace("uuid-a", uuid),
+                                    MediaType.parse("application/json")))
+                            .build();
+                })
+                .build();
+        DirectoryAccess directory = new DirectoryAccess(new MirrorCircuit(), new RequestGate(), 3,
+                System::currentTimeMillis);
+        RadioBrowserClient client = new RadioBrowserClient(fake, directory,
+                Arrays.asList("de1.api.radio-browser.info"));
+
+        DesktopStation station = client.stationByUuid(uuid);
+        assertNotNull(station);
+        assertEquals(uuid, station.key());
+        assertEquals("/json/stations/byuuid/" + uuid, requestedPath.get());
+        assertEquals(1, calls.get());
+
+        assertNull(client.stationByUuid("not-a-uuid"));
+        assertEquals(1, calls.get(), "an invalid key must not spend a directory request");
     }
 }

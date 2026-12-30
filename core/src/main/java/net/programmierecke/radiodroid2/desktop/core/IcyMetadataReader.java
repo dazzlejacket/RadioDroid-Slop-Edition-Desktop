@@ -61,7 +61,10 @@ public final class IcyMetadataReader {
     }
 
     public synchronized void start(String streamUrl, Listener listener) {
-        stop();
+        // Starting the next stream must never wait for the previous socket to
+        // close: on the desktop that wait would sit directly inside the click
+        // that changed the station.
+        stopWorker(false);
         running = true;
         final long myGeneration = ++generation;
         worker = new Thread(() -> runReader(streamUrl, listener, myGeneration),
@@ -70,7 +73,22 @@ public final class IcyMetadataReader {
         worker.start();
     }
 
+    /** Stops the reader and waits briefly for its socket thread during shutdown. */
     public synchronized void stop() {
+        stopWorker(true);
+    }
+
+    /**
+     * Stops the reader without waiting for the network thread. The generation
+     * check inside the reader already prevents stale callbacks, so interactive
+     * playback changes use this form instead of paying up to hundreds of
+     * milliseconds for a stuck socket on the UI thread.
+     */
+    public synchronized void stopAsync() {
+        stopWorker(false);
+    }
+
+    private void stopWorker(boolean waitForWorker) {
         running = false;
         generation++;
         Call call = activeCall;
@@ -85,10 +103,12 @@ public final class IcyMetadataReader {
         worker = null;
         if (thread != null) {
             thread.interrupt();
-            try {
-                thread.join(800);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
+            if (waitForWorker) {
+                try {
+                    thread.join(800);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }

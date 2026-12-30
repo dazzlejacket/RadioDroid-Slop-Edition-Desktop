@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -23,12 +24,19 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,14 +76,7 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            buildString {
-                                if (np.artist.isNotBlank()) append(np.artist)
-                                if (np.stationName.isNotBlank() && np.stationName != np.title) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append(np.stationName)
-                                }
-                                if (isEmpty()) append("Choose a station to start listening")
-                            },
+                            nowPlayingSecondaryText(np, "Choose a station to start listening"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -128,22 +129,10 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    IconButton(
-                        onClick = { actions.togglePlayPause() },
-                        enabled = np.stationKey != null && np.playbackState != "Stopped"
-                    ) {
-                        Icon(
-                            if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (np.isPlaying) "Pause" else "Play"
-                        )
-                    }
-                    IconButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
-                        Icon(Icons.Filled.Stop, contentDescription = "Stop")
-                    }
-                    if (state.settings.rewindInMiniPlayer) {
+                    if (state.settings.rewindInMiniPlayer && !np.recordingPlayback && !np.archivePlayback) {
                         IconButton(
                             onClick = { actions.rewindOrGoLive() },
-                            enabled = np.stationKey != null && !np.recordingPlayback
+                            enabled = np.stationKey != null
                                 && (np.behindLive || state.timeshiftBufferedMillis >= 17_000L)
                         ) {
                             Icon(
@@ -152,8 +141,26 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                             )
                         }
                     }
-                    IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
-                        Icon(Icons.Filled.Replay, contentDescription = "Reconnect")
+                    val transportEnabled = np.stationKey != null &&
+                        (np.isPlaying || np.isPaused || np.playbackState == "Error" || np.playbackState == "Finished") &&
+                        !playbackIsTransitioning(np)
+                    Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = if (transportEnabled) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        IconButton(
+                            onClick = { actions.togglePlayPause() },
+                            enabled = transportEnabled,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (np.isPlaying) "Pause" else "Play",
+                                tint = if (transportEnabled) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     IconButton(onClick = { actions.setMuted(!state.muted) }) {
                         Icon(
@@ -171,6 +178,35 @@ fun MiniPlayerContent(state: UiState, actions: UiActions) {
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.width(34.dp)
                     )
+                    if (np.stationKey != null) {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "More playback actions")
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (!np.recordingPlayback && !np.archivePlayback) {
+                                    DropdownMenuItem(
+                                        text = { Text("Reconnect") },
+                                        leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            actions.reconnect()
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Stop") },
+                                    leadingIcon = { Icon(Icons.Filled.Stop, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        actions.stopPlayback()
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,8 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileDownload
@@ -55,6 +58,7 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -102,6 +106,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,25 +186,28 @@ fun RadioDroidApp(state: UiState, actions: UiActions) {
             topBar = { AppTopBar(state, actions) },
             bottomBar = { NowPlayingBar(state, actions) }
         ) { padding ->
-            Row(modifier = Modifier.fillMaxSize().padding(padding)) {
-                AppNavigationRail(state, actions)
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    when (state.tab) {
-                        AppTab.STATIONS -> StationsScreen(state, actions)
-                        AppTab.FAVORITES -> FavoritesScreen(state, actions)
-                        AppTab.HISTORY -> HistoryScreen(state, actions)
-                        AppTab.ALARM -> AlarmScreen(state, actions)
-                        AppTab.SETTINGS -> SettingsScreen(state, actions)
-                        AppTab.FOLDERS -> FoldersScreen(state, actions)
-                        AppTab.RECORDINGS -> RecordingsScreen(state, actions)
-                        AppTab.SCHEDULED -> ScheduledScreen(state, actions)
-                        AppTab.IMPORT -> ImportScreen(state, actions)
-                        AppTab.IMPORTED -> ImportedStationsScreen(state, actions)
-                        AppTab.ADD_STATION -> AddStationScreen(state, actions)
-                        AppTab.SEARCH -> SearchScreen(state, actions)
-                        AppTab.ARCHIVES -> ArchivesScreen(state, actions)
-                        AppTab.STATISTICS -> StatisticsScreen(state, actions)
-                        AppTab.DIAGNOSTICS -> DiagnosticsScreen(state, actions)
+            BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
+                val compactNavigation = useCompactNavigation(maxWidth.value)
+                Row(modifier = Modifier.fillMaxSize()) {
+                    AppNavigationRail(state, actions, compactNavigation)
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        when (state.tab) {
+                            AppTab.STATIONS -> StationsScreen(state, actions)
+                            AppTab.FAVORITES -> FavoritesScreen(state, actions)
+                            AppTab.HISTORY -> HistoryScreen(state, actions)
+                            AppTab.ALARM -> AlarmScreen(state, actions)
+                            AppTab.SETTINGS -> SettingsScreen(state, actions)
+                            AppTab.FOLDERS -> FoldersScreen(state, actions)
+                            AppTab.RECORDINGS -> RecordingsScreen(state, actions)
+                            AppTab.SCHEDULED -> ScheduledScreen(state, actions)
+                            AppTab.IMPORT -> ImportScreen(state, actions)
+                            AppTab.IMPORTED -> ImportedStationsScreen(state, actions)
+                            AppTab.ADD_STATION -> AddStationScreen(state, actions)
+                            AppTab.SEARCH -> SearchScreen(state, actions)
+                            AppTab.ARCHIVES -> ArchivesScreen(state, actions)
+                            AppTab.STATISTICS -> StatisticsScreen(state, actions)
+                            AppTab.DIAGNOSTICS -> DiagnosticsScreen(state, actions)
+                        }
                     }
                 }
             }
@@ -257,7 +265,7 @@ private fun AppTopBar(state: UiState, actions: UiActions) {
 private data class NavEntry(val tab: AppTab, val icon: ImageVector, val primary: Boolean)
 
 @Composable
-private fun AppNavigationRail(state: UiState, actions: UiActions) {
+private fun AppNavigationRail(state: UiState, actions: UiActions, compact: Boolean) {
     // The order and the grouping mirror Android's navigation drawer
     // (menu_drawer.xml): Favorites first, Settings last in its own group.
     // "Near me" is genuinely Android-only (it needs the device location) and
@@ -279,78 +287,78 @@ private fun AppNavigationRail(state: UiState, actions: UiActions) {
     )
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
-            modifier = Modifier.fillMaxHeight().width(244.dp)
+            modifier = Modifier.fillMaxHeight().width(if (compact) 72.dp else 244.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 8.dp)
         ) {
             entries.forEachIndexed { index, entry ->
-                val selected = state.tab == entry.tab
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clickable {
-                        actions.selectTab(entry.tab)
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            entry.icon,
-                            contentDescription = entry.tab.label,
-                            modifier = Modifier.size(if (entry.primary) 21.dp else 19.dp),
-                            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            entry.tab.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                NavigationRailButton(
+                    icon = entry.icon,
+                    label = entry.tab.label,
+                    selected = state.tab == entry.tab,
+                    primary = entry.primary,
+                    compact = compact,
+                    onClick = { actions.selectTab(entry.tab) }
+                )
                 if (index == entries.size - 1) {
                     // Settings closes the drawer on Android; it closes the
                     // rail here.
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant)
-                    val settingsSelected = state.tab == AppTab.SETTINGS
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (settingsSelected) MaterialTheme.colorScheme.secondaryContainer
-                        else Color.Transparent,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clickable {
-                            actions.selectTab(AppTab.SETTINGS)
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Filled.Tune,
-                                contentDescription = AppTab.SETTINGS.label,
-                                modifier = Modifier.size(21.dp),
-                                tint = if (settingsSelected) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                AppTab.SETTINGS.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (settingsSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (settingsSelected) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                    NavigationRailButton(
+                        icon = Icons.Filled.Tune,
+                        label = AppTab.SETTINGS.label,
+                        selected = state.tab == AppTab.SETTINGS,
+                        primary = true,
+                        compact = compact,
+                        onClick = { actions.selectTab(AppTab.SETTINGS) }
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationRailButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    primary: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = if (compact) 0.dp else 14.dp,
+                vertical = 10.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                modifier = Modifier.size(if (primary) 21.dp else 19.dp),
+                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!compact) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -378,11 +386,13 @@ private fun stationSecondLine(station: StationUi): String {
     return (if (flag.isNotBlank()) "$flag " else "") + parts.joinToString(", ")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StationsScreen(state: UiState, actions: UiActions) {
-    var codecFilter by remember { mutableStateOf("ALL") }
-    var minBitrate by remember { mutableStateOf(0) }
-    var sortMode by remember { mutableStateOf("DEFAULT") }
+    var codecFilter by rememberSaveable { mutableStateOf("ALL") }
+    var minBitrate by rememberSaveable { mutableStateOf(0) }
+    var sortMode by rememberSaveable { mutableStateOf("DEFAULT") }
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val filteredStations = remember(state.stations, codecFilter, minBitrate, sortMode) {
         applyQualityFilterAndSort(state.stations, codecFilter, minBitrate, sortMode)
     }
@@ -406,10 +416,10 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
             keyboardActions = KeyboardActions(onSearch = { actions.search(state.searchQuery) })
         )
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
                 BrowseKind.LOCAL, BrowseKind.TOP_CLICK, BrowseKind.TOP_VOTE,
@@ -425,7 +435,8 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
                 Text(
                     (if (state.stationsFromCache) "Cached · " else "Live · ") + state.stationsMirror,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
             IconButton(onClick = { actions.browse(state.browseKind) }) {
@@ -477,10 +488,11 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(filteredStations, key = { index, item -> "${item.key}#$index" }) { _, station ->
+                items(filteredStations, key = { it.key }) { station ->
                     StationCard(station, state, actions)
                 }
             }
@@ -490,29 +502,40 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
 
 @Composable
 private fun SearchScreen(state: UiState, actions: UiActions) {
-    var codecFilter by remember { mutableStateOf("ALL") }
-    var minBitrate by remember { mutableStateOf(0) }
-    var sortMode by remember { mutableStateOf("DEFAULT") }
+    var codecFilter by rememberSaveable { mutableStateOf("ALL") }
+    var minBitrate by rememberSaveable { mutableStateOf(0) }
+    var sortMode by rememberSaveable { mutableStateOf("DEFAULT") }
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val filteredStations = remember(state.stations, codecFilter, minBitrate, sortMode) {
         applyQualityFilterAndSort(state.stations, codecFilter, minBitrate, sortMode)
     }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        var searchText by rememberSaveable { mutableStateOf(state.searchQuery) }
+        LaunchedEffect(state.searchQuery) {
+            if (searchText != state.searchQuery) searchText = state.searchQuery
+        }
         OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = { actions.search(it) },
+            value = searchText,
+            onValueChange = {
+                searchText = it
+                actions.search(it)
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(50),
             placeholder = { Text("Search all live Radio Browser stations...") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
-                if (state.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { actions.search("") }) {
+                if (searchText.isNotEmpty()) {
+                    IconButton(onClick = {
+                        searchText = ""
+                        actions.search("")
+                    }) {
                         Icon(Icons.Filled.Close, contentDescription = "Clear search")
                     }
                 }
             },
-            keyboardActions = KeyboardActions(onSearch = { actions.search(state.searchQuery) })
+            keyboardActions = KeyboardActions(onSearch = { actions.search(searchText) })
         )
         Spacer(Modifier.height(8.dp))
         if (state.stationsLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -535,10 +558,11 @@ private fun SearchScreen(state: UiState, actions: UiActions) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(filteredStations, key = { index, item -> "search-${item.key}#$index" }) { _, station ->
+                items(filteredStations, key = { "search-" + it.key }) { station ->
                     StationCard(station, state, actions)
                 }
             }
@@ -622,22 +646,30 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
     val qualityBadge = verifiedQ?.concise?.ifBlank { null }
         ?: formatReportedConciseQuality(station.codec, station.bitrate, station.hls)
     val qualityDetails = verifiedQ?.detailed?.ifBlank { null } ?: ""
+    val currentTransitioning = isCurrent && playbackIsTransitioning(state.nowPlaying)
+    val playOrPause = {
+        if (currentTransitioning) {
+            // Re-selecting the same stream here would throw away the connection
+            // that is already being built and start again from zero.
+        } else if (isCurrent && (state.nowPlaying.isPlaying || state.nowPlaying.isPaused)) {
+            actions.togglePlayPause()
+        } else {
+            actions.selectStation(station.key)
+        }
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
         else Color.Transparent
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = playOrPause),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 StationArtwork(station, favorite)
                 Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f).clickable {
-                    if (isCurrent && (state.nowPlaying.isPlaying || state.nowPlaying.isPaused)) {
-                        actions.togglePlayPause()
-                    } else {
-                        actions.selectStation(station.key)
-                    }
-                }) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         station.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -689,29 +721,16 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                         tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = { actions.openMetadataEditor(station.key) }) {
-                    Icon(Icons.Filled.Tune, contentDescription = "Song information settings",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FilledTonalButton(
-                    onClick = {
-                        if (isCurrent && (state.nowPlaying.isPlaying || state.nowPlaying.isPaused)) {
-                            actions.togglePlayPause()
-                        } else {
-                            actions.selectStation(station.key)
-                        }
-                    },
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Icon(if (isPlayingThis) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isPlayingThis) "Pause" else if (isCurrent && state.nowPlaying.isPaused) "Resume" else "Play")
+                IconButton(onClick = playOrPause, enabled = !currentTransitioning) {
+                    Icon(
+                        if (isPlayingThis) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlayingThis) "Pause" else if (isCurrent && state.nowPlaying.isPaused) "Resume" else "Play",
+                        tint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 IconButton(onClick = { expanded = !expanded }) {
-                    Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Info,
-                        contentDescription = if (expanded) "Hide details" else "Station details",
+                    Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Hide details" else "Show station details",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -839,6 +858,7 @@ private fun applyQualityFilterAndSort(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QualityFilterSortBar(
     codecFilter: String,
@@ -848,41 +868,72 @@ private fun QualityFilterSortBar(
     sortMode: String,
     onSortChange: (String) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    val codecLabels = linkedMapOf(
+        "ALL" to "All", "AAC" to "AAC", "MP3" to "MP3",
+        "OGG" to "OGG/Opus", "FLAC" to "FLAC", "HLS" to "HLS"
+    )
+    val bitrateLabels = linkedMapOf(
+        0 to "Any", 64 to "64+", 128 to "128+", 192 to "192+", 256 to "256+"
+    )
+    val sortLabels = linkedMapOf(
+        "DEFAULT" to "Default", "BITRATE_DESC" to "Bitrate ↓",
+        "BITRATE_ASC" to "Bitrate ↑", "CODEC" to "Codec", "NAME" to "A–Z"
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text("Codec:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("ALL" to "All", "AAC" to "AAC", "MP3" to "MP3", "OGG" to "OGG/Opus", "FLAC" to "FLAC", "HLS" to "HLS").forEach { (key, label) ->
-            FilterChip(
-                selected = codecFilter == key,
-                onClick = { onCodecChange(key) },
-                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text("Min bitrate:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf(0 to "Any", 64 to "64+", 128 to "128+", 192 to "192+", 256 to "256+").forEach { (kbps, label) ->
-            FilterChip(
-                selected = minBitrate == kbps,
-                onClick = { onMinBitrateChange(kbps) },
-                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text("Sort:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf(
-            "BITRATE_DESC" to "Bitrate \u2193",
-            "BITRATE_ASC" to "Bitrate \u2191",
-            "CODEC" to "Codec",
-            "NAME" to "A\u2013Z"
-        ).forEach { (key, label) ->
-            FilterChip(
-                selected = sortMode == key,
-                onClick = { onSortChange(if (sortMode == key) "DEFAULT" else key) },
-                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-            )
+        Text("Quality:", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ChoiceFilterChip(
+            label = "Codec: " + (codecLabels[codecFilter] ?: codecLabels.getValue("ALL")),
+            selected = codecFilter != "ALL",
+            options = codecLabels.map { it.key to it.value },
+            onSelect = onCodecChange
+        )
+        ChoiceFilterChip(
+            label = "Bitrate: " + (bitrateLabels[minBitrate] ?: bitrateLabels.getValue(0)),
+            selected = minBitrate != 0,
+            options = bitrateLabels.map { it.key to it.value },
+            onSelect = onMinBitrateChange
+        )
+        ChoiceFilterChip(
+            label = "Sort: " + (sortLabels[sortMode] ?: sortLabels.getValue("DEFAULT")),
+            selected = sortMode != "DEFAULT",
+            options = sortLabels.map { it.key to it.value },
+            onSelect = onSortChange
+        )
+    }
+}
+
+@Composable
+private fun <T> ChoiceFilterChip(
+    label: String,
+    selected: Boolean,
+    options: List<Pair<T, String>>,
+    onSelect: (T) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected,
+            onClick = { open = true },
+            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+            trailingIcon = {
+                Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.second) },
+                    onClick = {
+                        open = false
+                        onSelect(option.first)
+                    }
+                )
+            }
         }
     }
 }
@@ -987,6 +1038,7 @@ private fun isInFolderBranch(folders: List<FolderUi>, assignmentId: String?, bra
 
 @Composable
 private fun FavoritesScreen(state: UiState, actions: UiActions) {
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var newFolderOpen by remember { mutableStateOf(false) }
     var organizeOpen by remember { mutableStateOf(false) }
     var pickerStation by remember { mutableStateOf<StationUi?>(null) }
@@ -1088,10 +1140,11 @@ private fun FavoritesScreen(state: UiState, actions: UiActions) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                itemsIndexed(visible, key = { index, item -> "fav-" + item.key + "#" + index }) { _, station ->
+                items(visible, key = { "fav-" + it.key }) { station ->
                     var handleOrigin by remember { mutableStateOf(Offset.Zero) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (children.isNotEmpty()) {
@@ -1362,6 +1415,7 @@ private fun FolderEditDialogs(
 
 @Composable
 private fun HistoryScreen(state: UiState, actions: UiActions) {
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var expandedKeys by remember { mutableStateOf(setOf<String>()) }
     val groups = remember(state.history) {
         val order = ArrayList<String>()
@@ -1397,7 +1451,11 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
             EmptyState(Icons.Filled.History, "Nothing heard yet",
                 "Stations and songs you hear are recorded here.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
                 items(groups, key = { it.first.stationKey + "|" + it.first.stationName }) { pair ->
                     val latest = pair.first
                     val tracks = pair.second
@@ -1405,6 +1463,9 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
                     val expanded = key in expandedKeys
                     val station = state.favorites.firstOrNull { it.key == latest.stationKey }
                         ?: state.importedStations.firstOrNull { it.key == latest.stationKey }
+                        ?: state.stations.firstOrNull { it.key == latest.stationKey }
+                    val playableKey = station?.key
+                        ?: latest.stationKey.takeIf { looksLikeRadioBrowserUuid(it) }
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1430,8 +1491,8 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
                                     }
                                 }
                                 Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f).clickable {
-                                    if (station != null) actions.selectStation(station.key)
+                                Column(modifier = Modifier.weight(1f).clickable(enabled = playableKey != null) {
+                                    playableKey?.let { actions.selectStation(it) }
                                 }) {
                                     Text(latest.stationName.ifBlank { "Unknown station" },
                                         style = MaterialTheme.typography.titleMedium,
@@ -1445,15 +1506,15 @@ private fun HistoryScreen(state: UiState, actions: UiActions) {
                                         style = MaterialTheme.typography.labelMedium, fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                if (station != null) {
-                                    IconButton(onClick = { actions.selectStation(station.key) }) {
+                                if (playableKey != null) {
+                                    IconButton(onClick = { actions.selectStation(playableKey) }) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = "Play station")
                                     }
                                 }
                                 IconButton(onClick = {
                                     expandedKeys = if (expanded) expandedKeys - key else expandedKeys + key
                                 }) {
-                                    Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Info,
+                                    Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                         contentDescription = if (expanded) "Collapse history" else "Expand history")
                                 }
                             }
@@ -1507,6 +1568,15 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
     val np = state.nowPlaying
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (np.archivePlayback) {
+                finitePlaybackProgress(state.archivePositionMs, state.archiveDurationMs)?.let { progress ->
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                }
+            }
             np.error?.let { error ->
                 Row(
                     modifier = Modifier.fillMaxWidth()
@@ -1537,141 +1607,180 @@ private fun NowPlayingBar(state: UiState, actions: UiActions) {
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ArtworkBox(
-                    path = np.artworkPath,
-                    size = 56,
-                    modifier = Modifier.clickable(enabled = np.stationKey != null) {
-                        actions.setNowPlayingExpanded(true)
-                    }
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        np.title.ifBlank { if (np.stationName.isNotBlank()) np.stationName else "Nothing playing" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        buildString {
-                            fun appendPart(part: String) {
-                                if (part.isBlank()) return
-                                if (isNotEmpty()) append(" · ")
-                                append(part)
-                            }
-                            appendPart(np.artist)
-                            if (np.showName != np.title) appendPart(np.showName)
-                            if (np.showHost.isNotBlank() && !np.showName.contains(np.showHost, ignoreCase = true)) {
-                                appendPart(np.showHost)
-                            }
-                            if (np.stationName != np.title) appendPart(np.stationName)
-                            if (isEmpty()) append("Choose a station to start listening")
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 820.dp
+                val veryCompact = maxWidth < 700.dp
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).clickable(enabled = np.stationKey != null) {
+                            actions.setNowPlayingExpanded(true)
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val playingColor = when {
-                            np.isPlaying -> Color(0xFF2E7D32)
-                            np.playbackState.startsWith("Reconnecting") || np.playbackState == "Connecting" -> MaterialTheme.colorScheme.secondary
-                            np.error != null -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(playingColor))
-                        Spacer(Modifier.width(6.dp))
-                        Text(np.playbackState, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (np.stationKey != null) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = when (np.playbackKind) {
-                                    "podcast" -> MaterialTheme.colorScheme.tertiaryContainer
-                                    "archive", "recording" -> MaterialTheme.colorScheme.surfaceVariant
-                                    else -> MaterialTheme.colorScheme.primaryContainer
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ArtworkBox(path = np.artworkPath, size = 56)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                np.title.ifBlank { if (np.stationName.isNotBlank()) np.stationName else "Nothing playing" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                nowPlayingSecondaryText(np, "Choose a station to start listening"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val playingColor = when {
+                                    np.isPlaying -> Color(0xFF2E7D32)
+                                    playbackIsTransitioning(np) -> MaterialTheme.colorScheme.secondary
+                                    np.error != null -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
+                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(playingColor))
+                                Spacer(Modifier.width(6.dp))
+                                Text(np.playbackState, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (np.stationKey != null) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = when (np.playbackKind) {
+                                            "podcast" -> MaterialTheme.colorScheme.tertiaryContainer
+                                            "archive", "recording" -> MaterialTheme.colorScheme.surfaceVariant
+                                            else -> MaterialTheme.colorScheme.primaryContainer
+                                        }
+                                    ) {
+                                        Text(
+                                            mediaKindLabel(np, short = true),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                if (!compact && np.qualitySummary.isNotBlank() && !np.recordingPlayback) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            np.qualitySummary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!np.recordingPlayback && !np.archivePlayback && np.stationKey != null) {
+                        IconButton(
+                            onClick = { actions.rewindOrGoLive() },
+                            enabled = np.behindLive || state.timeshiftBufferedMillis >= 17_000L
+                        ) {
+                            Icon(
+                                if (np.behindLive) Icons.Filled.SkipNext else Icons.Filled.History,
+                                contentDescription = if (np.behindLive) "Go to live" else "Rewind 15 seconds",
+                                tint = if (np.behindLive) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(onClick = { actions.setMuted(!state.muted) }) {
+                        Icon(if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                            contentDescription = if (state.muted) "Unmute" else "Mute")
+                    }
+                    VolumeSlider(
+                        volume = state.volume,
+                        onVolumeChange = { actions.setVolume(it) },
+                        modifier = Modifier.width(if (compact) 104.dp else 180.dp)
+                    )
+                    if (!veryCompact) {
+                        Text(
+                            "${state.volume}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.width(34.dp)
+                        )
+                    }
+                    if (np.stationKey != null) {
+                        var transportMenuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { transportMenuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "More playback actions")
+                            }
+                            DropdownMenu(
+                                expanded = transportMenuOpen,
+                                onDismissRequest = { transportMenuOpen = false }
                             ) {
-                                Text(
-                                    mediaKindLabel(np, short = true),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall
+                                DropdownMenuItem(
+                                    text = { Text("Now playing details") },
+                                    leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                                    onClick = {
+                                        transportMenuOpen = false
+                                        actions.setNowPlayingExpanded(true)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Open mini player") },
+                                    leadingIcon = { Icon(Icons.Filled.PictureInPictureAlt, contentDescription = null) },
+                                    onClick = {
+                                        transportMenuOpen = false
+                                        actions.setMiniPlayerOpen(true)
+                                    }
+                                )
+                                if (!np.recordingPlayback && !np.archivePlayback) {
+                                    DropdownMenuItem(
+                                        text = { Text("Reconnect") },
+                                        leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = null) },
+                                        onClick = {
+                                            transportMenuOpen = false
+                                            actions.reconnect()
+                                        }
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Stop") },
+                                    leadingIcon = { Icon(Icons.Filled.Stop, contentDescription = null) },
+                                    onClick = {
+                                        transportMenuOpen = false
+                                        actions.stopPlayback()
+                                    }
                                 )
                             }
                         }
-                        if (np.qualitySummary.isNotBlank() && !np.recordingPlayback) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    np.qualitySummary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
+                    }
+                    val transportEnabled = np.stationKey != null &&
+                        (np.isPlaying || np.isPaused || np.playbackState == "Error" || np.playbackState == "Finished") &&
+                        !playbackIsTransitioning(np)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (transportEnabled) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        IconButton(
+                            onClick = { actions.togglePlayPause() },
+                            enabled = transportEnabled,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (np.isPlaying) "Pause" else "Play",
+                                tint = if (transportEnabled) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    }
-                }
-                IconButton(onClick = { actions.stopPlayback() }, enabled = np.stationKey != null) {
-                    Icon(Icons.Filled.Stop, contentDescription = "Stop")
-                }
-                if (!np.recordingPlayback && !np.archivePlayback) {
-                    IconButton(
-                        onClick = { actions.rewindOrGoLive() },
-                        enabled = np.stationKey != null
-                            && (np.behindLive || state.timeshiftBufferedMillis >= 17_000L)
-                    ) {
-                        Icon(
-                            if (np.behindLive) Icons.Filled.SkipNext else Icons.Filled.History,
-                            contentDescription = if (np.behindLive) "Go to live" else "Rewind 15 seconds",
-                            tint = if (np.behindLive) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (!np.recordingPlayback && !np.archivePlayback) {
-                    IconButton(onClick = { actions.reconnect() }, enabled = np.stationKey != null) {
-                        Icon(Icons.Filled.Replay, contentDescription = "Reconnect")
-                    }
-                }
-                IconButton(onClick = { actions.setMuted(!state.muted) }) {
-                    Icon(if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                        contentDescription = if (state.muted) "Unmute" else "Mute")
-                }
-                VolumeSlider(
-                    volume = state.volume,
-                    onVolumeChange = { actions.setVolume(it) },
-                    modifier = Modifier.width(180.dp)
-                )
-                Text("${state.volume}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
-                IconButton(onClick = { actions.setMiniPlayerOpen(true) }, enabled = np.stationKey != null) {
-                    Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Open mini player")
-                }
-                IconButton(onClick = { actions.setNowPlayingExpanded(true) }, enabled = np.stationKey != null) {
-                    Icon(Icons.Filled.Info, contentDescription = "Now playing details")
-                }
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                    IconButton(
-                        onClick = { actions.togglePlayPause() },
-                        enabled = np.stationKey != null && np.playbackState != "Stopped",
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (np.isPlaying) "Pause" else "Play",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                     }
                 }
             }

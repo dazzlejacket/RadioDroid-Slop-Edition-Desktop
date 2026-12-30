@@ -89,4 +89,39 @@ class IcyMetadataReaderTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void interactiveStopDoesNotWaitForAStuckMetadataSocket() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        CountDownLatch requestStarted = new CountDownLatch(1);
+        server.createContext("/stuck", exchange -> {
+            requestStarted.countDown();
+            try {
+                Thread.sleep(10_000L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            IcyMetadataReader reader = new IcyMetadataReader();
+            reader.start("http://127.0.0.1:" + port + "/stuck", new IcyMetadataReader.Listener() {
+                @Override public void onConnected() { }
+                @Override public void onStreamInfo(String icyName, String icyBitrate) { }
+                @Override public void onStreamTitle(String streamTitle, String streamUrl) { }
+                @Override public void onEnded() { }
+                @Override public void onError(String message) { }
+            });
+            assertTrue(requestStarted.await(3, TimeUnit.SECONDS), "the reader should reach the stuck stream");
+
+            long began = System.nanoTime();
+            reader.stopAsync();
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began);
+            assertTrue(elapsedMillis < 500L,
+                    "interactive playback control must not wait for the metadata socket: " + elapsedMillis + " ms");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

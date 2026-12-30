@@ -53,6 +53,11 @@ public final class ScrobbleTextCleaner {
                     + "station\\s*id(?:entification)?|sponsor(?:ed)?\\s*message|"
                     + "public\\s*service\\s*announcement|programme?\\s*ident)"
                     + "\\s*[\\])]?\\s*(?:[-:–—]|$)");
+    private static final Pattern LINK_LED_MESSAGE = Pattern.compile(
+            "(?i)^\\s*(?:https?://)?(?:www\\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+                    + "(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?:/\\S*)?"
+                    + "\\s+[-–—]\\s+.+$");
+
 
     private ScrobbleTextCleaner() {
     }
@@ -89,7 +94,8 @@ public final class ScrobbleTextCleaner {
     public static boolean isNonMusic(@Nullable String value) {
         if (value == null) return false;
         String text = base(value);
-        return NON_MUSIC.matcher(text).matches() || NON_MUSIC_PREFIX.matcher(text).find();
+        return NON_MUSIC.matcher(text).matches() || NON_MUSIC_PREFIX.matcher(text).find()
+                || LINK_LED_MESSAGE.matcher(text).matches();
     }
 
     /** True when any of the texts of the record is clearly not a song. */

@@ -220,9 +220,12 @@ public final class InternetArchiveJson {
     /** True when a file of that name and format is audio that a player can play. */
     private static boolean isPlayableAudio(@NotNull String name, @NotNull String format) {
         String lower = name.toLowerCase(Locale.US);
+        String lowerFormat = format.toLowerCase(Locale.US);
         if (lower.endsWith(".xml") || lower.endsWith(".sqlite") || lower.endsWith(".png")
                 || lower.endsWith(".jpg") || lower.endsWith(".gif") || lower.endsWith(".txt")
-                || lower.endsWith(".js") || lower.endsWith(".json")) {
+                || lower.endsWith(".js") || lower.endsWith(".json") || lower.endsWith(".ffp")
+                || lower.endsWith(".md5") || lower.endsWith(".sha1") || lower.endsWith(".sha256")
+                || lower.endsWith(".log") || lowerFormat.contains("fingerprint")) {
             return false;
         }
         return format.contains("MP3") || format.contains("Ogg") || format.contains("Flac")

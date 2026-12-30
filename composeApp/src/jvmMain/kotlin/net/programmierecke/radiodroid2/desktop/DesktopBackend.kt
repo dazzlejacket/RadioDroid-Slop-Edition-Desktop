@@ -29,6 +29,7 @@ import net.programmierecke.radiodroid2.archives.wfmu.WfmuHtml
 import net.programmierecke.radiodroid2.desktop.core.ArchiveShowRecord
 import net.programmierecke.radiodroid2.desktop.core.AppStore
 import net.programmierecke.radiodroid2.desktop.core.ArtworkService
+import net.programmierecke.radiodroid2.desktop.core.AudioOutputActivity
 import net.programmierecke.radiodroid2.desktop.core.CustomMetadataService
 import net.programmierecke.radiodroid2.desktop.core.DesktopAlarm
 import net.programmierecke.radiodroid2.desktop.core.DesktopBuildConfig
@@ -56,6 +57,7 @@ import net.programmierecke.radiodroid2.importing.PlsImportParser
 import net.programmierecke.radiodroid2.importing.XtreamClient
 import net.programmierecke.radiodroid2.importing.XtreamCredentials
 import net.programmierecke.radiodroid2.importing.XtreamException
+import net.programmierecke.radiodroid2.players.exoplayer.PlaybackStallDetector
 import net.programmierecke.radiodroid2.players.exoplayer.ReconnectController
 import net.programmierecke.radiodroid2.players.exoplayer.RetryPolicy
 import net.programmierecke.radiodroid2.recording.AudioContainer
@@ -152,6 +154,7 @@ class DesktopBackend : UiActions {
     private val favoriteKeys: MutableSet<String> =
         java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     private val catalog = ConcurrentHashMap<String, DesktopStation>()
+    private val stationResolutionInFlight = ConcurrentHashMap.newKeySet<String>()
     private val importedKeys = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     private val iconCache = ConcurrentHashMap<String, String>()
     private val iconLoading = ConcurrentHashMap.newKeySet<String>()
@@ -232,6 +235,12 @@ class DesktopBackend : UiActions {
     )
 
     private val reconnectController = ReconnectController(RetryPolicy())
+    private val stallDetector = PlaybackStallDetector()
+    private val audioOutputActivity = AudioOutputActivity()
+    @Volatile
+    private var scrobbleOutputActive = false
+    @Volatile
+    private var audioProgressSamplesSeen = 0
 
     private val vlcListener = object : VlcAudioPlayer.Listener {
         override fun onVlcState(generation: Long, vlcState: VlcAudioPlayer.VlcState) {
@@ -254,14 +263,12 @@ class DesktopBackend : UiActions {
                     if (!_state.value.nowPlaying.isPlaying) updatePlaybackState("Buffering", false, false)
                 }
                 VlcAudioPlayer.VlcState.PLAYING -> {
-                    reconnectController.onAudioProgress(System.nanoTime() / 1_000_000)
-                    val wasPlaying = _state.value.nowPlaying.isPlaying
+                    if (playbackStartedAt == 0L) playbackStartedAt = now
                     updatePlaybackState("Playing", true, false, clearError = true)
-                    if (!wasPlaying) scrobbleEngine.onPlaybackChanged(true, now)
                 }
                 VlcAudioPlayer.VlcState.PAUSED -> {
                     updatePlaybackState("Paused", false, true)
-                    scrobbleEngine.onPlaybackChanged(false, now)
+                    silenceScrobbleOutput(now)
                 }
                 VlcAudioPlayer.VlcState.STOPPED -> {
                     val previous = _state.value.nowPlaying.playbackState
@@ -277,6 +284,8 @@ class DesktopBackend : UiActions {
                         // listener returns to the live stream by themselves.
                         val station = currentStation
                         if (station != null) goLive(station)
+                    } else if (archivePlayback != null) {
+                        finishArchivePlayback()
                     } else if (!userPaused && desiredPlaying) {
                         handleFailure(generation, "The stream ended; reconnecting")
                     }
@@ -336,6 +345,24 @@ class DesktopBackend : UiActions {
     }
 
     private val vlc = VlcAudioPlayer(vlcListener)
+
+    /**
+     * Serializes native player control away from the Compose thread. libVLC
+     * calls can wait on its input/audio locks; a station click must only
+     * enqueue that work, never inherit it.
+     */
+    private fun vlcControl(task: VlcAudioPlayer.() -> Unit) {
+        try {
+            vlcControlExecutor.execute {
+                try {
+                    task(vlc)
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     private val nativeVolumeUpdates = VolumeUpdateDispatcher { volume -> vlc.setVolume(volume) }
     private val scrobbleEngine = ScrobbleEngine(http, scrobbleListener)
     private val osScheduler = OsRecordingScheduler()
@@ -360,6 +387,12 @@ class DesktopBackend : UiActions {
     private var lastFedRawTitle = ""
     @Volatile
     private var attemptStartedAt = 0L
+    @Volatile
+    private var playbackStartedAt = 0L
+    @Volatile
+    private var lastObservedInputBytes = -1L
+    @Volatile
+    private var lastObservedAudioProgress = -1L
     @Volatile
     private var lastIcyActivityAt = 0L
     @Volatile
@@ -457,7 +490,32 @@ class DesktopBackend : UiActions {
     // ---------------------------------------------------------------- playback
 
     override fun selectStation(key: String) {
-        val station = catalog[key] ?: return
+        val catalogEntry = catalog[key]
+        if (catalogEntry == null) {
+            // A station in the track history may no longer be part of the
+            // loaded browse page. Resolve its stable Radio Browser UUID once
+            // instead of making the Play control a silent dead end.
+            if (!looksLikeRadioBrowserUuid(key) || !stationResolutionInFlight.add(key)) return
+            update { it.copy(statusMessage = "Finding that station in Radio Browser…") }
+            scope.launch {
+                val resolved = try {
+                    directory.stationByUuid(key)
+                } catch (_: Throwable) {
+                    null
+                }
+                stationResolutionInFlight.remove(key)
+                if (resolved != null) {
+                    catalog[resolved.key()] = resolved
+                    selectStation(resolved.key())
+                } else {
+                    update {
+                        it.copy(statusMessage = "That station is no longer available in Radio Browser")
+                    }
+                }
+            }
+            return
+        }
+        val station = catalogEntry
         stopArchivePlayback()
         stopHelpers()
         recordingPlaybackFile = null
@@ -509,12 +567,70 @@ class DesktopBackend : UiActions {
         discoveryJob = null
         discoveryActiveUntil = 0L
         discoveryEntryId = ""
-        icy.stop()
-        vlc.stop()
+        icy.stopAsync()
+        vlcControl { this.stop() }
         stopSpool()
         resetSrm(clearMetadata = false)
         activeGeneration = generationCounter.incrementAndGet()
         failureHandledGeneration = -1L
+    }
+
+    private fun beginPlaybackHealthClock() {
+        val now = System.currentTimeMillis()
+        attemptStartedAt = now
+        playbackStartedAt = 0L
+        lastObservedInputBytes = -1L
+        lastObservedAudioProgress = -1L
+        audioProgressSamplesSeen = 0
+        scrobbleOutputActive = false
+        stallDetector.onStreamStarted(now)
+        audioOutputActivity.start(now)
+    }
+
+    private fun setScrobbleOutputActive(active: Boolean, now: Long) {
+        if (active == scrobbleOutputActive) return
+        scrobbleOutputActive = active
+        scrobbleEngine.onPlaybackChanged(active, now)
+    }
+
+    private fun silenceScrobbleOutput(now: Long) {
+        audioOutputActivity.pause()
+        setScrobbleOutputActive(false, now)
+    }
+
+    private fun samplePlaybackHealth(now: Long) {
+        val sample = vlc.audioProgressSample()
+        if (sample == null) {
+            // Media statistics are normally available in libVLC. If an output
+            // build does not provide them, keep the old state-based behavior
+            // rather than disabling scrobbles altogether.
+            if (_state.value.nowPlaying.isPlaying && playbackStartedAt > 0L
+                && now - playbackStartedAt > 8_000L && audioProgressSamplesSeen == 0
+            ) {
+                setScrobbleOutputActive(true, now)
+            }
+            return
+        }
+        audioProgressSamplesSeen++
+        val inputBytes = sample.inputBytesRead
+        if (lastObservedInputBytes >= 0L && inputBytes != lastObservedInputBytes) {
+            stallDetector.onBytesRead(now)
+        }
+        lastObservedInputBytes = inputBytes
+
+        val audioProgress = sample.decodedAudio + sample.audioBuffersPlayed
+        if (lastObservedAudioProgress >= 0L && audioProgress != lastObservedAudioProgress) {
+            reconnectController.onAudioProgress(System.nanoTime() / 1_000_000)
+        }
+        lastObservedAudioProgress = audioProgress
+        stallDetector.onPositionChanged(now, audioProgress)
+
+        if (_state.value.nowPlaying.isPlaying) {
+            setScrobbleOutputActive(
+                audioOutputActivity.sample(now, sample.decodedAudio, sample.audioBuffersPlayed),
+                now
+            )
+        }
     }
 
     private fun startAttempt(station: DesktopStation) {
@@ -537,7 +653,7 @@ class DesktopBackend : UiActions {
         val generation = generationCounter.incrementAndGet()
         activeGeneration = generation
         failureHandledGeneration = -1L
-        attemptStartedAt = System.currentTimeMillis()
+        beginPlaybackHealthClock()
         lastIcyActivityAt = 0L
         icyUnavailable = false
 
@@ -548,7 +664,7 @@ class DesktopBackend : UiActions {
             // poller - stream and channel metadata are never substituted. The
             // recognition listener is started by the SRM ticker when the
             // setting is on and the engine is available.
-            icy.stop()
+            icy.stopAsync()
             customJob?.cancel()
             customJob = null
             discoveryJob?.cancel()
@@ -584,7 +700,7 @@ class DesktopBackend : UiActions {
                 icy.start(station.playbackUrl, icyListenerFor(station, generation))
                 startDiscoveryPoller(station)
             } else {
-                icy.stop()
+                icy.stopAsync()
             }
             startCustomPoller(station, mode)
         }
@@ -599,11 +715,16 @@ class DesktopBackend : UiActions {
                 qualityVerified = initialQuality.verified
             ))
         }
-        val started = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
-        if (!started) {
-            handleFailure(generation, "This station could not be played")
-        } else if (!station.isHls) {
-            startSpoolIfNeeded(station)
+        vlcControl {
+            if (generation != activeGeneration || currentStation?.key() != station.key()) return@vlcControl
+            val started = play(
+                station.playbackUrl, generation, settings.volume, settings.muted
+            )
+            if (!started) {
+                handleFailure(generation, "This station could not be played")
+            } else if (!station.isHls) {
+                startSpoolIfNeeded(station)
+            }
         }
     }
 
@@ -1279,15 +1400,18 @@ class DesktopBackend : UiActions {
             "action" to "behind_live", "snapshot_ms" to snapshotMillis.toString()
         ))
         // While listening to the past, no live metadata is published.
-        icy.stop()
+        icy.stopAsync()
         resetSrm(clearMetadata = false)
         val generation = activeGeneration
-        val ok = vlc.play(fileUriOf(snapshot), generation, settings.volume, settings.muted, startSeconds)
-        if (!ok) {
-            behindLive = false
-            cleanRewindSnapshot()
-            goLive(station)
-            return
+        val snapshotUri = fileUriOf(snapshot)
+        vlcControl {
+            if (generation != activeGeneration || !behindLive) return@vlcControl
+            val ok = play(snapshotUri, generation, settings.volume, settings.muted, startSeconds)
+            if (!ok) {
+                behindLive = false
+                cleanRewindSnapshot()
+                goLive(station)
+            }
         }
         update { s ->
             s.copy(
@@ -1309,24 +1433,27 @@ class DesktopBackend : UiActions {
         diagnostics.summary("Rewind", "rewind", java.util.Collections.singletonMap("action", "go_live"))
         cleanRewindSnapshot()
         userPaused = false
+        beginPlaybackHealthClock()
         val generation = activeGeneration
         val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
         if (mode == StationMetadataConfig.Mode.AUTOMATIC) {
             icy.start(station.playbackUrl, icyListenerFor(station, generation))
         }
-        val ok = vlc.play(station.playbackUrl, generation, settings.volume, settings.muted)
-        if (ok) {
-            update { s ->
-                s.copy(
-                    nowPlaying = s.nowPlaying.copy(
-                        playbackState = "Connecting",
-                        isPlaying = false,
-                        isPaused = false,
-                        behindLive = false,
-                        metadataNote = ""
-                    ),
-                    statusMessage = "Back to live"
-                )
+        update { s ->
+            s.copy(
+                nowPlaying = s.nowPlaying.copy(
+                    playbackState = "Connecting",
+                    isPlaying = false,
+                    isPaused = false,
+                    behindLive = false,
+                    metadataNote = ""
+                ),
+                statusMessage = "Back to live"
+            )
+        }
+        vlcControl {
+            if (generation == activeGeneration && currentStation?.key() == station.key()) {
+                play(station.playbackUrl, generation, settings.volume, settings.muted)
             }
         }
     }
@@ -1796,10 +1923,17 @@ class DesktopBackend : UiActions {
         if (failureHandledGeneration == generation) return
         failureHandledGeneration = generation
         if (!desiredPlaying || userPaused) return
-        val station = currentStation ?: return
+        val station = currentStation
+        if (station == null) {
+            if (archivePlayback != null || recordingPlaybackFile != null) {
+                failFinitePlayback(message)
+            }
+            return
+        }
         val now = System.currentTimeMillis()
-        scrobbleEngine.onPlaybackChanged(false, now)
+        silenceScrobbleOutput(now)
         reconnectController.onAudioInterrupted()
+        stallDetector.onPlaybackPaused()
         val network = isNetworkAvailable()
         val decision = reconnectController.onStreamFailure(network)
         when (decision) {
@@ -1812,8 +1946,7 @@ class DesktopBackend : UiActions {
             ReconnectController.Decision.RETRY_PERIODIC -> {
                 val delayMs = maxOf(500L, reconnectController.getDelayMillis())
                 val seconds = (delayMs + 999L) / 1000L
-                val label = if (decision == ReconnectController.Decision.RETRY_PERIODIC)
-                    "Reconnecting in ${seconds}s..." else "Reconnecting in ${seconds}s..."
+                val label = "Reconnecting in ${seconds}s..."
                 scheduleReconnect(station, delayMs, label, message)
             }
         }
@@ -1822,12 +1955,39 @@ class DesktopBackend : UiActions {
     private fun scheduleReconnect(station: DesktopStation, delayMs: Long, label: String, message: String) {
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
-            delay(delayMs)
+            val endAt = System.currentTimeMillis() + delayMs
+            var publishedLabel = ""
+            while (true) {
+                if (shutDown || !desiredPlaying || userPaused) return@launch
+                if (currentStation?.key() != station.key()) return@launch
+                val remainingMs = endAt - System.currentTimeMillis()
+                if (remainingMs <= 0L) break
+                val currentLabel = if (label.startsWith("Reconnecting in")) {
+                    val seconds = (remainingMs + 999L) / 1000L
+                    "Reconnecting in ${seconds}s..."
+                } else {
+                    label
+                }
+                if (currentLabel != publishedLabel) {
+                    publishedLabel = currentLabel
+                    val attempt = reconnectController.getAttempt()
+                    update { s ->
+                        s.copy(nowPlaying = s.nowPlaying.copy(
+                            playbackState = currentLabel,
+                            error = message,
+                            isPlaying = false,
+                            isPaused = false,
+                            reconnectAttempt = attempt
+                        ))
+                    }
+                }
+                delay(minOf(500L, remainingMs))
+            }
             if (shutDown || !desiredPlaying || userPaused) return@launch
             if (currentStation?.key() != station.key()) return@launch
             update { s ->
                 s.copy(nowPlaying = s.nowPlaying.copy(
-                    playbackState = label,
+                    playbackState = "Reconnecting...",
                     error = message,
                     isPlaying = false,
                     isPaused = false,
@@ -1872,10 +2032,8 @@ class DesktopBackend : UiActions {
                             && !_state.value.nowPlaying.isPlaying
                             && !_state.value.nowPlaying.isPaused
                         ) {
-                            val wasPlaying = _state.value.nowPlaying.isPlaying
-                            reconnectController.onAudioProgress(System.nanoTime() / 1_000_000)
+                            if (playbackStartedAt == 0L) playbackStartedAt = now
                             updatePlaybackState("Playing", true, false, clearError = true)
-                            if (!wasPlaying) scrobbleEngine.onPlaybackChanged(true, now)
                         }
                         scrobbleEngine.tick(now)
                         val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
@@ -1903,14 +2061,41 @@ class DesktopBackend : UiActions {
                                 }
                             }
                         }
-                        if (_state.value.nowPlaying.isPlaying) {
-                            reconnectController.onAudioProgress(System.nanoTime() / 1_000_000)
+                    }
+                    if (desiredPlaying && !userPaused) {
+                        samplePlaybackHealth(now)
+                        val vlcObservedPlaying = vlc.observedState() == VlcAudioPlayer.VlcState.PLAYING
+                        if (_state.value.nowPlaying.isPlaying && vlcObservedPlaying && !behindLive
+                            && stallDetector.isStalled(now)
+                        ) {
+                            stallDetector.onPlaybackPaused()
+                            if (station != null) {
+                                handleFailure(activeGeneration, "The stream went silent")
+                            } else if (archivePlayback != null || recordingPlaybackFile != null) {
+                                failFinitePlayback("The playback went silent")
+                            }
+                        }
+                    }
+                    if (desiredPlaying && !userPaused && playbackStartupTimedOut(
+                            _state.value.nowPlaying.playbackState,
+                            attemptStartedAt,
+                            playbackStartedAt,
+                            now
+                        )
+                    ) {
+                        if (station != null) {
+                            handleFailure(activeGeneration, "The stream did not start")
+                        } else if (archivePlayback != null || recordingPlaybackFile != null) {
+                            failFinitePlayback("The server did not start the playback")
                         }
                     }
                     val listened = scrobbleEngine.getListenedSeconds()
                     val minimum = settings.minimumListeningSeconds
-                    if (_state.value.nowPlaying.listenedSeconds != listened
-                        || _state.value.nowPlaying.minimumSeconds != minimum
+                    if (shouldPublishListenedSeconds(
+                            _state.value.nowPlaying.listenedSeconds,
+                            listened,
+                            minimum
+                        ) || _state.value.nowPlaying.minimumSeconds != minimum
                     ) {
                         update { s ->
                             s.copy(nowPlaying = s.nowPlaying.copy(
@@ -1936,28 +2121,33 @@ class DesktopBackend : UiActions {
         if (nowPlaying.isPlaying) {
             userPaused = true
             reconnectController.onUserPaused()
+            stallDetector.onPlaybackPaused()
             vlcControlExecutor.execute {
                 try {
                     vlc.setPaused(true)
                 } catch (_: Throwable) {
                 }
             }
-            scrobbleEngine.onPlaybackChanged(false, now)
+            silenceScrobbleOutput(now)
             updatePlaybackState("Paused", false, true)
         } else if (nowPlaying.isPaused) {
             userPaused = false
             reconnectController.onUserResumed()
+            stallDetector.onPlaybackResumed(now)
             vlcControlExecutor.execute {
                 try {
                     vlc.setPaused(false)
                 } catch (_: Throwable) {
                 }
             }
-            scrobbleEngine.onPlaybackChanged(true, now)
             updatePlaybackState("Playing", true, false)
         } else if (station != null && (nowPlaying.stationKey == null || nowPlaying.playbackState == "Stopped"
                     || (!nowPlaying.isPlaying && !nowPlaying.isPaused && !desiredPlaying))) {
             selectStation(station.key())
+        } else if (nowPlaying.archivePlayback && !desiredPlaying) {
+            nowPlaying.stationKey?.removePrefix("archive:")?.takeIf { it.isNotBlank() }?.let {
+                playArchiveEpisode(it)
+            }
         }
     }
 
@@ -1976,8 +2166,8 @@ class DesktopBackend : UiActions {
         discoveryJob = null
         discoveryActiveUntil = 0L
         discoveryEntryId = ""
-        icy.stop()
-        vlc.stop()
+        icy.stopAsync()
+        vlcControl { this.stop() }
         stopSpool()
         resetSrm(clearMetadata = true)
         activeGeneration = generationCounter.incrementAndGet()
@@ -1985,7 +2175,7 @@ class DesktopBackend : UiActions {
         currentStation = null
         lastFedRawTitle = ""
         reconnectController.onUserStopped()
-        scrobbleEngine.onPlaybackChanged(false, System.currentTimeMillis())
+        silenceScrobbleOutput(System.currentTimeMillis())
         scrobbleEngine.reset()
         pipeline.reset()
         update {
@@ -2014,8 +2204,8 @@ class DesktopBackend : UiActions {
         discoveryJob = null
         discoveryActiveUntil = 0L
         discoveryEntryId = ""
-        icy.stop()
-        vlc.stop()
+        icy.stopAsync()
+        vlcControl { this.stop() }
         userPaused = false
         reconnectController.onManualReconnectRequested()
         lastFedRawTitle = ""
@@ -2212,7 +2402,7 @@ class DesktopBackend : UiActions {
         val s = settings
         if (s.muted == muted) return
         s.muted = muted
-        vlc.setMuted(muted)
+        vlcControl { setMuted(muted) }
         update { it.copy(muted = muted) }
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
     }
@@ -2255,10 +2445,11 @@ class DesktopBackend : UiActions {
         s.closeAction = normalizeCloseAction(settingsUi.closeAction)
         scope.launch(Dispatchers.IO) { store.saveSettings(s) }
         reconfigureScrobble()
-        vlc.setEqualizerSignal(
-            s.equalizerEnabled, s.equalizerPreamp,
-            net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels.decode(s.equalizerLevels).toList()
-        )
+        val equalizerBands = net.programmierecke.radiodroid2.equalizer.EqualizerBandLevels
+            .decode(s.equalizerLevels).toList()
+        vlcControl {
+            setEqualizerSignal(s.equalizerEnabled, s.equalizerPreamp, equalizerBands)
+        }
         // A changed time-shift window takes effect on the next station start;
         // a switched-off buffer stops the capture of the current station.
         if (s.timeshiftMinutes <= 0 && !s.rewindEnabled) {
@@ -2607,14 +2798,16 @@ class DesktopBackend : UiActions {
             startCustomPoller(station, mode)
         } else {
             reconfigureMetadataSource(station)
-            val vlcTitle = try {
-                vlc.readVlcTitle()
-            } catch (_: Throwable) {
-                ""
-            }
-            if (vlcTitle.isNotBlank() && mode == StationMetadataConfig.Mode.AUTOMATIC) {
-                lastFedRawTitle = vlcTitle
-                feedStreamTitle(station, vlcTitle)
+            vlcControl {
+                val vlcTitle = try {
+                    readVlcTitle()
+                } catch (_: Throwable) {
+                    ""
+                }
+                if (vlcTitle.isNotBlank() && mode == StationMetadataConfig.Mode.AUTOMATIC) {
+                    lastFedRawTitle = vlcTitle
+                    feedStreamTitle(station, vlcTitle)
+                }
             }
         }
         update { it.copy(statusMessage = "Refreshing song information...") }
@@ -2633,7 +2826,7 @@ class DesktopBackend : UiActions {
         discoveryJob = null
         discoveryActiveUntil = 0L
         discoveryEntryId = ""
-        icy.stop()
+        icy.stopAsync()
         lastFedRawTitle = ""
         val config = configs[station.key()]
         val mode = config?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
@@ -2908,11 +3101,11 @@ class DesktopBackend : UiActions {
         patch.minimumListeningSeconds?.let { s.minimumListeningSeconds = it.coerceIn(1, 3600) }
         patch.volume?.let {
             s.volume = it.coerceIn(0, 100)
-            vlc.setVolume(s.volume)
+            vlcControl { setVolume(s.volume) }
         }
         patch.muted?.let {
             s.muted = it
-            vlc.setMuted(s.muted)
+            vlcControl { setMuted(s.muted) }
         }
         patch.lastFmEnabled?.let { wanted ->
             if (wanted && credentials.lastFmSessionKey.isBlank()) triedEnableWithoutAccount = true
@@ -3584,6 +3777,7 @@ class DesktopBackend : UiActions {
         desiredPlaying = true
         userPaused = false
         reconnectController.onPlaybackStarted()
+        beginPlaybackHealthClock()
         scrobbleEngine.reset()
         val generation = activeGeneration
         update {
@@ -3606,9 +3800,17 @@ class DesktopBackend : UiActions {
         val fileUri = file.toURI().toString().let { uri ->
             if (uri.startsWith("file:/") && !uri.startsWith("file:///")) "file:///" + uri.removePrefix("file:/") else uri
         }
-        val started = vlc.play(fileUri, generation, settings.volume, settings.muted)
-        if (!started) {
-            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "The recording could not be played")) }
+        vlcControl {
+            if (generation != activeGeneration || recordingPlaybackFile != file) return@vlcControl
+            val started = play(fileUri, generation, settings.volume, settings.muted)
+            if (!started) {
+                update {
+                    it.copy(nowPlaying = it.nowPlaying.copy(
+                        playbackState = "Error",
+                        error = "The recording could not be played"
+                    ))
+                }
+            }
         }
     }
 
@@ -3660,6 +3862,7 @@ class DesktopBackend : UiActions {
     @Volatile
     private var archivePlayback: ArchiveEpisode? = null
     private var archivePositionSavedAt = 0L
+    private var archiveActiveTrackKey = ""
 
     /** The entries of the hub: the stations, the collections and the genres. */
     private fun archiveDirectoryUi(): List<ArchiveEntryUi> {
@@ -4085,16 +4288,29 @@ class DesktopBackend : UiActions {
             return
         }
         archiveJob?.cancel()
+        update {
+            it.copy(
+                archiveLoading = true,
+                archiveError = null,
+                statusMessage = "Opening the broadcast…"
+            )
+        }
         archiveJob = scope.launch {
             val episodeWithAudio = resolveArchiveEpisode(savedId)
             if (episodeWithAudio == null) {
-                update { it.copy(archiveError = "That broadcast cannot be played.") }
+                update {
+                    it.copy(
+                        archiveLoading = false,
+                        archiveError = "That broadcast cannot be played."
+                    )
+                }
                 return@launch
             }
             val episode = episodeWithAudio.first
             val tracks = episodeWithAudio.second
             val playbackAddress = episodeWithAudio.third
             playArchive(episode, tracks, playbackAddress)
+            update { it.copy(archiveLoading = false) }
         }
     }
 
@@ -4243,6 +4459,9 @@ class DesktopBackend : UiActions {
 
     /** Starts the playback of one broadcast, at the place where it stopped. */
     private fun playArchive(episode: ArchiveEpisode, tracks: List<ArchiveTrack>, playbackAddress: String) {
+        if (archivePlayback != null && archivePlayback?.savedId() != episode.savedId()) {
+            saveArchivePlaybackPosition()
+        }
         val record = rememberArchiveEpisode(episode)
         val resumeMs = record?.lastPositionMs ?: 0L
         stopHelpers()
@@ -4254,9 +4473,11 @@ class DesktopBackend : UiActions {
         scrobbleEngine.reset()
         archivePlayback = episode
         archivePositionSavedAt = System.currentTimeMillis()
+        archiveActiveTrackKey = ""
         desiredPlaying = true
         userPaused = false
         reconnectController.onPlaybackStarted()
+        beginPlaybackHealthClock()
         val generation = activeGeneration
         update {
             it.copy(
@@ -4285,9 +4506,17 @@ class DesktopBackend : UiActions {
         }
         val startSeconds = if (resumeMs > 0L) resumeMs / 1000.0
         else episode.offsetSeconds.toDouble()
-        val started = vlc.play(playbackAddress, generation, settings.volume, settings.muted, startSeconds)
-        if (!started) {
-            update { it.copy(nowPlaying = it.nowPlaying.copy(playbackState = "Error", error = "That broadcast could not be played")) }
+        vlcControl {
+            if (generation != activeGeneration || archivePlayback?.savedId() != episode.savedId()) return@vlcControl
+            val started = play(playbackAddress, generation, settings.volume, settings.muted, startSeconds)
+            if (!started) {
+                update {
+                    it.copy(nowPlaying = it.nowPlaying.copy(
+                        playbackState = "Error",
+                        error = "That broadcast could not be played"
+                    ))
+                }
+            }
         }
     }
 
@@ -4343,8 +4572,34 @@ class DesktopBackend : UiActions {
                 }
             }
         }
-        val currentTrack = currentArchiveTrackIndex(_state.value.archiveTracks, positionMs)
-            ?.let { index -> _state.value.archiveTracks.getOrNull(index) }
+        val currentTrackIndex = currentArchiveTrackIndex(_state.value.archiveTracks, positionMs)
+        val currentTrack = currentTrackIndex?.let { index -> _state.value.archiveTracks.getOrNull(index) }
+        val now = System.currentTimeMillis()
+
+        val trackKey = if (currentTrackIndex != null && currentTrack != null) {
+            archiveTrackBroadcastId(episode.savedId(), currentTrackIndex, currentTrack)
+        } else {
+            ""
+        }
+        if (trackKey != archiveActiveTrackKey) {
+            archiveActiveTrackKey = trackKey
+            if (currentTrack != null) {
+                scrobbleEngine.onTrackChanged(
+                    currentTrack.artist,
+                    currentTrack.title,
+                    currentTrack.album.ifBlank { episode.showTitle },
+                    trackKey,
+                    now,
+                    now
+                )
+            } else {
+                scrobbleEngine.onTrackChanged("", "", "", "archive:${episode.savedId()}#untracked", now, now)
+            }
+        }
+        if (currentTrack != null) {
+            scrobbleEngine.tick(now)
+        }
+
         update { state ->
             val updatedNowPlaying = if (state.nowPlaying.archivePlayback) {
                 if (currentTrack != null) {
@@ -4368,7 +4623,6 @@ class DesktopBackend : UiActions {
                 nowPlaying = updatedNowPlaying
             )
         }
-        val now = System.currentTimeMillis()
         if (now - archivePositionSavedAt < 5_000L) return
         archivePositionSavedAt = now
         synchronized(dataLock) {
@@ -4458,18 +4712,26 @@ class DesktopBackend : UiActions {
             val queries = listOf(
                 "collection:(radio)", "aircheck AND collection:(radioprograms)",
                 "collection:(oldtimeradio)", "collection:(etree)")
-            val chosen = queries[(seed % queries.size).toInt()]
-            val answer = archiveIa.random(chosen, "Internet Archive", seed)
-            val found = answer.value
-            if (!answer.successful || found == null || found.episodes.isEmpty()) {
+            val firstQuery = (seed % queries.size).toInt()
+            var found: net.programmierecke.radiodroid2.archives.ia.InternetArchiveJson.SearchAnswer? = null
+            for (step in queries.indices) {
+                val chosen = queries[(firstQuery + step) % queries.size]
+                val answer = archiveIa.random(chosen, "Internet Archive", seed)
+                if (answer.successful && answer.value != null && answer.value!!.episodes.isNotEmpty()) {
+                    found = answer.value
+                    break
+                }
+            }
+            val answerPage = found
+            if (answerPage == null) {
                 update { it.copy(archiveLoading = false, archiveError = "The archive could not be read.") }
                 return@launch
             }
-            val start = (seed / 7 % found.episodes.size).toInt()
-            val attempts = minOf(6, found.episodes.size)
+            val start = (seed / 7 % answerPage.episodes.size).toInt()
+            val attempts = minOf(6, answerPage.episodes.size)
             var played = false
             for (step in 0 until attempts) {
-                val pick = found.episodes[(start + step) % found.episodes.size]
+                val pick = answerPage.episodes[(start + step) % answerPage.episodes.size]
                 val item = archiveIa.item(pick.id, pick.station)
                 val episode = item.value
                 if (item.successful && episode != null) {
@@ -4485,10 +4747,8 @@ class DesktopBackend : UiActions {
         }
     }
 
-    /** Stops the playback of a broadcast and writes the place of the listener. */
-    private fun stopArchivePlayback() {
+    private fun saveArchivePlaybackPosition(positionMs: Long = _state.value.archivePositionMs.coerceAtLeast(0L)) {
         val episode = archivePlayback ?: return
-        val positionMs = vlc.positionMs()
         synchronized(dataLock) {
             archiveShows.firstOrNull { it.savedId == episode.savedId() }?.let { record ->
                 record.lastPositionMs = positionMs
@@ -4496,7 +4756,58 @@ class DesktopBackend : UiActions {
             }
             store.saveArchiveShows(ArrayList(archiveShows))
         }
+    }
+
+    private fun finishArchivePlayback() {
+        if (archivePlayback == null) return
+        saveArchivePlaybackPosition(0L)
+        desiredPlaying = false
+        userPaused = false
+        stallDetector.onPlaybackPaused()
+        silenceScrobbleOutput(System.currentTimeMillis())
+        update {
+            it.copy(
+                nowPlaying = it.nowPlaying.copy(
+                    playbackState = "Finished",
+                    isPlaying = false,
+                    isPaused = false,
+                    error = null
+                ),
+                archivePositionMs = it.archiveDurationMs,
+                archiveSaved = archiveSavedUi()
+            )
+        }
+    }
+
+    private fun failFinitePlayback(message: String) {
+        if (!desiredPlaying) return
+        desiredPlaying = false
+        stallDetector.onPlaybackPaused()
+        if (archivePlayback != null) saveArchivePlaybackPosition()
+        silenceScrobbleOutput(System.currentTimeMillis())
+        vlcControl { this.stop() }
+        update {
+            it.copy(
+                nowPlaying = it.nowPlaying.copy(
+                    playbackState = "Error",
+                    error = message,
+                    isPlaying = false,
+                    isPaused = false
+                ),
+                archiveError = if (archivePlayback != null) message else it.archiveError,
+                archiveSaved = archiveSavedUi()
+            )
+        }
+    }
+
+    /** Stops the playback of a broadcast and writes the place of the listener. */
+    private fun stopArchivePlayback() {
+        if (archivePlayback == null) return
+        // The ticker already publishes the playhead. Reading libVLC here would
+        // put a native call back on the click that is trying to leave playback.
+        saveArchivePlaybackPosition()
         archivePlayback = null
+        archiveActiveTrackKey = ""
         update {
             it.copy(
                 archivePlaying = null,
@@ -5476,7 +5787,13 @@ class DesktopBackend : UiActions {
 
     private fun stationToUi(station: DesktopStation): StationUi {
         val favicon = station.favicon
-        val cached = if (favicon.isNotBlank()) iconCache[favicon] else null
+        val cached = if (favicon.isBlank()) {
+            null
+        } else {
+            iconCache[favicon] ?: artwork.getCachedPath(favicon)?.also { path ->
+                iconCache[favicon] = path
+            }
+        }
         if (favicon.isNotBlank() && cached == null && iconLoading.add(favicon)) {
             scope.launch {
                 val path = try {
@@ -5537,12 +5854,21 @@ class DesktopBackend : UiActions {
         } catch (_: Throwable) {
         }
         try {
-            vlcControlExecutor.shutdownNow()
+            vlcControlExecutor.execute {
+                try {
+                    vlc.release()
+                } catch (_: Throwable) {
+                }
+            }
+            vlcControlExecutor.shutdown()
+            if (!vlcControlExecutor.awaitTermination(2_500L, TimeUnit.MILLISECONDS)) {
+                vlcControlExecutor.shutdownNow()
+            }
         } catch (_: Throwable) {
-        }
-        try {
-            vlc.release()
-        } catch (_: Throwable) {
+            try {
+                vlc.release()
+            } catch (_: Throwable) {
+            }
         }
         try {
             scrobbleEngine.shutdown()

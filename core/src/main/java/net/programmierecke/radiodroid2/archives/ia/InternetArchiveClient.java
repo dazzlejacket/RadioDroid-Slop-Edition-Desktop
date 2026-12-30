@@ -163,7 +163,7 @@ public final class InternetArchiveClient {
 
     /** Puts the kind and the years around the query of the user. */
     @NotNull
-    private static String withAudioAndYears(@NotNull String query,
+    static String withAudioAndYears(@NotNull String query,
                                             @Nullable Integer yearFrom,
                                             @Nullable Integer yearTo) {
         StringBuilder builder = new StringBuilder("(").append(query).append(")");
@@ -172,7 +172,7 @@ public final class InternetArchiveClient {
             int to = yearTo != null ? yearTo : 2030;
             builder.append(" AND year:[").append(from).append(" TO ").append(to).append("]");
         }
-        builder.append(" AND mediatype:(audio)");
+        builder.append(" AND (mediatype:(audio) OR mediatype:(etree))");
         return builder.toString();
     }
 

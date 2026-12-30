@@ -42,6 +42,32 @@ class TrackMetadataNormalizerTest {
         assertEquals("Bruce Springsteen", track.getSongArtist());
     }
 
+
+    @Test
+    void aLinkLedStationPromotionIsNotASong() {
+        NormalizedTrackMetadata track = TrackMetadataNormalizer.normalize(
+                new NormalizedTrackMetadata.Builder()
+                        .stationName("Chillhouse Live")
+                        .rawTitle("chillhouse-live.com/support - Buy us a coffee")
+                        .source(MetadataSource.STREAM));
+
+        assertEquals("", track.getSongTitle());
+        assertEquals("", track.getSongArtist());
+        assertEquals(TrackMetadataNormalizer.RULE_NON_MUSIC, track.getRuleId());
+    }
+
+    @Test
+    void aTrailingDomainInsideARealTitleIsNotTreatedAsPromotion() {
+        NormalizedTrackMetadata track = TrackMetadataNormalizer.normalize(
+                new NormalizedTrackMetadata.Builder()
+                        .stationName("Example Radio")
+                        .rawTitle("The Example Band - archive.org")
+                        .source(MetadataSource.STREAM));
+
+        assertEquals("archive.org", track.getSongTitle());
+        assertEquals("The Example Band", track.getSongArtist());
+    }
+
     @Test
     void tenClubVenueAndDateBeforeTheTrailingArtistBecomesConcertInformation() {
         NormalizedTrackMetadata track = TrackMetadataNormalizer.normalize(

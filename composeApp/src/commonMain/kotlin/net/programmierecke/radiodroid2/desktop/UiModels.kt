@@ -102,6 +102,59 @@ data class NowPlayingUi(
     val qualityVerified: Boolean = false
 )
 
+/**
+ * The secondary line of every player representation. Programme/host details
+ * must not disappear just because a compact representation only has room for
+ * one supporting line.
+ */
+internal fun nowPlayingSecondaryText(np: NowPlayingUi, emptyText: String): String {
+    val parts = ArrayList<String>()
+    fun appendPart(part: String) {
+        if (part.isNotBlank() && part !in parts) parts.add(part)
+    }
+    appendPart(np.artist)
+    if (np.showName != np.title) appendPart(np.showName)
+    if (np.showHost.isNotBlank() && !np.showName.contains(np.showHost, ignoreCase = true)) {
+        appendPart(np.showHost)
+    }
+    if (np.stationName != np.title) appendPart(np.stationName)
+    if (parts.isNotEmpty()) return parts.joinToString(" · ")
+    return if (np.stationKey == null) emptyText else ""
+}
+
+private val radioBrowserUuidPattern = Regex(
+    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+/** True only for a Radio Browser station UUID that can be resolved by the directory. */
+internal fun looksLikeRadioBrowserUuid(key: String): Boolean = radioBrowserUuidPattern.matches(key)
+
+/**
+ * Whether the internal scrobble clock is worth publishing into the UI tree.
+ * The clock is not itself a visible once-a-second widget; publishing every
+ * tick would recompose every screen while music plays.
+ */
+internal fun shouldPublishListenedSeconds(current: Int, next: Int, minimum: Int): Boolean {
+    if (current == next) return false
+    if (next < current) return true
+    if (next == 0 || next == minimum) return true
+    return next % 5 == 0
+}
+
+/** Whether the window is narrow enough that the navigation must be icon-only. */
+internal fun useCompactNavigation(widthDp: Float): Boolean = widthDp < 760f
+
+/** True while a start/reconnect is in flight and a second toggle cannot meaningfully pause it. */
+internal fun playbackIsTransitioning(np: NowPlayingUi): Boolean {
+    return np.playbackState == "Connecting" || np.playbackState == "Buffering" || np.playbackState.startsWith("Reconnecting")
+}
+
+/** Determinate progress of a finite playback, or null when no length is known. */
+internal fun finitePlaybackProgress(positionMs: Long, durationMs: Long): Float? {
+    if (durationMs <= 0L) return null
+    return (positionMs.coerceAtLeast(0L).toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+}
+
 data class HistoryUi(
     val stationKey: String,
     val stationName: String,
@@ -320,6 +373,14 @@ data class ArchiveEpisodeUi(
     val favorite: Boolean = false,
     val lastPositionMs: Long = 0L
 )
+
+/** True when a saved archive is meaningfully part-way through, not merely touched or finished. */
+internal fun archiveIsInProgress(episode: ArchiveEpisodeUi): Boolean {
+    if (episode.audioUrl.isBlank() || episode.lastPositionMs < 15_000L) return false
+    if (episode.durationSeconds <= 0L) return true
+    val durationMs = episode.durationSeconds * 1000L
+    return episode.lastPositionMs < durationMs - 15_000L
+}
 
 /** One song of the playlist of a historical broadcast. */
 data class ArchiveTrackUi(

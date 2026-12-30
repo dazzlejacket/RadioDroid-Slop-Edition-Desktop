@@ -51,6 +51,35 @@ class ArchivesScreenLogicTest {
     }
 
     @Test
+    fun continueListeningOnlyKeepsMeaningfullyUnfinishedPlayableArchives() {
+        val playable = episode("Show", "Host", "WFMU", 0L).copy(
+            audioUrl = "https://example.invalid/audio.mp3",
+            durationSeconds = 3600L
+        )
+        assertFalse(archiveIsInProgress(playable.copy(lastPositionMs = 1_000L)))
+        assertTrue(archiveIsInProgress(playable.copy(lastPositionMs = 60_000L)))
+        assertFalse(archiveIsInProgress(playable.copy(lastPositionMs = 3_595_000L)))
+        assertFalse(archiveIsInProgress(playable.copy(audioUrl = "", lastPositionMs = 60_000L)))
+    }
+
+    @Test
+    fun theArchiveRowReflectsTheLoadedTransportInsteadOfOfferingRestart() {
+        val base = NowPlayingUi(archivePlayback = true)
+        assertEquals(ArchiveRowPlayback.INACTIVE,
+            archiveRowPlayback("a", "b", base.copy(isPlaying = true)))
+        assertEquals(ArchiveRowPlayback.INACTIVE,
+            archiveRowPlayback("a", "a", base.copy(isPlaying = true, archivePlayback = false)))
+        assertEquals(ArchiveRowPlayback.OPENING,
+            archiveRowPlayback("a", "a", base.copy(playbackState = "Connecting")))
+        assertEquals(ArchiveRowPlayback.PLAYING,
+            archiveRowPlayback("a", "a", base.copy(isPlaying = true)))
+        assertEquals(ArchiveRowPlayback.PAUSED,
+            archiveRowPlayback("a", "a", base.copy(isPaused = true)))
+        assertEquals(ArchiveRowPlayback.ENDED,
+            archiveRowPlayback("a", "a", base.copy(playbackState = "Finished")))
+    }
+
+    @Test
     fun theCurrentArchiveTrackIsTheLastPublishedOffsetBeforeThePlayhead() {
         val tracks = listOf(
             ArchiveTrackUi(0L, "Artist A", "Song A", ""),
@@ -64,6 +93,22 @@ class ArchivesScreenLogicTest {
         assertEquals(1, currentArchiveTrackIndex(tracks, 1_199_000L),
             "a row without a timestamp must not become the seek position")
         assertEquals(3, currentArchiveTrackIndex(tracks, 1_200_000L))
+    }
+
+    @Test
+    fun archiveTrackBroadcastIdsKeepSongsOfOneBroadcastDistinctAndStable() {
+        val first = ArchiveTrackUi(0L, "Artist A", "Song A", "")
+        val second = ArchiveTrackUi(600L, "Artist B", "Song B", "")
+        val untimed = ArchiveTrackUi(null, "Artist C", "Song C", "")
+        assertEquals(
+            archiveTrackBroadcastId("wfmu:show", 0, first),
+            archiveTrackBroadcastId("wfmu:show", 0, first)
+        )
+        assertTrue(archiveTrackBroadcastId("wfmu:show", 0, first) !=
+            archiveTrackBroadcastId("wfmu:show", 1, second))
+        assertTrue(archiveTrackBroadcastId("wfmu:show", 0, first) !=
+            archiveTrackBroadcastId("wfmu:other", 0, first))
+        assertTrue(archiveTrackBroadcastId("wfmu:show", 2, untimed).contains("row2"))
     }
 
     @Test

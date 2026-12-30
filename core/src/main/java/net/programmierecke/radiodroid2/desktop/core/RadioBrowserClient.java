@@ -175,6 +175,29 @@ public final class RadioBrowserClient {
         return new StationsResult(stations, answer.getMirror(), answer.isFromCache(), null);
     }
 
+    /**
+     * Resolves one station that the user played before but that is not part of
+     * the currently loaded browse result. History must not become a dead end
+     * merely because a station fell out of the first page of the directory.
+     */
+    public DesktopStation stationByUuid(String uuid) {
+        String id = uuid == null ? "" : uuid.trim();
+        if (!id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+            return null;
+        }
+        final String path = "json/stations/byuuid/" + id;
+        String key = "uuid:" + id.toLowerCase();
+        DirectoryAccess.Answer answer = directory.ask(key, mirrors,
+                mirror -> askMirror(mirror, path, ""),
+                () -> cache.get(key));
+        if (answer == null || answer.getBody() == null) return null;
+        List<DesktopStation> stations = parseStations(answer.getBody());
+        if (!answer.isFromCache()) {
+            cache.put(key, answer.getBody());
+        }
+        return stations.isEmpty() ? null : stations.get(0);
+    }
+
     public static final class StatisticsResult {
         public final List<String[]> rows;
         public final String mirror;

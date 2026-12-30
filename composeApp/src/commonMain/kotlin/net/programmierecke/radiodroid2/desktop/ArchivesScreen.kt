@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -47,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,10 +70,12 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ArchivesScreen(state: UiState, actions: UiActions) {
-    var searchQuery by remember { mutableStateOf("") }
+    val browseListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     // The filter belongs to the browse that is open: it goes with the
     // section, and a new section starts with an empty one.
-    var browseFilter by remember(state.archiveBrowseTitle) { mutableStateOf("") }
+    var browseFilter by rememberSaveable(state.archiveBrowseTitle) { mutableStateOf("") }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         val playing = state.archivePlaying
         if (playing != null) {
@@ -78,7 +83,11 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
             Spacer(Modifier.height(10.dp))
         }
         if (state.archiveLoading) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Reading the archive…", style = MaterialTheme.typography.bodySmall,
@@ -158,11 +167,17 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
             val baseEpisodes = state.archiveEpisodes
             val visibleEpisodes = if (browseFilter.isBlank()) baseEpisodes
             else baseEpisodes.filter { archiveEpisodeMatches(it, browseFilter) }
-            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), state = browseListState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(visibleEpisodes, key = { it.savedId }) { episode ->
                     ArchiveEpisodeRow(
                         episode,
+                        playback = archiveRowPlayback(
+                            episode.savedId,
+                            state.archivePlaying?.savedId,
+                            state.nowPlaying
+                        ),
                         onOpen = { actions.playArchiveEpisode(episode.savedId) },
+                        onTogglePlayback = { actions.togglePlayPause() },
                         onToggleFavorite = { actions.toggleArchiveFavorite(episode.savedId) }
                     )
                 }
@@ -186,7 +201,7 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
             val stationEntries = state.archiveEntries.filter { it.section == ArchiveEntrySection.STATION }
             val collectionEntries = state.archiveEntries.filter { it.section == ArchiveEntrySection.COLLECTION }
             val genreEntries = state.archiveEntries.filter { it.section == ArchiveEntrySection.GENRE }
-            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), state = homeListState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
@@ -213,7 +228,7 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                 }
                 val saved = state.archiveSaved
                 val favorites = saved.filter { it.favorite }
-                val continuing = saved.filter { it.lastPositionMs > 0L && !it.favorite }
+                val continuing = saved.filter(::archiveIsInProgress).filter { !it.favorite }.take(8)
                 if (favorites.isNotEmpty()) {
                     item {
                         Text("Favorite broadcasts", style = MaterialTheme.typography.titleSmall,
@@ -223,7 +238,13 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                         ArchiveEpisodeRow(
                             episode,
                             resumeLabel = episode.lastPositionMs,
+                            playback = archiveRowPlayback(
+                                episode.savedId,
+                                state.archivePlaying?.savedId,
+                                state.nowPlaying
+                            ),
                             onOpen = { actions.playArchiveEpisode(episode.savedId) },
+                            onTogglePlayback = { actions.togglePlayPause() },
                             onToggleFavorite = { actions.toggleArchiveFavorite(episode.savedId) }
                         )
                     }
@@ -237,7 +258,13 @@ internal fun ArchivesScreen(state: UiState, actions: UiActions) {
                         ArchiveEpisodeRow(
                             episode,
                             resumeLabel = episode.lastPositionMs,
+                            playback = archiveRowPlayback(
+                                episode.savedId,
+                                state.archivePlaying?.savedId,
+                                state.nowPlaying
+                            ),
                             onOpen = { actions.playArchiveEpisode(episode.savedId) },
+                            onTogglePlayback = { actions.togglePlayPause() },
                             onToggleFavorite = { actions.toggleArchiveFavorite(episode.savedId) }
                         )
                     }
@@ -294,8 +321,16 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                 fontWeight = FontWeight.SemiBold
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary)
+                IconButton(
+                    onClick = { actions.togglePlayPause() },
+                    enabled = !playbackIsTransitioning(state.nowPlaying)
+                ) {
+                    Icon(
+                        if (state.nowPlaying.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (state.nowPlaying.isPlaying) "Pause broadcast" else "Play broadcast",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(playing.showTitle, style = MaterialTheme.typography.titleSmall,
@@ -316,32 +351,32 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                 }
                 TextButton(onClick = { actions.stopPlayback() }) { Text("Stop") }
             }
-            if (state.archiveDurationMs > 0L) {
-                val fraction = (state.archivePositionMs.toFloat() / state.archiveDurationMs.toFloat()).coerceIn(0f, 1f)
-                var draggedFraction by remember(playing.savedId) { mutableStateOf<Float?>(null) }
-                Slider(
-                    value = draggedFraction ?: fraction,
-                    onValueChange = { draggedFraction = it },
-                    onValueChangeFinished = {
-                        val chosen = draggedFraction
-                        if (chosen != null) {
-                            actions.seekArchive((chosen * state.archiveDurationMs.toFloat()).toLong())
-                        }
-                        draggedFraction = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "${formatArchiveTime(state.archivePositionMs)} / ${formatArchiveTime(state.archiveDurationMs)}" +
-                        (if (playing.streamOnly) " · streaming only" else ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (playing.streamOnly) {
-                Text("Streaming only - this recording may only be streamed from the archive.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            val hasDuration = state.archiveDurationMs > 0L
+            val fraction = finitePlaybackProgress(state.archivePositionMs, state.archiveDurationMs) ?: 0f
+            var draggedFraction by remember(playing.savedId) { mutableStateOf<Float?>(null) }
+            Slider(
+                value = draggedFraction ?: fraction,
+                enabled = hasDuration,
+                onValueChange = { draggedFraction = it },
+                onValueChangeFinished = {
+                    val chosen = draggedFraction
+                    if (chosen != null && hasDuration) {
+                        actions.seekArchive((chosen * state.archiveDurationMs.toFloat()).toLong())
+                    }
+                    draggedFraction = null
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            val displayedPositionMs = draggedFraction?.let { dragged ->
+                (dragged * state.archiveDurationMs.toFloat()).toLong()
+            } ?: state.archivePositionMs
+            val durationText = if (hasDuration) formatArchiveTime(state.archiveDurationMs) else "--:--"
+            Text(
+                "${formatArchiveTime(displayedPositionMs)} / $durationText" +
+                    (if (playing.streamOnly) " · streaming only" else ""),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (playing.description.isNotBlank()) {
                 Text(playing.description, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
@@ -449,15 +484,26 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
 private fun ArchiveEpisodeRow(
     episode: ArchiveEpisodeUi,
     resumeLabel: Long? = null,
+    playback: ArchiveRowPlayback = ArchiveRowPlayback.INACTIVE,
     onOpen: () -> Unit,
+    onTogglePlayback: () -> Unit = {},
     onToggleFavorite: () -> Unit
 ) {
     val opensEpisodes = episode.savedId.startsWith("wfmu-show:")
+    val primaryAction: (() -> Unit)? = when {
+        episode.liveInProgress && !opensEpisodes -> null
+        playback == ArchiveRowPlayback.PLAYING || playback == ArchiveRowPlayback.PAUSED -> onTogglePlayback
+        playback == ArchiveRowPlayback.OPENING -> null
+        else -> onOpen
+    }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = if (playback == ArchiveRowPlayback.PLAYING || playback == ArchiveRowPlayback.PAUSED)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+        modifier = Modifier.fillMaxWidth().clickable(enabled = primaryAction != null) {
+            primaryAction?.invoke()
+        }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -514,9 +560,16 @@ private fun ArchiveEpisodeRow(
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.SemiBold)
             } else {
-                FilledTonalButton(onClick = onOpen) {
+                FilledTonalButton(
+                    onClick = { primaryAction?.invoke() },
+                    enabled = primaryAction != null
+                ) {
                     Icon(
-                        if (opensEpisodes) Icons.Filled.ChevronRight else Icons.Filled.PlayArrow,
+                        when {
+                            playback == ArchiveRowPlayback.PLAYING -> Icons.Filled.Pause
+                            opensEpisodes -> Icons.Filled.ChevronRight
+                            else -> Icons.Filled.PlayArrow
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -524,6 +577,10 @@ private fun ArchiveEpisodeRow(
                     Text(
                         when {
                             opensEpisodes -> "Episodes"
+                            playback == ArchiveRowPlayback.PLAYING -> "Pause"
+                            playback == ArchiveRowPlayback.PAUSED -> "Resume"
+                            playback == ArchiveRowPlayback.OPENING -> "Opening"
+                            playback == ArchiveRowPlayback.ENDED && (resumeLabel == null || resumeLabel <= 0L) -> "Replay"
                             resumeLabel != null && resumeLabel > 0L -> "Resume"
                             else -> "Play"
                         }
