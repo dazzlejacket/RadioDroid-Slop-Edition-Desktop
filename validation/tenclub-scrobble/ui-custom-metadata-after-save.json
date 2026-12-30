@@ -1,0 +1,13 @@
+{"35d2eb52-7a58-11ea-8a3b-52543be04c81": {
+  "mode": "AUTOMATIC",
+  "artist": "artist",
+  "album": "",
+  "scrobbleEnabled": false,
+  "format": "JSON",
+  "refreshSeconds": 60,
+  "artwork": "",
+  "title": "title",
+  "maxAgeSeconds": 90,
+  "url": "",
+  "timestamp": ""
+}}

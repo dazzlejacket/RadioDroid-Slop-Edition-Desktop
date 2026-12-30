@@ -257,7 +257,8 @@ public final class AppStore {
                         o.optString("artwork", ""),
                         o.optString("timestamp", ""),
                         o.optInt("refreshSeconds", StationMetadataConfig.DEFAULT_REFRESH_SECONDS),
-                        o.optInt("maxAgeSeconds", StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS)));
+                        o.optInt("maxAgeSeconds", StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS),
+                        o.optBoolean("scrobbleEnabled", true)));
             } catch (IllegalArgumentException invalid) {
                 // Ignore an invalid old entry rather than losing every config.
             }
@@ -279,7 +280,8 @@ public final class AppStore {
                     .put("artwork", c.artwork)
                     .put("timestamp", c.timestamp)
                     .put("refreshSeconds", c.refreshSeconds)
-                    .put("maxAgeSeconds", c.maxAgeSeconds));
+                    .put("maxAgeSeconds", c.maxAgeSeconds)
+                    .put("scrobbleEnabled", c.scrobbleEnabled));
         }
         writeObject(new File(dataDir, "custom_metadata.json"), root);
     }

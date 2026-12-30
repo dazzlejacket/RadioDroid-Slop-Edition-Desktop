@@ -1,0 +1,64 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=55s search='ten club radio' match='Ten Club' index=0 minScrobble=20s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-17950181044560697750
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=174
+LIVE_CHECK directory stations=1 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Pearl Jam Ten Club Radio' subtitle='1990s, grunge, hard rock � The United States Of America � MP3 128 kbps' hls=false
+LIVE_CHECK selected name='Pearl Jam Ten Club Radio' subtitle='1990s, grunge, hard rock � The United States Of America � MP3 128 kbps'
+LIVE_CHECK history+ t=1s station='Pearl Jam Ten Club Radio' artist='Pearl Jam' title='Given To Fly (5/11/25 Raleigh, NC)' album='' source=STREAM rule='track_context_artist'
+LIVE_CHECK t=1s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=0s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=258352 decodedAudio=2 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK scrobble+ t=2s service='ListenBrainz' action='Now playing' artist='Pearl Jam' title='Given To Fly (5/11/25 Raleigh, NC)' status=accepted detail='Now playing accepted'
+LIVE_CHECK scrobble+ t=2s service='Last.fm' action='Now playing' artist='Pearl Jam' title='Given To Fly (5/11/25 Raleigh, NC)' status=accepted detail='Now playing accepted'
+LIVE_CHECK t=5s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=3s min=20s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=340068 decodedAudio=432 audioBuffersPlayed=216 inputBitrate=0.017447485] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1]
+LIVE_CHECK t=10s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=8s min=20s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=429941 decodedAudio=814 audioBuffersPlayed=407 inputBitrate=0.018272325] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1]
+LIVE_CHECK t=15s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=13s min=20s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=528431 decodedAudio=1198 audioBuffersPlayed=599 inputBitrate=0.019093458] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1]
+LIVE_CHECK t=20s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=18s min=20s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=621062 decodedAudio=1576 audioBuffersPlayed=788 inputBitrate=0.019090699] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1]
+LIVE_CHECK scrobble+ t=22s service='Last.fm' action='Scrobble' artist='Pearl Jam' title='Given To Fly (5/11/25 Raleigh, NC)' status=accepted detail='Scrobble accepted'
+LIVE_CHECK scrobble+ t=22s service='ListenBrainz' action='Scrobble' artist='Pearl Jam' title='Given To Fly (5/11/25 Raleigh, NC)' status=accepted detail='Listen accepted'
+LIVE_CHECK t=25s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=23s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=723207 decodedAudio=1968 audioBuffersPlayed=984 inputBitrate=0.017996535] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=30s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=28s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=817170 decodedAudio=2358 audioBuffersPlayed=1179 inputBitrate=0.01882756] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=35s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=33s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=911157 decodedAudio=2728 audioBuffersPlayed=1364 inputBitrate=0.020437] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=40s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=38s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1014985 decodedAudio=3120 audioBuffersPlayed=1560 inputBitrate=0.018062836] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=45s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=43s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1113392 decodedAudio=3494 audioBuffersPlayed=1747 inputBitrate=0.021949423] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=50s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=48s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1215543 decodedAudio=3872 audioBuffersPlayed=1936 inputBitrate=0.018866967] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK t=55s state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' source=STREAM/verified listened=53s min=20s history=1 tracks=1 artwork=false scrobbles=4 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1321797 decodedAudio=4266 audioBuffersPlayed=2133 inputBitrate=0.02341364] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1]
+LIVE_CHECK final state=Playing title='Given To Fly (5/11/25 Raleigh, NC)' artist='Pearl Jam' album='' source=STREAM/verified rule=track_context_artist
+LIVE_CHECK seenStates=[Playing]
+LIVE_CHECK seenTracks=[Pearl Jam - Given To Fly (5/11/25 Raleigh, NC)]
+LIVE_CHECK capturedScrobbles=[listenbrainz-nowplaying host=127.0.0.1:55437 query= body={"payload":[{"track_metadata":{"artist_name":"Pearl Jam","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Given To Fly (5/11/25 Raleigh, NC)"}}],"listen_type":"playing_now"}, lastfm-nowplaying host=127.0.0.1:55437 query= body=api_key=<redacted>&artist=Pearl%20Jam&format=json&method=track.updateNowPlaying&sk=<redacted>&timestamp=1798594601&track=Given%20To%20Fly%20%285%2F11%2F25%20Raleigh%2C%20NC%29&api_sig=<redacted>, lastfm-scrobble host=127.0.0.1:55437 query= body=api_key=<redacted>&artist=Pearl%20Jam&format=json&method=track.scrobble&sk=<redacted>&timestamp=1798594601&track=Given%20To%20Fly%20%285%2F11%2F25%20Raleigh%2C%20NC%29&api_sig=<redacted>, listenbrainz-single host=127.0.0.1:55437 query= body={"payload":[{"listened_at":1798594601,"track_metadata":{"artist_name":"Pearl Jam","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Given To Fly (5/11/25 Raleigh, NC)"}}],"listen_type":"single"}]
+LIVE_CHECK scrobbleRecords=4
+LIVE_CHECK discovery=[no connector for selected station]
+LIVE_SCROBBLE_OPTOUT_RESULT active=false ok=true nowPlayingSubmissions=2 completedSubmissions=2
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=false customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=1 maxListened=53 maxInputBytes=1321797 maxDecodedAudio=4266 maxBuffersPlayed=2133 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=4 scrobbleOptOutOk=true backupOk=true recordingCheck=false recordingOk=true recordingPlayOk=true parityCheck=false parityOk=true scheduleCheck=false scheduleOk=true hlsRecordCheck=false hlsRecordOk=true hlsRecordPlayOk=true kexpCheck=false kexpOk=true rewindCheck=false rewindOk=true equalizerCheck=false equalizerOk=true headlessCheck=false headlessOk=true xtreamCheck=false xtreamOk=true capture=[listenbrainz-nowplaying:1,lastfm-nowplaying:1,lastfm-scrobble:1,listenbrainz-single:1] duration=55s
+
+BUILD SUCCESSFUL in 1m 9s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

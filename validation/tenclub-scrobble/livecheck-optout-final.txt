@@ -1,0 +1,60 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=45s search='ten club radio' match='Ten Club' index=0 minScrobble=20s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-18143101613567727394
+LIVE_CHECK lastFmKeyConfigured=true
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=174
+LIVE_CHECK directory stations=1 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Pearl Jam Ten Club Radio' subtitle='1990s, grunge, hard rock � The United States Of America � MP3 128 kbps' hls=false
+LIVE_CHECK selected name='Pearl Jam Ten Club Radio' subtitle='1990s, grunge, hard rock � The United States Of America � MP3 128 kbps'
+LIVE_CHECK scrobble opt-out saved before playback configured=true scrobbleEnabled=false
+LIVE_CHECK history+ t=1s station='Pearl Jam Ten Club Radio' artist='Pearl Jam' title='Sometimes (6/25/00 Berlin, DE)' album='' source=STREAM rule='track_context_artist'
+LIVE_CHECK t=1s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=0s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=261662 decodedAudio=2 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=5s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=4s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=331315 decodedAudio=440 audioBuffersPlayed=220 inputBitrate=0.016208047] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=10s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=9s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=421203 decodedAudio=820 audioBuffersPlayed=410 inputBitrate=0.019168992] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=15s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=14s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=527645 decodedAudio=1214 audioBuffersPlayed=607 inputBitrate=0.020217584] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=20s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=19s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=625892 decodedAudio=1582 audioBuffersPlayed=791 inputBitrate=0.022339689] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=25s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=24s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=723943 decodedAudio=1974 audioBuffersPlayed=987 inputBitrate=0.016472792] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=30s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=29s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=817912 decodedAudio=2356 audioBuffersPlayed=1178 inputBitrate=0.017866904] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=35s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=34s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=907779 decodedAudio=2736 audioBuffersPlayed=1368 inputBitrate=0.017987588] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=40s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=39s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=997646 decodedAudio=3116 audioBuffersPlayed=1558 inputBitrate=0.015783554] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=45s state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' source=STREAM/verified listened=44s min=20s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1087668 decodedAudio=3496 audioBuffersPlayed=1748 inputBitrate=0.014750703] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favorites, 1 history entries, 1 song information settings, 0 folders and 0 schedules to live-check.rdbackup' imported='Imported 1 favorites, 0 imported stations, 0 history entries, 1 song information settings, 0 folders, 0 schedules, 0 alarms and 9 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=1 removed=true restored=true historyAfter=1
+LIVE_CHECK final state=Playing title='Sometimes (6/25/00 Berlin, DE)' artist='Pearl Jam' album='' source=STREAM/verified rule=track_context_artist
+LIVE_CHECK seenStates=[Playing]
+LIVE_CHECK seenTracks=[Pearl Jam - Sometimes (6/25/00 Berlin, DE)]
+LIVE_CHECK capturedScrobbles=[]
+LIVE_CHECK scrobbleRecords=0
+LIVE_CHECK discovery=[no connector for selected station]
+LIVE_SCROBBLE_OPTOUT_RESULT active=true ok=true nowPlayingSubmissions=0 completedSubmissions=0
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=false customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=1 maxListened=44 maxInputBytes=1087668 maxDecodedAudio=3496 maxBuffersPlayed=1748 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=0 scrobbleOptOutOk=true backupOk=true recordingCheck=false recordingOk=true recordingPlayOk=true parityCheck=false parityOk=true scheduleCheck=false scheduleOk=true hlsRecordCheck=false hlsRecordOk=true hlsRecordPlayOk=true kexpCheck=false kexpOk=true rewindCheck=false rewindOk=true equalizerCheck=false equalizerOk=true headlessCheck=false headlessOk=true xtreamCheck=false xtreamOk=true capture=[] duration=45s
+
+BUILD SUCCESSFUL in 59s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

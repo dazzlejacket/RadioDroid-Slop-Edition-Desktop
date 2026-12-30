@@ -1677,14 +1677,16 @@ class DesktopBackend : UiActions {
             }
         }
 
-        scrobbleEngine.onTrackChanged(
-            artist,
-            if (hasSong) TrackMetadataNormalizer.scrobbleTitle(metadata) else "",
-            album,
-            station.key(),
-            now,
-            now
-        )
+        if (scrobblingAllowedFor(station.key())) {
+            scrobbleEngine.onTrackChanged(
+                artist,
+                if (hasSong) TrackMetadataNormalizer.scrobbleTitle(metadata) else "",
+                album,
+                station.key(),
+                now,
+                now
+            )
+        }
 
         if (hasSong) {
             val entry = HistoryEntry(
@@ -1702,6 +1704,11 @@ class DesktopBackend : UiActions {
         } else {
             requestArtwork(station, "", "", "", station.favicon, "station icon")
         }
+    }
+
+    /** Whether a station is allowed to publish plays to external scrobbling services. */
+    private fun scrobblingAllowedFor(stationKey: String): Boolean {
+        return StationMetadataConfig.scrobblingAllowed(configs[stationKey])
     }
 
     private fun requestArtwork(
@@ -2502,6 +2509,7 @@ class DesktopBackend : UiActions {
                 timestamp = config.timestamp,
                 refreshSeconds = config.refreshSeconds,
                 maxAgeSeconds = config.maxAgeSeconds,
+                scrobbleEnabled = config.scrobbleEnabled,
                 configured = configs.containsKey(key),
                 note = if (configs.containsKey(key)) "" else "No custom song-information link is saved for this station yet."
             ))
@@ -2542,7 +2550,7 @@ class DesktopBackend : UiActions {
             StationMetadataConfig(
                 mode, format, metadata.url, metadata.artist, metadata.title,
                 metadata.album, metadata.artwork, metadata.timestamp,
-                metadata.refreshSeconds, metadata.maxAgeSeconds
+                metadata.refreshSeconds, metadata.maxAgeSeconds, metadata.scrobbleEnabled
             )
         } catch (failure: IllegalArgumentException) {
             update { it.copy(customMetadata = metadata.copy(note = "The song information settings are not valid.")) }
@@ -2552,12 +2560,15 @@ class DesktopBackend : UiActions {
         store.saveCustomConfigs(configs)
         update {
             it.copy(
-                customMetadata = it.customMetadata.copy(open = false, configured = true),
+                customMetadata = metadata.copy(open = false, configured = true),
                 statusMessage = "Song information settings saved"
             )
         }
         val station = currentStation
         if (station != null && station.key() == metadata.stationKey) {
+            if (!metadata.scrobbleEnabled) {
+                scrobbleEngine.reset()
+            }
             reconfigureMetadataSource(station)
         }
     }

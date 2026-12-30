@@ -210,6 +210,7 @@ data class CustomMetadataUi(
     val timestamp: String = "",
     val refreshSeconds: Int = 60,
     val maxAgeSeconds: Int = 90,
+    val scrobbleEnabled: Boolean = true,
     val configured: Boolean = false,
     val note: String = ""
 )

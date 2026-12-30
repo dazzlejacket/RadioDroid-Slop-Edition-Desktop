@@ -42,4 +42,23 @@ class StationMetadataConfigPolicyTest {
         assertTrue(note.contains("Song identification is not available"));
         assertFalse(note.contains("SRM_ONLY"));
     }
+
+    @Test
+    void scrobblingDefaultsOnAndCanBeDisabledPerStation() {
+        StationMetadataConfig legacy = new StationMetadataConfig(
+                StationMetadataConfig.Mode.AUTOMATIC, StationMetadataConfig.Format.JSON,
+                "", "artist", "title");
+        assertTrue(legacy.scrobbleEnabled);
+        assertTrue(StationMetadataConfig.scrobblingAllowed(legacy));
+        assertTrue(StationMetadataConfig.scrobblingAllowed(null));
+
+        StationMetadataConfig disabled = new StationMetadataConfig(
+                StationMetadataConfig.Mode.AUTOMATIC, StationMetadataConfig.Format.JSON,
+                "", "artist", "title", "", "", "",
+                StationMetadataConfig.DEFAULT_REFRESH_SECONDS,
+                StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS, false);
+        assertFalse(disabled.scrobbleEnabled);
+        assertFalse(StationMetadataConfig.scrobblingAllowed(disabled));
+    }
+
 }

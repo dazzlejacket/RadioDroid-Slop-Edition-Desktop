@@ -70,7 +70,7 @@ class PortableBackupInterchangeTest {
         configs.put("uuid-1", new StationMetadataConfig(
                 StationMetadataConfig.Mode.CUSTOM, StationMetadataConfig.Format.JSON,
                 "https://example.invalid/now.json", "data.artist", "data.title",
-                "data.album", "data.artwork", "data.time", 30, 120));
+                "data.album", "data.artwork", "data.time", 30, 120, false));
         configs.put("uuid-srm", new StationMetadataConfig(
                 StationMetadataConfig.Mode.SRM_ONLY, StationMetadataConfig.Format.JSON,
                 "", "artist", "title"));
@@ -114,6 +114,7 @@ class PortableBackupInterchangeTest {
         JSONArray configFields = new JSONArray(encodedConfig);
         assertEquals("CUSTOM", configFields.getString(0));
         assertEquals("https://example.invalid/now.json", configFields.getString(2));
+        assertFalse(configFields.getBoolean(10));
         // No credentials or username keys may leave the desktop vault/settings.
         String lower = jsonText.toLowerCase();
         assertFalse(lower.contains("lastfm_username"));
@@ -147,10 +148,13 @@ class PortableBackupInterchangeTest {
         assertEquals("https://example.invalid/now.json", custom.url);
         assertEquals(30, custom.refreshSeconds);
         assertEquals(120, custom.maxAgeSeconds);
+        assertFalse(custom.scrobbleEnabled);
+        assertFalse(StationMetadataConfig.scrobblingAllowed(custom));
         StationMetadataConfig srm = parsed.customConfigs.get("uuid-srm");
         assertNotNull(srm);
         assertEquals(StationMetadataConfig.Mode.SRM_ONLY, srm.mode);
         assertFalse(StationMetadataConfig.desktopAvailable(srm.mode));
+        assertTrue(srm.scrobbleEnabled);
     }
 
     @Test
@@ -218,6 +222,8 @@ class PortableBackupInterchangeTest {
         assertEquals(Integer.valueOf(60), settingsOnly.settings.minimumListeningSeconds);
         assertEquals(StationMetadataConfig.Mode.CUSTOM, settingsOnly.customConfigs.get("u").mode);
         assertEquals("https://example.invalid/now", settingsOnly.customConfigs.get("u").url);
+        assertTrue(settingsOnly.customConfigs.get("u").scrobbleEnabled,
+                "an array-form config written before the scrobble choice keeps the default");
 
         String androidBackup = "{\"format\":\"radiodroid-portable-backup\",\"version\":1," +
                 "\"favourites\":[{\"stationuuid\":\"from-android\",\"name\":\"Android FM\"," +
@@ -271,4 +277,43 @@ class PortableBackupInterchangeTest {
         }
         return out.toByteArray();
     }
+
+    @Test
+    void objectFormConfigsRoundTripScrobblingAndLegacyObjectsDefaultOn() throws Exception {
+        JSONObject disabledConfig = new JSONObject()
+                .put("mode", "CUSTOM")
+                .put("format", "JSON")
+                .put("url", "https://example.invalid/now.json")
+                .put("artist", "artist")
+                .put("title", "title")
+                .put("album", "")
+                .put("artwork", "")
+                .put("timestamp", "")
+                .put("refreshSeconds", 60)
+                .put("maxAgeSeconds", 90)
+                .put("scrobbleEnabled", false);
+        JSONObject legacyConfig = new JSONObject()
+                .put("mode", "CUSTOM")
+                .put("format", "JSON")
+                .put("url", "https://example.invalid/legacy")
+                .put("artist", "artist")
+                .put("title", "title");
+        JSONObject root = new JSONObject()
+                .put("version", 1)
+                .put("settings", new JSONObject()
+                        .put("station_metadata_config_disabled", new JSONObject()
+                                .put("type", "string")
+                                .put("value", disabledConfig.toString()))
+                        .put("station_metadata_config_legacy", new JSONObject()
+                                .put("type", "string")
+                                .put("value", legacyConfig.toString())));
+
+        PortableBackupInterchange.ImportResult parsed = PortableBackupInterchange.parse(
+                root.toString().getBytes(StandardCharsets.UTF_8));
+
+        assertFalse(parsed.customConfigs.get("disabled").scrobbleEnabled);
+        assertTrue(parsed.customConfigs.get("legacy").scrobbleEnabled,
+                "an object-form config written before the scrobble choice keeps the default");
+    }
+
 }

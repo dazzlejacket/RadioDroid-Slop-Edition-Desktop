@@ -563,7 +563,8 @@ public final class PortableBackupInterchange {
                         object.optString("artwork", ""),
                         object.optString("timestamp", ""),
                         object.optInt("refreshSeconds", StationMetadataConfig.DEFAULT_REFRESH_SECONDS),
-                        object.optInt("maxAgeSeconds", StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS));
+                        object.optInt("maxAgeSeconds", StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS),
+                        object.optBoolean("scrobbleEnabled", true));
             }
             JSONArray fields = new JSONArray(text);
             if (fields.length() < 5) return null;
@@ -577,7 +578,8 @@ public final class PortableBackupInterchange {
                     fields.optString(6, ""),
                     fields.optString(7, ""),
                     fields.optInt(8, StationMetadataConfig.DEFAULT_REFRESH_SECONDS),
-                    fields.optInt(9, StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS));
+                    fields.optInt(9, StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS),
+                    fields.optBoolean(10, true));
             if (config.mode == StationMetadataConfig.Mode.CUSTOM && config.url.trim().isEmpty()) {
                 return null;
             }
@@ -776,7 +778,8 @@ public final class PortableBackupInterchange {
                         .put(config.artwork)
                         .put(config.timestamp)
                         .put(config.refreshSeconds)
-                        .put(config.maxAgeSeconds);
+                        .put(config.maxAgeSeconds)
+                        .put(config.scrobbleEnabled);
                 out.put(CONFIG_PREFIX + key, typedString(fields.toString()));
             }
         }

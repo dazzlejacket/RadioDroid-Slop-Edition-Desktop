@@ -27,6 +27,8 @@ public final class StationMetadataConfig {
     public final String title;
     public final String album, artwork, timestamp;
     public final int refreshSeconds, maxAgeSeconds;
+    /** Whether this station may send now-playing/scrobble/listen submissions. */
+    public final boolean scrobbleEnabled;
 
     /**
      * True only for the mode that reads the stream's own ICY/ID3 tags (and
@@ -71,6 +73,11 @@ public final class StationMetadataConfig {
         return "Songs are identified only from the audio you hear.";
     }
 
+    /** Whether the station may publish plays externally; missing settings use the default, which is on. */
+    public static boolean scrobblingAllowed(StationMetadataConfig config) {
+        return config == null || config.scrobbleEnabled;
+    }
+
     public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title) {
         this(mode, format, url, artist, title, "", "", "", DEFAULT_REFRESH_SECONDS,
                 DEFAULT_MAX_AGE_SECONDS);
@@ -85,6 +92,13 @@ public final class StationMetadataConfig {
     public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title,
                                  String album, String artwork, String timestamp,
                                  int refreshSeconds, int maxAgeSeconds) {
+        this(mode, format, url, artist, title, album, artwork, timestamp,
+                refreshSeconds, maxAgeSeconds, true);
+    }
+
+    public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title,
+                                 String album, String artwork, String timestamp,
+                                 int refreshSeconds, int maxAgeSeconds, boolean scrobbleEnabled) {
         this.mode = mode == null ? Mode.AUTOMATIC : mode;
         this.format = format == null ? Format.JSON : format;
         this.url = url == null ? "" : url.trim();
@@ -99,5 +113,6 @@ public final class StationMetadataConfig {
         int fallbackAge = Math.max(DEFAULT_MAX_AGE_SECONDS, this.refreshSeconds * 3);
         int age = maxAgeSeconds > 0 ? maxAgeSeconds : fallbackAge;
         this.maxAgeSeconds = Math.max(this.refreshSeconds, Math.min(360, age));
+        this.scrobbleEnabled = scrobbleEnabled;
     }
 }

@@ -61,7 +61,7 @@ class AppStoreTest {
         configs.put("uuid-1", new StationMetadataConfig(
                 StationMetadataConfig.Mode.CUSTOM, StationMetadataConfig.Format.JSON,
                 "https://example.invalid/nowplaying.json", "data.artist", "data.title",
-                "data.album", "data.artwork", "data.timestamp", 30, 120));
+                "data.album", "data.artwork", "data.timestamp", 30, 120, false));
         store.saveCustomConfigs(configs);
         Map<String, StationMetadataConfig> loadedConfigs = store.loadCustomConfigs();
         assertEquals(1, loadedConfigs.size());
@@ -70,6 +70,7 @@ class AppStoreTest {
         assertEquals(StationMetadataConfig.Format.JSON, config.format);
         assertEquals(30, config.refreshSeconds);
         assertEquals(120, config.maxAgeSeconds);
+        assertFalse(config.scrobbleEnabled);
 
         store.saveHistory(Arrays.asList(
                 new HistoryEntry("uuid-1", "Test Radio", "Artist", "Title", "Album",
@@ -108,4 +109,26 @@ class AppStoreTest {
         DesktopSettings loaded = store.loadSettings();
         assertEquals(55, loaded.volume);
     }
+
+    @Test
+    void customConfigsSavedBeforeTheScrobbleChoiceStillAllowScrobbling() throws Exception {
+        JSONObject legacy = new JSONObject()
+                .put("mode", "CUSTOM")
+                .put("format", "JSON")
+                .put("url", "https://example.invalid/legacy.json")
+                .put("artist", "artist")
+                .put("title", "title")
+                .put("album", "")
+                .put("artwork", "")
+                .put("timestamp", "")
+                .put("refreshSeconds", 60)
+                .put("maxAgeSeconds", 90);
+        Files.write(tempDir.resolve("custom_metadata.json"),
+                new JSONObject().put("uuid-legacy", legacy).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        StationMetadataConfig loaded = new AppStore(tempDir.toFile()).loadCustomConfigs().get("uuid-legacy");
+        assertTrue(loaded.scrobbleEnabled);
+        assertTrue(StationMetadataConfig.scrobblingAllowed(loaded));
+    }
+
 }

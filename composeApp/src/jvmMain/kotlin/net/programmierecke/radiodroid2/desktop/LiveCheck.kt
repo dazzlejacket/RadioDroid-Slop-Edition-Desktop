@@ -60,6 +60,8 @@ fun main() {
     val headlessCheck = System.getenv("LIVE_HEADLESS_CHECK") == "1"
     val xtreamCheck = System.getenv("LIVE_XTREAM_CHECK") == "1"
     val equalizerCheck = System.getenv("LIVE_EQUALIZER_CHECK") == "1"
+    val scrobbleOptOutCheck = System.getenv("LIVE_SCROBBLE_OPT_OUT") == "1"
+    val scrobbleDisableAt = System.getenv("LIVE_SCROBBLE_DISABLE_AT_SECONDS")?.toIntOrNull() ?: 0
     if (srmCheck) {
         // SRM_ONLY now runs the real recognition engine when it is available:
         // the invariants are "no stream/channel metadata" and "only SRM-sourced
@@ -268,6 +270,12 @@ fun main() {
             println("LIVE_CHECK custom endpoint configured='$endpoint' configuredState=${backend.state.value.customMetadata.configured}")
         }
 
+        if (scrobbleOptOutCheck) {
+            backend.openMetadataEditor(station.key)
+            backend.saveCustomMetadata(backend.state.value.customMetadata.copy(scrobbleEnabled = false))
+            println("LIVE_CHECK scrobble opt-out saved before playback configured=${backend.state.value.customMetadata.configured} scrobbleEnabled=${backend.state.value.customMetadata.scrobbleEnabled}")
+        }
+
         backend.selectStation(station.key)
 
         var playingObserved = false
@@ -385,6 +393,11 @@ fun main() {
             if (recordingCheck && second == recordingStop) {
                 backend.stopRecording()
                 println("LIVE_CHECK recording stop requested t=${second}s bytes=${backend.state.value.recordingBytes}")
+            }
+            if (scrobbleDisableAt > 0 && second == scrobbleDisableAt) {
+                backend.openMetadataEditor(station.key)
+                backend.saveCustomMetadata(backend.state.value.customMetadata.copy(scrobbleEnabled = false))
+                println("LIVE_CHECK scrobble disabled mid-track t=${second}s capture=[${summarizeCaptured(captured)}]")
             }
             if (reconnectAt > 0 && second == reconnectAt) {
                 backend.reconnect()
@@ -740,6 +753,18 @@ fun main() {
         println("LIVE_CHECK discovery=[${backend.discoveryDiagnostic()}]")
         val customOk = !effectiveCustomCheck || customObserved
         val reconnectOk = reconnectAt <= 0 || reconnectReturnedPlaying
+        val nowPlayingSubmissions = captured.count {
+            it.startsWith("lastfm-nowplaying ") || it.startsWith("listenbrainz-nowplaying ")
+        }
+        val completedSubmissions = captured.count {
+            it.startsWith("lastfm-scrobble ") || it.startsWith("listenbrainz-single ")
+        }
+        val scrobbleOptOutOk = when {
+            scrobbleOptOutCheck -> nowPlayingSubmissions == 0 && completedSubmissions == 0
+            scrobbleDisableAt > 0 -> completedSubmissions == 0
+            else -> true
+        }
+        println("LIVE_SCROBBLE_OPTOUT_RESULT active=${scrobbleOptOutCheck || scrobbleDisableAt > 0} ok=$scrobbleOptOutOk nowPlayingSubmissions=$nowPlayingSubmissions completedSubmissions=$completedSubmissions")
         // A URL-played station (Melodía, HLS) may legitimately have no track
         // metadata at all: the instant.audio record runs ahead of the audio
         // and the freshness rule refuses it. The run then asserts playback
@@ -749,9 +774,9 @@ fun main() {
             playingObserved
         } else if (srmCheck) srmClean else metadataObserved
         val ok = authResultOk && playingObserved && metadataOk && maxInputBytes > 0 && customOk && reconnectOk &&
-            backupOk && recordingOk && recordingPlayOk && parityOk && scheduleOk &&
+            scrobbleOptOutOk && backupOk && recordingOk && recordingPlayOk && parityOk && scheduleOk &&
             hlsRecordOk && hlsRecordPlayOk && kexpOk && rewindOk && equalizerOk && headlessOk && xtreamOk
-        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} backupOk=$backupOk recordingCheck=$recordingCheck recordingOk=$recordingOk recordingPlayOk=$recordingPlayOk parityCheck=$parityCheck parityOk=$parityOk scheduleCheck=$scheduleCheck scheduleOk=$scheduleOk hlsRecordCheck=$hlsRecordCheck hlsRecordOk=$hlsRecordOk hlsRecordPlayOk=$hlsRecordPlayOk kexpCheck=$kexpCheck kexpOk=$kexpOk rewindCheck=$rewindCheck rewindOk=$rewindOk equalizerCheck=$equalizerCheck equalizerOk=$equalizerOk headlessCheck=$headlessCheck headlessOk=$headlessOk xtreamCheck=$xtreamCheck xtreamOk=$xtreamOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
+        println("LIVE_CHECK_RESULT ok=$ok vlcAvailable=${finalState.vlcAvailable} playingObserved=$playingObserved metadataObserved=$metadataObserved tracks=${seenTracks.size} trackChanges=${seenTracks.size > 1} artworkObserved=$artworkObserved customCheck=$effectiveCustomCheck customObserved=$customObserved srmCheck=$srmCheck srmClean=$srmClean maxHistory=$maxHistory maxListened=$maxListened maxInputBytes=$maxInputBytes maxDecodedAudio=$maxDecodedAudio maxBuffersPlayed=$maxBuffersPlayed reconnectAttempted=${reconnectAt > 0} reconnectObserved=$reconnectObserved reconnectReturnedPlaying=$reconnectReturnedPlaying error=$errorObserved scrobbleRecords=${finalState.scrobbles.size} scrobbleOptOutOk=$scrobbleOptOutOk backupOk=$backupOk recordingCheck=$recordingCheck recordingOk=$recordingOk recordingPlayOk=$recordingPlayOk parityCheck=$parityCheck parityOk=$parityOk scheduleCheck=$scheduleCheck scheduleOk=$scheduleOk hlsRecordCheck=$hlsRecordCheck hlsRecordOk=$hlsRecordOk hlsRecordPlayOk=$hlsRecordPlayOk kexpCheck=$kexpCheck kexpOk=$kexpOk rewindCheck=$rewindCheck rewindOk=$rewindOk equalizerCheck=$equalizerCheck equalizerOk=$equalizerOk headlessCheck=$headlessCheck headlessOk=$headlessOk xtreamCheck=$xtreamCheck xtreamOk=$xtreamOk capture=[$counts] duration=${(System.currentTimeMillis() - startedAt) / 1000}s")
         exitCode = if (ok) 0 else 1
     } catch (_: AuthOnlyDone) {
         exitCode = if (authResultOk) 0 else 1

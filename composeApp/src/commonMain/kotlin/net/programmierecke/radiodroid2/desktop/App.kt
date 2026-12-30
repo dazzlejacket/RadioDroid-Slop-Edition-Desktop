@@ -1914,6 +1914,7 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
     var timestamp by remember(metadata.stationKey) { mutableStateOf(metadata.timestamp) }
     var refresh by remember(metadata.stationKey) { mutableStateOf(metadata.refreshSeconds.toString()) }
     var maxAge by remember(metadata.stationKey) { mutableStateOf(metadata.maxAgeSeconds.toString()) }
+    var scrobbleEnabled by remember(metadata.stationKey) { mutableStateOf(metadata.scrobbleEnabled) }
     val srmAvailable = state.srmEngineAvailable
 
     AlertDialog(
@@ -1963,6 +1964,18 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                         style = MaterialTheme.typography.bodySmall,
                         color = if (srmAvailable) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
                     )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Scrobble this station", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "When off, Last.fm and ListenBrainz receive no now-playing or completed listen for this station.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = scrobbleEnabled, onCheckedChange = { scrobbleEnabled = it })
                 }
                 if (mode == "CUSTOM") {
                     Text("Format", style = MaterialTheme.typography.labelMedium)
@@ -2018,7 +2031,8 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                             url = url.trim(), artist = artist.trim(), title = title.trim(),
                             album = album.trim(), artwork = artwork.trim(), timestamp = timestamp.trim(),
                             refreshSeconds = refresh.toIntOrNull() ?: 60,
-                            maxAgeSeconds = maxAge.toIntOrNull() ?: 90
+                            maxAgeSeconds = maxAge.toIntOrNull() ?: 90,
+                            scrobbleEnabled = scrobbleEnabled
                         )
                     )
                 },
