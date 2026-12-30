@@ -175,7 +175,8 @@ public final class StationArtistIdentity {
                         new StationArtistIdentity(
                                 "cdc9bee8-9317-37fa-ec8e-464096670c60", "22",
                                 "Pearl Jam Radio", "Pearl Jam",
-                                Arrays.asList("Pearl Jam Radio HD")),
+                                Arrays.asList("Pearl Jam Radio HD", "Ten Club Radio",
+                                        "Pearl Jam Ten Club Radio")),
                         new StationArtistIdentity(
                                 "067801cb-bb3f-1707-dd21-d77e06bb27c0", "23",
                                 "Grateful Dead", "Grateful Dead",

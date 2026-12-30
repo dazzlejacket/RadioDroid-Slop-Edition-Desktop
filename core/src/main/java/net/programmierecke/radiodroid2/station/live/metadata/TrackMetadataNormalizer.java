@@ -98,6 +98,12 @@ public final class TrackMetadataNormalizer {
     public static final String RULE_ARTIST_TRACK_SEPARATOR = "artist_track_separator";
 
     /**
+     * The text is "Song - album or concert - Artist" on the station of that
+     * artist.
+     */
+    public static final String RULE_TRACK_CONTEXT_ARTIST = "track_context_artist";
+
+    /**
      * The text is "Song - Artist" and the artist was known from another
      * source.
      */
@@ -257,6 +263,26 @@ public final class TrackMetadataNormalizer {
                 }
             }
 
+            // Artist-owned internet radio often writes
+            // "Song - album or venue/date - Artist". The trailing artist is
+            // evidence, not something to strip blindly: it has to be the
+            // artist of the station before the middle part is read as context.
+            TrackContextArtist contextTrack = trailingStationArtist(work);
+            if (contextTrack != null) {
+                if (contextTrack.context.isEmpty()) {
+                    return build(contextTrack.title, identity.getArtist(), RULE_TRACK_CONTEXT_ARTIST,
+                            stationRuleId, NormalizationConfidence.HIGH, null);
+                }
+                ConcertInfo contextConcert = ConcertInfo.parseVenueThenDate(contextTrack.context);
+                if (contextConcert != null) {
+                    String title = appendConcert(contextTrack.title, contextConcert.getFullText());
+                    return build(title, identity.getArtist(), RULE_TRACK_CONTEXT_ARTIST,
+                            stationRuleId, NormalizationConfidence.HIGH, contextConcert);
+                }
+                return build(contextTrack.title, identity.getArtist(), RULE_TRACK_CONTEXT_ARTIST,
+                        stationRuleId, NormalizationConfidence.HIGH, null, contextTrack.context);
+            }
+
             // A station of an artist can announce the concert in the title.
             if (split != null) {
                 ConcertInfo concert = ConcertInfo.parse(split.right);
@@ -324,6 +350,67 @@ public final class TrackMetadataNormalizer {
             }
             return build(work, "", RULE_UNSPLIT, stationRuleId,
                     NormalizationConfidence.NONE, null);
+        }
+
+        /**
+         * The song and the album or concert context in front of a trailing
+         * artist on a station of that artist.
+         */
+        private static final class TrackContextArtist {
+            private final String title;
+            private final String context;
+
+            TrackContextArtist(@NotNull String title, @NotNull String context) {
+                this.title = title;
+                this.context = context;
+            }
+        }
+
+        /**
+         * Reads {@code Song - context - Artist} and {@code Song - Artist}
+         * only when the trailing name is the artist of the station. This is
+         * not a station-name stripping rule: the artist is the evidence that
+         * makes the otherwise reversed order unambiguous.
+         */
+        @Nullable
+        private TrackContextArtist trailingStationArtist(@NotNull String work) {
+            if (identity == null) {
+                return null;
+            }
+            for (String separator : separators) {
+                if (separator.isEmpty()) {
+                    continue;
+                }
+                int artistIndex = work.lastIndexOf(separator);
+                if (artistIndex <= 0) {
+                    continue;
+                }
+                String artist = TrackTitleSplitter.normalize(work.substring(artistIndex + separator.length()));
+                if (!sameText(artist, identity.getArtist())) {
+                    continue;
+                }
+                String head = TrackTitleSplitter.normalize(work.substring(0, artistIndex));
+                if (head.isEmpty()) {
+                    continue;
+                }
+                int contextIndex = head.indexOf(separator);
+                if (contextIndex < 0) {
+                    return new TrackContextArtist(head, "");
+                }
+                if (contextIndex != head.lastIndexOf(separator)) {
+                    // With two separators in front of the artist there is no
+                    // delimiter that says whether a dash belongs to the title
+                    // or to the venue. Leaving the text alone is safer than
+                    // corrupting a legitimate title.
+                    continue;
+                }
+                String title = TrackTitleSplitter.normalize(head.substring(0, contextIndex));
+                String context = TrackTitleSplitter.normalize(head.substring(contextIndex + separator.length()));
+                if (!title.isEmpty() && !context.isEmpty()) {
+                    return new TrackContextArtist(title, context);
+                }
+            }
+            return null;
         }
 
         /**

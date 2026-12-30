@@ -152,6 +152,36 @@ public final class ConcertInfo {
     }
 
     /**
+     * Reads concert information of the form {@code venue, place date}, the
+     * shape used by some artist-owned internet radio streams. The date is
+     * still validated by the same rules as a date at the start; the words in
+     * front of it are kept as the venue rather than being cut or guessed.
+     */
+    @Nullable
+    public static ConcertInfo parseVenueThenDate(@Nullable String text) {
+        if (text == null) {
+            return null;
+        }
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        int index = trimmed.lastIndexOf(' ');
+        while (index > 0) {
+            String tail = trimmed.substring(index + 1).trim();
+            DateMatch match = tail.isEmpty() ? null : readDate(tail);
+            if (match != null && match.venueText.isEmpty()) {
+                String venue = trimmed.substring(0, index).trim();
+                if (!venue.isEmpty()) {
+                    return new ConcertInfo(match.dateText, venue);
+                }
+            }
+            index = trimmed.lastIndexOf(' ', index - 1);
+        }
+        return null;
+    }
+
+    /**
      * The date of the concert, for example {@code 10.22.03}.
      */
     @NotNull
