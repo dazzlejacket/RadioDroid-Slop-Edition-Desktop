@@ -385,7 +385,8 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
             val tracks = state.archiveTracks
             if (tracks.isNotEmpty()) {
                 var playlistExpanded by remember(playing.savedId) { mutableStateOf(false) }
-                val currentTrackIndex = currentArchiveTrackIndex(tracks, state.archivePositionMs)
+                val currentTrackIndex = state.archiveCurrentTrackIndex
+                    ?: currentArchiveTrackIndex(tracks, state.archivePositionMs)
                 val windowStart = archiveTrackWindowStart(tracks.size, currentTrackIndex)
                 val visibleTracks = if (playlistExpanded) {
                     tracks.mapIndexed { index, track -> index to track }
@@ -428,6 +429,7 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                         val index = indexedTrack.first
                         val track = indexedTrack.second
                         val isCurrent = index == currentTrackIndex
+                        val selectable = track.offsetSeconds != null || track.audioUrl.isNotBlank()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -436,15 +438,28 @@ private fun ArchivePlayerCard(state: UiState, actions: UiActions, playing: Archi
                                     else Color.Transparent,
                                     RoundedCornerShape(8.dp)
                                 )
-                                .clickable(enabled = track.offsetSeconds != null) { actions.seekArchiveTrack(index) }
+                                .clickable(enabled = selectable) { actions.seekArchiveTrack(index) }
                                 .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
-                            if (track.offsetSeconds != null) {
-                                Text(formatArchiveTime(track.offsetSeconds * 1000L),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp))
-                            } else {
-                                Spacer(Modifier.width(52.dp))
+                            when {
+                                track.offsetSeconds != null -> {
+                                    Text(formatArchiveTime(track.offsetSeconds * 1000L),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp))
+                                }
+                                track.audioUrl.isNotBlank() -> {
+                                    val label = if (track.durationSeconds > 0L) {
+                                        formatArchiveTime(track.durationSeconds * 1000L)
+                                    } else {
+                                        "#${index + 1}"
+                                    }
+                                    Text(label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp))
+                                }
+                                else -> {
+                                    Spacer(Modifier.width(52.dp))
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(track.title.ifBlank { track.artist },

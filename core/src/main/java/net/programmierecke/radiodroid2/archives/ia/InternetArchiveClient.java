@@ -117,11 +117,23 @@ public final class InternetArchiveClient {
     /** Reads one item of the archive, with the address of its audio. */
     @NotNull
     public Outcome<ArchiveEpisode> item(@NotNull String identifier, @NotNull String station) {
+        Outcome<InternetArchiveJson.ItemWithTracks> full = itemWithTracks(identifier, station);
+        if (full.successful && full.value != null) {
+            return Outcome.ok(full.value.episode);
+        }
+        return Outcome.failure(full.statusCode, full.errorMessage);
+    }
+
+    /** Reads one item of the archive together with its ordered audio tracks when multi-file. */
+    @NotNull
+    public Outcome<InternetArchiveJson.ItemWithTracks> itemWithTracks(@NotNull String identifier,
+                                                                      @NotNull String station) {
         HttpUrl url = HttpUrl.get("https://archive.org/metadata/" + identifier).newBuilder().build();
         return get(url, body -> {
-            ArchiveEpisode episode = InternetArchiveJson.parseItem(body, station);
-            return episode != null ? Outcome.ok(episode)
-                    : Outcome.<ArchiveEpisode>failure(0, "This recording cannot be played.");
+            InternetArchiveJson.ItemWithTracks item =
+                    InternetArchiveJson.parseItemWithTracks(body, station);
+            return item != null ? Outcome.ok(item)
+                    : Outcome.<InternetArchiveJson.ItemWithTracks>failure(0, "This recording cannot be played.");
         });
     }
 

@@ -44,10 +44,25 @@ public final class ArchiveTrack {
     @Nullable
     public final String artworkUrl;
 
+    /** Direct audio URL when the track is its own file (e.g. multi-track Internet Archive item). */
+    @Nullable
+    public final String audioUrl;
+
+    /** Track duration in seconds when known, or {@code 0}. */
+    public final long durationSeconds;
+
     public ArchiveTrack(@Nullable Long offsetSeconds, @NotNull String artist,
                         @NotNull String title, @Nullable String album,
                         @Nullable String label, @Nullable String year,
                         @Nullable String artworkUrl) {
+        this(offsetSeconds, artist, title, album, label, year, artworkUrl, null, 0L);
+    }
+
+    public ArchiveTrack(@Nullable Long offsetSeconds, @NotNull String artist,
+                        @NotNull String title, @Nullable String album,
+                        @Nullable String label, @Nullable String year,
+                        @Nullable String artworkUrl, @Nullable String audioUrl,
+                        long durationSeconds) {
         this.offsetSeconds = offsetSeconds;
         this.artist = artist;
         this.title = title;
@@ -55,10 +70,22 @@ public final class ArchiveTrack {
         this.label = label;
         this.year = year;
         this.artworkUrl = artworkUrl;
+        this.audioUrl = audioUrl;
+        this.durationSeconds = Math.max(0L, durationSeconds);
     }
 
     /** True when the track has a place in the audio that a tap can go to. */
     public boolean hasOffset() {
         return offsetSeconds != null && offsetSeconds >= 0;
+    }
+
+    /** True when the track is its own playable audio file. */
+    public boolean hasAudioUrl() {
+        return audioUrl != null && !audioUrl.isEmpty();
+    }
+
+    /** True when the listener can pick this track to play or seek to it. */
+    public boolean isSelectable() {
+        return hasOffset() || hasAudioUrl();
     }
 }

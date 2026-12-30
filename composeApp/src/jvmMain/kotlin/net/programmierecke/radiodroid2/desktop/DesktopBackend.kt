@@ -4369,9 +4369,11 @@ class DesktopBackend : UiActions {
         if (savedId.startsWith("internet-archive:")) {
             val identifier = savedId.removePrefix("internet-archive:")
             val station = record?.station ?: browseRow?.station ?: "Internet Archive"
-            val item = archiveIa.item(identifier, station)
-            val episode = item.value
-            if (item.successful && episode != null) return Triple(episode, emptyList(), episode.audioUrl)
+            val item = archiveIa.itemWithTracks(identifier, station)
+            val resolved = item.value
+            if (item.successful && resolved != null) {
+                return Triple(resolved.episode, resolved.tracks, resolved.episode.audioUrl)
+            }
             return null
         }
         if (savedId.startsWith("kexp:hour-")) {
@@ -4479,13 +4481,16 @@ class DesktopBackend : UiActions {
         reconnectController.onPlaybackStarted()
         beginPlaybackHealthClock()
         val generation = activeGeneration
+        val isMultiFile = tracks.any { it.hasAudioUrl() }
+        val firstTrack = if (isMultiFile) tracks.firstOrNull() else null
         update {
             it.copy(
                 nowPlaying = NowPlayingUi(
                     stationKey = "archive:${episode.savedId()}",
                     stationName = episode.station,
-                    title = episode.showTitle,
-                    artist = episode.dj ?: "",
+                    title = firstTrack?.title?.ifBlank { episode.showTitle } ?: episode.showTitle,
+                    artist = firstTrack?.artist?.ifBlank { episode.dj ?: "" } ?: (episode.dj ?: ""),
+                    album = firstTrack?.album ?: "",
                     playbackState = "Connecting",
                     minimumSeconds = settings.minimumListeningSeconds,
                     metadataNote = if (episode.streamOnly)
@@ -4496,8 +4501,16 @@ class DesktopBackend : UiActions {
                 ),
                 archivePlaying = episodeUi(episode),
                 archiveTracks = tracks.map { track ->
-                    ArchiveTrackUi(track.offsetSeconds, track.artist, track.title, track.album ?: "")
+                    ArchiveTrackUi(
+                        track.offsetSeconds,
+                        track.artist,
+                        track.title,
+                        track.album ?: "",
+                        track.audioUrl ?: "",
+                        track.durationSeconds
+                    )
                 },
+                archiveCurrentTrackIndex = if (isMultiFile) 0 else null,
                 archivePositionMs = 0L,
                 archiveDurationMs = episode.durationSeconds * 1000L,
                 archiveError = null,
@@ -4572,7 +4585,8 @@ class DesktopBackend : UiActions {
                 }
             }
         }
-        val currentTrackIndex = currentArchiveTrackIndex(_state.value.archiveTracks, positionMs)
+        val currentTrackIndex = _state.value.archiveCurrentTrackIndex
+            ?: currentArchiveTrackIndex(_state.value.archiveTracks, positionMs)
         val currentTrack = currentTrackIndex?.let { index -> _state.value.archiveTracks.getOrNull(index) }
         val now = System.currentTimeMillis()
 
@@ -4649,9 +4663,67 @@ class DesktopBackend : UiActions {
 
     /** Jumps to a song of the broadcast that plays. */
     override fun seekArchiveTrack(index: Int) {
+        val episode = archivePlayback ?: return
         val track = _state.value.archiveTracks.getOrNull(index) ?: return
+        if (track.audioUrl.isNotBlank()) {
+            val generation = ++activeGeneration
+            desiredPlaying = true
+            userPaused = false
+            archiveActiveTrackKey = ""
+            beginPlaybackHealthClock()
+            update { state ->
+                val trackTitle = track.title.ifBlank { track.artist.ifBlank { episode.showTitle } }
+                state.copy(
+                    archiveCurrentTrackIndex = index,
+                    archivePositionMs = 0L,
+                    archiveDurationMs = track.durationSeconds * 1000L,
+                    archiveError = null,
+                    nowPlaying = state.nowPlaying.copy(
+                        title = trackTitle,
+                        artist = if (track.title.isBlank()) "" else track.artist,
+                        album = track.album,
+                        playbackState = "Connecting",
+                        isPlaying = false,
+                        isPaused = false,
+                        error = null
+                    )
+                )
+            }
+            vlcControl {
+                if (generation != activeGeneration || archivePlayback?.savedId() != episode.savedId()) return@vlcControl
+                val started = play(track.audioUrl, generation, settings.volume, settings.muted, 0.0)
+                if (!started) {
+                    update {
+                        it.copy(nowPlaying = it.nowPlaying.copy(
+                            playbackState = "Error",
+                            error = "That song could not be played"
+                        ))
+                    }
+                }
+            }
+            return
+        }
         val offset = track.offsetSeconds ?: return
-        seekArchive(offset * 1000L)
+        val targetMs = offset * 1000L
+        val wasPaused = userPaused || _state.value.nowPlaying.isPaused
+        update { it.copy(archivePositionMs = targetMs) }
+        if (wasPaused) {
+            val now = System.currentTimeMillis()
+            userPaused = false
+            desiredPlaying = true
+            reconnectController.onUserResumed()
+            stallDetector.onPlaybackResumed(now)
+            vlcControlExecutor.execute {
+                try {
+                    vlc.setPaused(false)
+                    vlc.seekToMs(targetMs)
+                } catch (_: Throwable) {
+                }
+            }
+            updatePlaybackState("Playing", true, false)
+        } else {
+            seekArchive(targetMs)
+        }
     }
 
     override fun toggleArchiveFavorite(savedId: String) {
@@ -4732,10 +4804,10 @@ class DesktopBackend : UiActions {
             var played = false
             for (step in 0 until attempts) {
                 val pick = answerPage.episodes[(start + step) % answerPage.episodes.size]
-                val item = archiveIa.item(pick.id, pick.station)
-                val episode = item.value
-                if (item.successful && episode != null) {
-                    playArchive(episode, emptyList(), episode.audioUrl)
+                val item = archiveIa.itemWithTracks(pick.id, pick.station)
+                val resolved = item.value
+                if (item.successful && resolved != null) {
+                    playArchive(resolved.episode, resolved.tracks, resolved.episode.audioUrl)
                     update { it.copy(archiveLoading = false) }
                     played = true
                     break
@@ -4760,6 +4832,15 @@ class DesktopBackend : UiActions {
 
     private fun finishArchivePlayback() {
         if (archivePlayback == null) return
+        val currentIdx = _state.value.archiveCurrentTrackIndex
+        if (currentIdx != null) {
+            val nextIdx = currentIdx + 1
+            val nextTrack = _state.value.archiveTracks.getOrNull(nextIdx)
+            if (nextTrack != null && nextTrack.audioUrl.isNotBlank()) {
+                seekArchiveTrack(nextIdx)
+                return
+            }
+        }
         saveArchivePlaybackPosition(0L)
         desiredPlaying = false
         userPaused = false
@@ -4812,6 +4893,7 @@ class DesktopBackend : UiActions {
             it.copy(
                 archivePlaying = null,
                 archiveTracks = emptyList(),
+                archiveCurrentTrackIndex = null,
                 archiveSaved = archiveSavedUi()
             )
         }

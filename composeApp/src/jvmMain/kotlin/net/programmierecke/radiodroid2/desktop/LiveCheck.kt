@@ -1063,6 +1063,28 @@ private fun runArchivesCheck(backend: DesktopBackend, captured: MutableList<Stri
     val liveMusic = backend.state.value.archiveEpisodes
     step("ia_etree_browse", liveMusic.isNotEmpty(),
         "count=${liveMusic.size} first=${liveMusic.firstOrNull()?.showTitle} error=${backend.state.value.archiveError}")
+    if (liveMusic.isNotEmpty()) {
+        val concert = liveMusic.first()
+        backend.playArchiveEpisode(concert.savedId)
+        waitUntil(25_000) {
+            backend.state.value.archivePlaying?.savedId == concert.savedId &&
+                !backend.state.value.archiveLoading
+        }
+        val etreeTracks = backend.state.value.archiveTracks
+        val hasMultiTracks = etreeTracks.size > 1 && etreeTracks.all { it.audioUrl.isNotBlank() }
+        step("ia_etree_tracks", hasMultiTracks,
+            "count=${etreeTracks.size} first=${etreeTracks.firstOrNull()?.title}")
+        if (hasMultiTracks) {
+            backend.seekArchiveTrack(1)
+            val switched = waitUntilReturn(20_000) {
+                backend.state.value.archiveCurrentTrackIndex == 1 &&
+                    backend.state.value.nowPlaying.isPlaying &&
+                    backend.state.value.archivePositionMs > 500
+            }
+            step("ia_etree_pick_song", switched,
+                "index=${backend.state.value.archiveCurrentTrackIndex} song=${etreeTracks[1].title} posMs=${backend.state.value.archivePositionMs}")
+        }
+    }
 
     // 11. A random vintage broadcast out of the collections.
     backend.playRandomArchive()

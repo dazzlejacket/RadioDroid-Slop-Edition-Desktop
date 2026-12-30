@@ -70,6 +70,45 @@ class InternetArchiveJsonTest {
         assertEquals(240L, episode.durationSeconds);
     }
 
+    @Test
+    void parsesMultiTrackLiveMusicItemInTrackOrderAndDeduplicatesFormats() {
+        String json = "{\"metadata\":{\"identifier\":\"herbie2008\",\"title\":\"Herbie Live\",\"creator\":\"Herbie\"},"
+                + "\"files\":["
+                + "{\"name\":\"herbie-tk10.mp3\",\"format\":\"VBR MP3\",\"title\":\"Happy Hour Hero\",\"track\":\"10\",\"length\":\"320.5\",\"original\":\"herbie-tk10.flac\"},"
+                + "{\"name\":\"herbie-tk10.ogg\",\"format\":\"Ogg Vorbis\",\"original\":\"herbie-tk10.flac\"},"
+                + "{\"name\":\"herbie-tk1.flac\",\"format\":\"Flac\",\"title\":\"High Above\",\"track\":\"1\",\"length\":\"690.0\"},"
+                + "{\"name\":\"herbie-tk1.mp3\",\"format\":\"VBR MP3\",\"original\":\"herbie-tk1.flac\",\"length\":\"690.0\"},"
+                + "{\"name\":\"herbie-tk2.mp3\",\"format\":\"VBR MP3\",\"title\":\"Love &amp; Knife\",\"track\":\"2/10\",\"length\":\"415\"},"
+                + "{\"name\":\"herbie.ffp\",\"format\":\"Flac FingerPrint\"}"
+                + "]}";
+        InternetArchiveJson.ItemWithTracks item =
+                InternetArchiveJson.parseItemWithTracks(json, "Live concerts");
+        assertNotNull(item);
+        assertEquals(3, item.tracks.size());
+        assertEquals("High Above", item.tracks.get(0).title);
+        assertEquals("Herbie", item.tracks.get(0).artist);
+        assertEquals("https://archive.org/download/herbie2008/herbie-tk1.mp3", item.tracks.get(0).audioUrl);
+        assertEquals(690L, item.tracks.get(0).durationSeconds);
+        assertTrue(item.tracks.get(0).isSelectable());
+        assertEquals("Love & Knife", item.tracks.get(1).title);
+        assertEquals("https://archive.org/download/herbie2008/herbie-tk2.mp3", item.tracks.get(1).audioUrl);
+        assertEquals("Happy Hour Hero", item.tracks.get(2).title);
+        assertEquals("https://archive.org/download/herbie2008/herbie-tk10.mp3", item.tracks.get(2).audioUrl);
+        assertEquals(item.tracks.get(0).audioUrl, item.episode.audioUrl);
+    }
+
+    @Test
+    void singleFileItemHasNoTrackList() {
+        String json = "{\"metadata\":{\"identifier\":\"single\",\"title\":\"Single Hour\"},"
+                + "\"files\":[{\"name\":\"hour.mp3\",\"format\":\"VBR MP3\",\"length\":\"3600\"},"
+                + "{\"name\":\"hour.ogg\",\"format\":\"Ogg Vorbis\",\"original\":\"hour.mp3\"}]}";
+        InternetArchiveJson.ItemWithTracks item =
+                InternetArchiveJson.parseItemWithTracks(json, "KALX");
+        assertNotNull(item);
+        assertTrue(item.tracks.isEmpty());
+        assertEquals("https://archive.org/download/single/hour.mp3", item.episode.audioUrl);
+    }
+
 
     @Test
     void searchUsesThePublishedDateAndReadsEntitiesAsText() {

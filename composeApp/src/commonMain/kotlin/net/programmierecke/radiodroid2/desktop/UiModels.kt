@@ -387,7 +387,9 @@ data class ArchiveTrackUi(
     val offsetSeconds: Long?,
     val artist: String,
     val title: String,
-    val album: String
+    val album: String,
+    val audioUrl: String = "",
+    val durationSeconds: Long = 0L
 )
 
 data class UiState(
@@ -455,6 +457,8 @@ data class UiState(
     val archiveEpisodes: List<ArchiveEpisodeUi> = emptyList(),
     /** The songs of the archive broadcast that plays, with their places. */
     val archiveTracks: List<ArchiveTrackUi> = emptyList(),
+    /** Active track index when playing a multi-file archive item, or null for single-file archives. */
+    val archiveCurrentTrackIndex: Int? = null,
     /** The title of the browse that is open, or "" when the hub stands. */
     val archiveBrowseTitle: String = "",
     /** True when the open browse has a parent browse to return to. */
