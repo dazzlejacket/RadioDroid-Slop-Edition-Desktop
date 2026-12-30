@@ -24,11 +24,12 @@ enum class AppTab(val label: String) {
 
 /** How the live Radio Browser catalogue is ordered or filtered. */
 enum class BrowseKind(val label: String) {
-    LOCAL("Local"),
+    FOR_YOU("For You"),
     TOP_CLICK("Top Click"),
     TOP_VOTE("Top Vote"),
     CHANGED_LATELY("Changed Lately"),
     TRENDING("Trending"),
+    LOCAL("Local"),
     SEARCH("Search")
 }
 
@@ -59,7 +60,8 @@ data class StationUi(
     val hls: Boolean = false,
     val favicon: String = "",
     val iconPath: String? = null,
-    val imported: Boolean = false
+    val imported: Boolean = false,
+    val recommendationReason: String = ""
 )
 
 data class NowPlayingUi(
@@ -394,13 +396,15 @@ data class ArchiveTrackUi(
 
 data class UiState(
     val tab: AppTab = AppTab.STATIONS,
-    val browseKind: BrowseKind = BrowseKind.TOP_CLICK,
+    val browseKind: BrowseKind = BrowseKind.FOR_YOU,
     val searchQuery: String = "",
     val stations: List<StationUi> = emptyList(),
     val stationsLoading: Boolean = false,
     val stationsError: String? = null,
     val stationsMirror: String? = null,
     val stationsFromCache: Boolean = false,
+    val discoverySummary: String = "",
+    val discoveryHiddenCount: Int = 0,
     val favorites: List<StationUi> = emptyList(),
     val favoriteKeys: Set<String> = emptySet(),
     val canUndoFavorite: Boolean = false,
@@ -602,4 +606,8 @@ interface UiActions {
     fun setDiagnosticsLevel(level: String)
     /** Clears cached album art and station favicons from disk and memory. */
     fun clearArtworkCache()
+    /** Hides a station from the For You discovery feed. */
+    fun dismissDiscoveryStation(key: String)
+    /** Clears all hidden stations from the For You discovery feed. */
+    fun resetDismissedDiscovery()
 }

@@ -37,7 +37,8 @@ public final class RadioBrowserClient {
         CHANGED_LATELY("lastchange"),
         TRENDING("lastclick"),
         SEARCH("search"),
-        COUNTRY("country");
+        COUNTRY("country"),
+        TAG("tag");
 
         public final String wireName;
 
@@ -144,6 +145,15 @@ public final class RadioBrowserClient {
                 params.put("order", "clickcount");
                 params.put("reverse", "true");
                 params.put("limit", "60");
+                params.put("hidebroken", "true");
+                break;
+            case TAG:
+                path = "json/stations/search";
+                params.put("tagExact", "true");
+                params.put("tag", text.toLowerCase());
+                params.put("order", "votes");
+                params.put("reverse", "true");
+                params.put("limit", "40");
                 params.put("hidebroken", "true");
                 break;
             case TOP_CLICK:

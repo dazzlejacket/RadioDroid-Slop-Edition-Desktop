@@ -422,8 +422,8 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
-                BrowseKind.LOCAL, BrowseKind.TOP_CLICK, BrowseKind.TOP_VOTE,
-                BrowseKind.CHANGED_LATELY, BrowseKind.TRENDING
+                BrowseKind.FOR_YOU, BrowseKind.TOP_CLICK, BrowseKind.TOP_VOTE,
+                BrowseKind.CHANGED_LATELY, BrowseKind.TRENDING, BrowseKind.LOCAL
             ).forEach { kind ->
                 FilterChip(
                     selected = state.browseKind == kind,
@@ -466,6 +466,27 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
                         if (state.browseKind == BrowseKind.SEARCH) actions.search(state.searchQuery)
                         else actions.browse(state.browseKind)
                     }) { Text("Try again") }
+                }
+            }
+        }
+        if (state.browseKind == BrowseKind.FOR_YOU && state.discoverySummary.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    state.discoverySummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (state.discoveryHiddenCount > 0) {
+                    TextButton(onClick = { actions.resetDismissedDiscovery() }) {
+                        Text("Reset hidden (${state.discoveryHiddenCount})")
+                    }
                 }
             }
         }
@@ -678,7 +699,16 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (secondLine.isNotBlank()) {
+                    if (station.recommendationReason.isNotBlank()) {
+                        Text(
+                            station.recommendationReason,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (secondLine.isNotBlank()) {
                         Text(
                             secondLine,
                             style = MaterialTheme.typography.bodyMedium,
@@ -713,6 +743,15 @@ internal fun StationCard(station: StationUi, state: UiState, actions: UiActions)
                         )
                     }
                     Spacer(Modifier.width(4.dp))
+                }
+                if (state.browseKind == BrowseKind.FOR_YOU && station.recommendationReason.isNotBlank()) {
+                    IconButton(onClick = { actions.dismissDiscoveryStation(station.key) }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Not interested",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(onClick = { actions.toggleFavorite(station.key) }) {
                     Icon(

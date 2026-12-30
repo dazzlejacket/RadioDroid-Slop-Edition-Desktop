@@ -67,6 +67,9 @@ import net.programmierecke.radiodroid2.recording.RecordingSideCar
 import net.programmierecke.radiodroid2.recording.RecordingTimeline
 import net.programmierecke.radiodroid2.recording.RecordingUserMessage
 import net.programmierecke.radiodroid2.recording.hls.HlsStreamRecorder
+import net.programmierecke.radiodroid2.discovery.DiscoveryRecommender
+import net.programmierecke.radiodroid2.discovery.DiscoveryStation
+import net.programmierecke.radiodroid2.discovery.TasteProfile
 import net.programmierecke.radiodroid2.recording.timeshift.TimeshiftSpool
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleKind
 import net.programmierecke.radiodroid2.recording.schedule.ScheduleOccurrence
@@ -176,6 +179,8 @@ class DesktopBackend : UiActions {
     private val schedules = ArrayList<ScheduledRecording>()
     private val alarms = ArrayList<DesktopAlarm>()
     private val archiveShows = ArrayList<net.programmierecke.radiodroid2.desktop.core.ArchiveShowRecord>()
+    private val dismissedDiscoveryFile = File(store.dataDir, "discovery-dismissed.json")
+    private val dismissedDiscoveryKeys: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
     @Volatile
     private var lastRemovedFavorite: DesktopStation? = null
@@ -484,7 +489,8 @@ class DesktopBackend : UiActions {
         )
 
         startTicker()
-        browse(BrowseKind.TOP_CLICK)
+        loadDismissedDiscoveryKeys()
+        browse(BrowseKind.FOR_YOU)
     }
 
     // ---------------------------------------------------------------- playback
@@ -2255,6 +2261,23 @@ class DesktopBackend : UiActions {
             }
             return
         }
+        if (kind == BrowseKind.FOR_YOU) {
+            update {
+                it.copy(
+                    browseKind = kind,
+                    stationsLoading = true,
+                    stationsError = null,
+                    discoveryHiddenCount = dismissedDiscoveryKeys.size
+                )
+            }
+            searchJob?.cancel()
+            searchJob = null
+            browseJob?.cancel()
+            browseJob = scope.launch {
+                loadForYouStations()
+            }
+            return
+        }
         val query = if (kind == BrowseKind.SEARCH) _state.value.searchQuery else ""
         update {
             it.copy(
@@ -2286,7 +2309,7 @@ class DesktopBackend : UiActions {
         update { it.copy(searchQuery = query) }
         searchJob?.cancel()
         if (query.isBlank()) {
-            val kind = if (_state.value.browseKind == BrowseKind.SEARCH) BrowseKind.TOP_CLICK
+            val kind = if (_state.value.browseKind == BrowseKind.SEARCH) BrowseKind.FOR_YOU
             else _state.value.browseKind
             browse(kind)
             return
@@ -2338,12 +2361,188 @@ class DesktopBackend : UiActions {
     }
 
     private fun BrowseKind.toWire(): RadioBrowserClient.BrowseMode = when (this) {
-        BrowseKind.LOCAL, BrowseKind.TOP_CLICK -> RadioBrowserClient.BrowseMode.TOP_CLICK
+        BrowseKind.FOR_YOU, BrowseKind.LOCAL, BrowseKind.TOP_CLICK -> RadioBrowserClient.BrowseMode.TOP_CLICK
         BrowseKind.TOP_VOTE -> RadioBrowserClient.BrowseMode.TOP_VOTE
         BrowseKind.CHANGED_LATELY -> RadioBrowserClient.BrowseMode.CHANGED_LATELY
         BrowseKind.TRENDING -> RadioBrowserClient.BrowseMode.TRENDING
         BrowseKind.SEARCH -> RadioBrowserClient.BrowseMode.SEARCH
     }
+
+    private fun loadDismissedDiscoveryKeys() {
+        try {
+            if (!dismissedDiscoveryFile.isFile) return
+            val arr = org.json.JSONArray(dismissedDiscoveryFile.readText(Charsets.UTF_8))
+            synchronized(dismissedDiscoveryKeys) {
+                dismissedDiscoveryKeys.clear()
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i, "").trim()
+                    if (id.isNotEmpty()) dismissedDiscoveryKeys.add(id)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun saveDismissedDiscoveryKeys() {
+        try {
+            val arr = org.json.JSONArray()
+            synchronized(dismissedDiscoveryKeys) {
+                for (id in dismissedDiscoveryKeys) arr.put(id)
+            }
+            dismissedDiscoveryFile.parentFile?.mkdirs()
+            dismissedDiscoveryFile.writeText(arr.toString(), Charsets.UTF_8)
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun dismissDiscoveryStation(key: String) {
+        val clean = key.trim()
+        if (clean.isEmpty()) return
+        dismissedDiscoveryKeys.add(clean)
+        saveDismissedDiscoveryKeys()
+        update {
+            it.copy(
+                stations = it.stations.filterNot { s -> s.key == clean },
+                discoveryHiddenCount = dismissedDiscoveryKeys.size,
+                statusMessage = "Hidden from For You"
+            )
+        }
+    }
+
+    override fun resetDismissedDiscovery() {
+        dismissedDiscoveryKeys.clear()
+        saveDismissedDiscoveryKeys()
+        update { it.copy(discoveryHiddenCount = 0) }
+        if (_state.value.browseKind == BrowseKind.FOR_YOU) {
+            browse(BrowseKind.FOR_YOU)
+        }
+    }
+
+    private suspend fun loadForYouStations() {
+        val favStations = ArrayList<DiscoveryStation>()
+        synchronized(favoriteKeys) {
+            for (key in favoriteKeys) {
+                catalog[key]?.let { favStations.add(toDiscoveryStation(it)) }
+            }
+        }
+        val historyStations = ArrayList<DiscoveryStation>()
+        val seenHistoryKeys = HashSet<String>()
+        for (entry in _state.value.history) {
+            if (seenHistoryKeys.add(entry.stationKey)) {
+                catalog[entry.stationKey]?.let { historyStations.add(toDiscoveryStation(it)) }
+            }
+        }
+        val archiveNames = synchronized(dataLock) {
+            archiveShows.map { "${it.source} ${it.station} ${it.showTitle}" }
+        }
+        val dismissedSnapshot = synchronized(dismissedDiscoveryKeys) { HashSet<String>(dismissedDiscoveryKeys) }
+
+        val profile = TasteProfile.build(
+            favStations,
+            historyStations,
+            TasteProfile.inferArchiveHintTags(archiveNames),
+            dismissedSnapshot,
+            emptySet()
+        )
+        val tagsToQuery = DiscoveryRecommender.queryTagsFor(profile, 4)
+
+        val byKey = LinkedHashMap<String, DesktopStation>()
+        val candidateModels = ArrayList<DiscoveryStation>()
+        var lastMirror: String? = null
+        var anyFromCache = false
+        var anySuccess = false
+
+        for (tag in tagsToQuery) {
+            val result = try {
+                withContext(Dispatchers.IO) { directory.browse(RadioBrowserClient.BrowseMode.TAG, tag) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (result != null && result.error == null) {
+                anySuccess = true
+                if (!result.mirror.isNullOrBlank()) lastMirror = result.mirror
+                if (result.fromCache) anyFromCache = true
+                for (st in result.stations) {
+                    val k = st.key()
+                    if (!byKey.containsKey(k)) {
+                        byKey[k] = st
+                        catalog[k] = st
+                        candidateModels.add(toDiscoveryStation(st))
+                    }
+                }
+            }
+        }
+
+        if (candidateModels.size < 20) {
+            val fallback = try {
+                withContext(Dispatchers.IO) { directory.browse(RadioBrowserClient.BrowseMode.TOP_VOTE, "") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (fallback != null && fallback.error == null) {
+                anySuccess = true
+                if (!fallback.mirror.isNullOrBlank()) lastMirror = fallback.mirror
+                if (fallback.fromCache) anyFromCache = true
+                for (st in fallback.stations) {
+                    val k = st.key()
+                    if (!byKey.containsKey(k)) {
+                        byKey[k] = st
+                        catalog[k] = st
+                        candidateModels.add(toDiscoveryStation(st))
+                    }
+                }
+            }
+        }
+
+        if (!scope.isActive) return
+        if (!anySuccess && candidateModels.isEmpty()) {
+            update { it.copy(stationsLoading = false, stationsError = "Radio Browser could not be reached.") }
+            return
+        }
+
+        val ranked = DiscoveryRecommender.rank(profile, candidateModels, 60)
+        val uiList = ranked.mapNotNull { rec ->
+            val st = byKey[rec.station.id] ?: return@mapNotNull null
+            stationToUi(st).copy(recommendationReason = rec.reason)
+        }
+        val summary = if (profile.isColdStart()) {
+            "Popular picks to get started. Star or play stations to personalize this feed."
+        } else {
+            val topLabels = profile.topTags(4).joinToString(", ") { DiscoveryRecommender.capitalizeTag(it.term) }
+            "Based on your listening: $topLabels"
+        }
+
+        update {
+            it.copy(
+                stationsLoading = false,
+                stationsError = null,
+                stations = uiList,
+                stationsMirror = lastMirror,
+                stationsFromCache = anyFromCache,
+                discoverySummary = summary,
+                discoveryHiddenCount = dismissedDiscoveryKeys.size
+            )
+        }
+    }
+
+    private fun toDiscoveryStation(st: DesktopStation): DiscoveryStation = DiscoveryStation(
+        st.key(),
+        st.name,
+        st.tags,
+        st.language,
+        st.countryCode,
+        st.codec,
+        st.bitrate,
+        st.votes,
+        st.clickCount,
+        0,
+        st.isLastCheckOk,
+        st.homepage
+    )
 
     override fun toggleFavorite(key: String) {
         val removed = favoriteKeys.remove(key)
