@@ -1,0 +1,59 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=45s search='Chillhouse Live' match='Chillhouse Live' index=0 minScrobble=8s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-10260039846085287065
+LIVE_CHECK lastFmKeyConfigured=false
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=174
+LIVE_CHECK directory stations=1 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Chillhouse Live' subtitle='24/7, background music, cafe � Germany � MP3 320 kbps' hls=false
+LIVE_CHECK selected name='Chillhouse Live' subtitle='24/7, background music, cafe � Germany � MP3 320 kbps'
+LIVE_CHECK history+ t=1s station='Chillhouse Live' artist='' title='Terraces In The Afternoon' album='' source=STREAM rule='unsplit'
+LIVE_CHECK t=1s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=0s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=75600 decodedAudio=132 audioBuffersPlayed=66 inputBitrate=0.0] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=5s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=0s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=242200 decodedAudio=452 audioBuffersPlayed=226 inputBitrate=0.040229887] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=10s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=8s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=442400 decodedAudio=834 audioBuffersPlayed=417 inputBitrate=0.040229887] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=15s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=10s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=642600 decodedAudio=1214 audioBuffersPlayed=607 inputBitrate=0.0406] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=20s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=15s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=841400 decodedAudio=1596 audioBuffersPlayed=798 inputBitrate=0.04003813] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=25s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=20s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1040200 decodedAudio=1976 audioBuffersPlayed=988 inputBitrate=0.040658277] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=30s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=25s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1239000 decodedAudio=2356 audioBuffersPlayed=1178 inputBitrate=0.04] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=35s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=30s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1437800 decodedAudio=2738 audioBuffersPlayed=1369 inputBitrate=0.039648436] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=40s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=35s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1636600 decodedAudio=3120 audioBuffersPlayed=1560 inputBitrate=0.039726026] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK t=45s state=Playing title='Terraces In The Afternoon' artist='' source=STREAM/verified listened=40s min=8s history=1 tracks=1 artwork=true scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=1845200 decodedAudio=3520 audioBuffersPlayed=1760 inputBitrate=0.03984298] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favorites, 1 history entries, 0 song information settings, 0 folders and 0 schedules to live-check.rdbackup' imported='Imported 1 favorites, 0 imported stations, 0 history entries, 0 song information settings, 0 folders, 0 schedules, 0 alarms and 8 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=1 removed=true restored=true historyAfter=1
+LIVE_CHECK final state=Playing title='Terraces In The Afternoon' artist='' album='' source=STREAM/verified rule=unsplit
+LIVE_CHECK seenStates=[Playing]
+LIVE_CHECK seenTracks=[Terraces In The Afternoon]
+LIVE_CHECK capturedScrobbles=[]
+LIVE_CHECK scrobbleRecords=0
+LIVE_CHECK discovery=[no connector for selected station]
+LIVE_SCROBBLE_OPTOUT_RESULT active=false ok=true nowPlayingSubmissions=0 completedSubmissions=0
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=true customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=1 maxListened=40 maxInputBytes=1845200 maxDecodedAudio=3520 maxBuffersPlayed=1760 reconnectAttempted=false reconnectObserved=false reconnectReturnedPlaying=false error=null scrobbleRecords=0 scrobbleOptOutOk=true backupOk=true recordingCheck=false recordingOk=true recordingPlayOk=true parityCheck=false parityOk=true scheduleCheck=false scheduleOk=true hlsRecordCheck=false hlsRecordOk=true hlsRecordPlayOk=true kexpCheck=false kexpOk=true rewindCheck=false rewindOk=true equalizerCheck=false equalizerOk=true headlessCheck=false headlessOk=true xtreamCheck=false xtreamOk=true capture=[] duration=45s
+
+BUILD SUCCESSFUL in 57s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

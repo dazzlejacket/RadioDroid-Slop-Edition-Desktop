@@ -1,0 +1,62 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :composeApp:compileKotlinJvm UP-TO-DATE
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+> Task :composeApp:jvmMainClasses UP-TO-DATE
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=120s search='' match='' index=0 minScrobble=8s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-12787941470918025432
+LIVE_CHECK lastFmKeyConfigured=false
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=174
+LIVE_ARCHIVES wfmu_shows pass=true count=581 first=Wake error=null
+LIVE_ARCHIVES wfmu_episodes pass=true count=21 first=Wake with Clay Pigeon from Dec 29, 2026
+LIVE_ARCHIVES wfmu_back pass=true count=581 first=wfmu-show:WA title=The shows of WFMU
+LIVE_ARCHIVES wfmu_episodes_after_back pass=true count=21 first=Wake with Clay Pigeon from Dec 29, 2026
+LIVE_ARCHIVES wfmu_play pass=true positionMs=538
+LIVE_ARCHIVES wfmu_seek pass=true targetMs=204000 positionMs=204848 song=Lie In The Gutter
+LIVE_ARCHIVES wfmu_scrobble pass=true minimum=8s nowPlaying=true completed=true capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_ARCHIVES wfmu_resume pass=true saved=212912 resumed=212912
+LIVE_ARCHIVES kexp_shows pass=true count=112 pick=The Afternoon Show
+LIVE_ARCHIVES kexp_tracks pass=true count=14 first=655s Dance With Me
+LIVE_ARCHIVES koop_episodes pass=true count=40 first=WYD NYE? error=null
+LIVE_ARCHIVES koop_play pass=true picked=WYD NYE? positionMs=1077
+LIVE_ARCHIVES wwoz_episodes pass=true count=131 first=The Freaknologist Lunatique Show with David Kunian error=null
+LIVE_ARCHIVES wwoz_play pass=true picked=The Freaknologist Lunatique Show with David Kunian positionMs=1118
+LIVE_ARCHIVES kvrx_episodes pass=true count=88 first=They Might Be Giants duration=1120
+LIVE_ARCHIVES kvrx_play pass=true picked=They Might Be Giants positionMs=1150
+LIVE_ARCHIVES current_episodes pass=true count=5 first=Henry Coke - Out Of Time duration=228
+LIVE_ARCHIVES current_play pass=true picked=Henry Coke - Out Of Time positionMs=804
+LIVE_ARCHIVES current_seek pass=true targetMs=90000 positionMs=90805 durationMs=228730
+LIVE_ARCHIVES ia_browse pass=true count=25 first=KALX 90.7 FM : November 19, 2019 09:00AM-10:00AM PST error=null
+LIVE_ARCHIVES ia_search pass=true count=25 first=WWCR 25m. Two recordings, hour two is a fragment. Sat. 2026-12-19 12160.0kHz
+LIVE_ARCHIVES ia_favorite pass=true savedId=internet-archive:wwcr-25m.-most-of-hour-one.-sat.-2026-12-19-t-16-50-34-z-12160.0k-hz
+LIVE_ARCHIVES ia_etree_browse pass=true count=25 first=Blackberry Smoke Live at Stifel Theatre on 2026-11-13 error=null
+LIVE_ARCHIVES ia_random pass=true picked=The Fred Allen Show Stoopnagle and Budd error=null
+LIVE_ARCHIVES_RESULT ok=true
+[/builds/videolan/vlc/contrib/contrib-win64/mpg123/src/libmpg123/layer3.c:INT123_do_layer3():1908] error: dequantization failed!
+
+BUILD SUCCESSFUL in 1m 22s
+13 actionable tasks: 3 executed, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

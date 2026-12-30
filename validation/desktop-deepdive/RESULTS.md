@@ -95,7 +95,7 @@ JAVA_HOME='C:\Users\grego\.pipecast-tools\jdk\jdk-17.0.20.1+1' \
 ./gradlew.bat :composeApp:liveCheck -PexcludeLocalSecrets=true --console=plain
 ```
 
-Result log: `live-archives-final2.log`
+Result log: `live-archives-final2.txt`
 
 Important passing lines:
 
@@ -133,19 +133,19 @@ The WFMU scrobble line is significant: the capture server received both a Listen
 
 Logs:
 
-* `live-chillhouse.log` — earlier behaviour: a domain-led support message reached the scrobble pipeline.
-* `live-chillhouse-after-link-filter.log` — after the metadata fix: the same shape of message was classified as non-music; final result `ok=true`, `scrobbleRecords=0`.
-* `live-chillhouse-output-gating.log` — healthy playback produced continuously increasing byte/decode/output counters; final result `ok=true`, `maxListened=40`, `maxInputBytes=1845200`, `maxDecodedAudio=3520`, `maxBuffersPlayed=1760`.
+* `live-chillhouse.txt` — earlier behaviour: a domain-led support message reached the scrobble pipeline.
+* `live-chillhouse-after-link-filter.txt` — after the metadata fix: the same shape of message was classified as non-music; final result `ok=true`, `scrobbleRecords=0`.
+* `live-chillhouse-output-gating.txt` — healthy playback produced continuously increasing byte/decode/output counters; final result `ok=true`, `maxListened=40`, `maxInputBytes=1845200`, `maxDecodedAudio=3520`, `maxBuffersPlayed=1760`.
 
-The regression in source health in `live-chillhouse-after-link-filter.log` is visible in the counters: the stream itself was not delivering healthy audio during that run, yet the player still claimed `Playing`. That is exactly the case the new output gate must not count as listening. It did not scrobble.
+The regression in source health in `live-chillhouse-after-link-filter.txt` is visible in the counters: the stream itself was not delivering healthy audio during that run, yet the player still claimed `Playing`. That is exactly the case the new output gate must not count as listening. It did not scrobble.
 
 ### Silent-stream recovery evidence
 
 `stall_server.py` is a deterministic local ICY/MP3 server. Its first real VLC playback connection plays briefly and then keeps the socket open without sending anything; later playback connections serve normally. The generated tone is reproducible by the script and is intentionally not committed as a binary.
 
-`stall-server-events.log` shows the first long-lived VLC/ICY connection marked `stall=True`, silence after seven seconds, and a later playback connection marked `stall=False`.
+`stall-server-events.txt` shows the first long-lived VLC/ICY connection marked `stall=True`, silence after seven seconds, and a later playback connection marked `stall=False`.
 
-`live-silent-stall-recovery.log` ends with:
+`live-silent-stall-recovery.txt` ends with:
 
 ```text
 LIVE_CHECK_RESULT ok=true ... reconnectObserved=true ... error=The stream went silent ... maxInputBytes=570240 maxDecodedAudio=2719 maxBuffersPlayed=1359 ... capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
@@ -153,7 +153,7 @@ LIVE_CHECK_RESULT ok=true ... reconnectObserved=true ... error=The stream went s
 
 The detector therefore observed the silent stream and later byte/audio counters resumed. The harness’s narrow `reconnectReturnedPlaying=false` flag remained false because it tracks a particular explicit reconnect-return observation rather than the later counter recovery; this is a reporting limitation of the harness, not evidence that audio stayed silent.
 
-`live-chillhouse-stall-detector.log` shows the same class of behaviour on a real station: nominal state stayed `Playing`, but input/decode/output counters stopped moving and the run ended with `error=The stream went silent` plus `reconnectObserved=true`.
+`live-chillhouse-stall-detector.txt` shows the same class of behaviour on a real station: nominal state stayed `Playing`, but input/decode/output counters stopped moving and the run ended with `error=The stream went silent` plus `reconnectObserved=true`.
 
 ### Unit tests and package
 
@@ -165,7 +165,7 @@ JAVA_HOME='C:\Users\grego\.pipecast-tools\jdk\jdk-17.0.20.1+1' \
   -PexcludeLocalSecrets=true --console=plain
 ```
 
-Result log: `full-final-test-package.log`
+Result log: `full-final-test-package.txt`
 
 ```text
 BUILD SUCCESSFUL in 58s
@@ -203,7 +203,7 @@ The zip was extracted to a temporary directory and run with:
 RadioDroid.exe --verify-bundle --data-dir <disposable-profile>
 ```
 
-Result log: `final-bundle-selftest.log`
+Result log: `final-bundle-selftest.txt`
 
 ```text
 vlc.available=true backend='VLCJ / libVLC (bundled: ...\RadioDroid\vlc)' error=null

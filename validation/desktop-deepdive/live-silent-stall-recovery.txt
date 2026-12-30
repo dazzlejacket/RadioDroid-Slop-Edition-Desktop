@@ -1,0 +1,103 @@
+> Task :composeApp:checkJvmMainComposeLibrariesCompatibility
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :core:compileJava UP-TO-DATE
+> Task :core:generateBuildConfigResources UP-TO-DATE
+> Task :core:processResources UP-TO-DATE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+> Task :composeApp:assembleJvmMainResources UP-TO-DATE
+> Task :composeApp:jvmProcessResources UP-TO-DATE
+> Task :composeApp:processJvmMainResources SKIPPED
+
+> Task :composeApp:compileKotlinJvm
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:276:48 'val Icons.Filled.List: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.List.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:1031:39 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:1670:60 'val Icons.Filled.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/App.kt:1670:88 'val Icons.Filled.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/ArchivesScreen.kt:107:43 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/MiniPlayer.kt:167:59 'val Icons.Filled.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/MiniPlayer.kt:167:87 'val Icons.Filled.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Screens.kt:103:29 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Screens.kt:854:75 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:120:59 'val Icons.Filled.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:120:87 'val Icons.Filled.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:343:47 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:401:47 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:751:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/commonMain/kotlin/net/programmierecke/radiodroid2/desktop/Settings.kt:785:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:246:51 The corresponding parameter in the supertype 'Listener' is named 'state'. This may cause problems when calling this function with named arguments.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:2423:33 The corresponding parameter in the supertype 'UiActions' is named 'settings'. This may cause problems when calling this function with named arguments.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:3389:49 Unnecessary non-null assertion (!!) on a non-null receiver of type 'File'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:5388:21 'when' is exhaustive so 'else' is redundant here.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/DesktopBackend.kt:5587:35 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ScheduledRecording'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/LiveCheck.kt:206:63 Unnecessary non-null assertion (!!) on a non-null receiver of type 'StationUi'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/LiveCheck.kt:206:84 Unnecessary non-null assertion (!!) on a non-null receiver of type 'StationUi'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/LiveCheck.kt:900:89 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/composeApp/src/jvmMain/kotlin/net/programmierecke/radiodroid2/desktop/LiveCheck.kt:941:81 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+
+> Task :composeApp:compileJvmMainJava NO-SOURCE
+> Task :composeApp:jvmMainClasses
+
+> Task :composeApp:liveCheck
+LIVE_CHECK start duration=60s search='' match='' index=0 minScrobble=8s capture=true
+LIVE_CHECK dataDir=C:\Users\grego\AppData\Local\Temp\radiodroid-live-7241359298123078114
+LIVE_CHECK lastFmKeyConfigured=false
+LIVE_CHECK vlcAvailable=true backend='VLCJ / libVLC (C:\Program Files\VideoLAN\VLC)' error=null
+LIVE_CHECK scrobbleRadioConnectors=174
+LIVE_CHECK directory stations=60 mirror=all.api.radio-browser.info cached=false error=null
+LIVE_CHECK station[0] name='Classic Vinyl HD' subtitle='1930, 1940, 1950 · The United States Of America · MP3 320 kbps' hls=false
+LIVE_CHECK station[1] name='Anon.FM' subtitle='anime, dnb, downtempo · The Russian Federation · MP3 192 kbps' hls=false
+LIVE_CHECK station[2] name='DJ DUGEM' subtitle='dance, easy listening, general · Malaysia · MP3 128 kbps' hls=false
+LIVE_CHECK station[3] name='Radio Armisa' subtitle='1980s, 1990s, balera · Italy · MP3' hls=false
+LIVE_CHECK station[4] name='101 SMOOTH JAZZ' subtitle='easy listening, jazz, smooth jazz · The United States Of America · MP3 192 kbps' hls=false
+LIVE_CHECK station[5] name='France Info' subtitle='information, public radio, radio france · France · AAC 192 kbps' hls=false
+LIVE_CHECK station[6] name='RTL' subtitle='généraliste · France · AAC 64 kbps' hls=true
+LIVE_CHECK station[7] name='NPO Radio 2' subtitle='The Netherlands · AAC 32 kbps' hls=false
+LIVE_CHECK station[8] name='Slow Rock 90'' subtitle='1990s, classic rock, general · Malaysia · MP3 128 kbps' hls=false
+LIVE_CHECK station[9] name='Hindi Gold Radio' subtitle='India · MP3 128 kbps' hls=false
+LIVE_CHECK stationUrl added key='ed6b417d-d096-36f3-82e1-6cc8677f458d' hls=false
+LIVE_CHECK selected name='Live Check Station' subtitle=''
+LIVE_CHECK history+ t=1s station='Live Check Station' artist='Stall Test Artist' title='Stall Test Title' album='' source=STREAM rule='artist_track_separator'
+LIVE_CHECK t=1s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=0s min=8s history=1 tracks=1 artwork=false scrobbles=0 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=12288 decodedAudio=2 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[]
+LIVE_CHECK scrobble+ t=4s service='ListenBrainz' action='Now playing' artist='Stall Test Artist' title='Stall Test Title' status=accepted detail='Now playing accepted'
+LIVE_CHECK t=5s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=0s min=8s history=1 tracks=1 artwork=false scrobbles=1 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=76288 decodedAudio=361 audioBuffersPlayed=180 inputBitrate=0.015857285] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1]
+LIVE_CHECK t=10s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=5s min=8s history=1 tracks=1 artwork=false scrobbles=1 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=110336 decodedAudio=523 audioBuffersPlayed=261 inputBitrate=0.015841585] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1]
+LIVE_CHECK t=15s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=5s min=8s history=1 tracks=1 artwork=false scrobbles=1 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=110336 decodedAudio=523 audioBuffersPlayed=261 inputBitrate=0.015841585] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1]
+LIVE_CHECK t=20s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=5s min=8s history=1 tracks=1 artwork=false scrobbles=1 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=110336 decodedAudio=523 audioBuffersPlayed=261 inputBitrate=0.015841585] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1]
+LIVE_CHECK t=25s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=5s min=8s history=1 tracks=1 artwork=false scrobbles=1 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=15360 decodedAudio=2 audioBuffersPlayed=0 inputBitrate=0.0] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1]
+LIVE_CHECK scrobble+ t=28s service='ListenBrainz' action='Scrobble' artist='Stall Test Artist' title='Stall Test Title' status=accepted detail='Listen accepted'
+LIVE_CHECK t=30s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=10s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=97024 decodedAudio=455 audioBuffersPlayed=227 inputBitrate=0.015873017] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_CHECK t=35s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=15s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=173312 decodedAudio=827 audioBuffersPlayed=413 inputBitrate=0.015888778] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_CHECK t=40s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=20s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=254336 decodedAudio=1213 audioBuffersPlayed=606 inputBitrate=0.015888778] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_CHECK t=45s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=25s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=331264 decodedAudio=1579 audioBuffersPlayed=789 inputBitrate=0.015748031] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_CHECK t=50s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=30s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=412288 decodedAudio=1967 audioBuffersPlayed=983 inputBitrate=0.015810277] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_CHECK t=55s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=35s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=493312 decodedAudio=2353 audioBuffersPlayed=1176 inputBitrate=0.015888778] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_CHECK t=60s state=Playing title='Stall Test Title' artist='Stall Test Artist' source=STREAM/verified listened=40s min=8s history=1 tracks=1 artwork=false scrobbles=2 reconnectAttempt=0 error=null diag=[audioTracks=1 state=PLAYING hasStats=true inputBytesRead=570240 decodedAudio=2719 audioBuffersPlayed=1359 inputBitrate=0.015873017] discovery=[no connector for selected station] srm=[not-started listener=none] capture=[listenbrainz-nowplaying:1,listenbrainz-single:1]
+LIVE_BACKUP_RESULT ok=true exported='Exported 1 favorites, 1 history entries, 0 song information settings, 0 folders and 0 schedules to live-check.rdbackup' imported='Imported 1 favorites, 0 imported stations, 0 history entries, 0 song information settings, 0 folders, 0 schedules, 0 alarms and 8 settings from live-check.rdbackup' parsedSource=portable parsedFavorites=1 parsedHistory=1 removed=true restored=true historyAfter=1
+LIVE_CHECK final state=Playing title='Stall Test Title' artist='Stall Test Artist' album='' source=STREAM/verified rule=artist_track_separator
+LIVE_CHECK seenStates=[Playing, Reconnecting in 1s..., Buffering]
+LIVE_CHECK seenTracks=[Stall Test Artist - Stall Test Title]
+LIVE_CHECK capturedScrobbles=[listenbrainz-nowplaying host=127.0.0.1:55145 query= body={"payload":[{"track_metadata":{"artist_name":"Stall Test Artist","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Stall Test Title"}}],"listen_type":"playing_now"}, listenbrainz-single host=127.0.0.1:55145 query= body={"payload":[{"listened_at":1798610811,"track_metadata":{"artist_name":"Stall Test Artist","additional_info":{"submission_client":"RadioDroid","submission_client_version":"1.0.0","media_player":"RadioDroid"},"track_name":"Stall Test Title"}}],"listen_type":"single"}]
+LIVE_CHECK scrobbleRecords=2
+LIVE_CHECK discovery=[no connector for selected station]
+LIVE_SCROBBLE_OPTOUT_RESULT active=false ok=true nowPlayingSubmissions=1 completedSubmissions=1
+LIVE_CHECK metadata: url-run station, track titles are not required (title='Stall Test Title')
+LIVE_CHECK_RESULT ok=true vlcAvailable=true playingObserved=true metadataObserved=true tracks=1 trackChanges=false artworkObserved=false customCheck=false customObserved=false srmCheck=false srmClean=false maxHistory=1 maxListened=40 maxInputBytes=570240 maxDecodedAudio=2719 maxBuffersPlayed=1359 reconnectAttempted=false reconnectObserved=true reconnectReturnedPlaying=false error=The stream went silent scrobbleRecords=2 scrobbleOptOutOk=true backupOk=true recordingCheck=false recordingOk=true recordingPlayOk=true parityCheck=false parityOk=true scheduleCheck=false scheduleOk=true hlsRecordCheck=false hlsRecordOk=true hlsRecordPlayOk=true kexpCheck=false kexpOk=true rewindCheck=false rewindOk=true equalizerCheck=false equalizerOk=true headlessCheck=false headlessOk=true xtreamCheck=false xtreamOk=true capture=[listenbrainz-nowplaying:1,listenbrainz-single:1] duration=60s
+
+[Incubating] Problems report is available at: file:///C:/Users/grego/Documents/Codex%20Projects/RadioDroid/radiodroid-desktop/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 29s
+13 actionable tasks: 5 executed, 8 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.1/userguide/configuration_cache_enabling.html

@@ -1,0 +1,21 @@
+=== RadioDroid Desktop Bundle Self-Test ===
+VLC native initialization diagnostics:
+  os.name=Windows 11 os.arch=amd64 java.version=17.0.20.1
+  java.home=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\runtime
+  user.dir=C:\Users\grego\Documents\Codex Projects\RadioDroid\radiodroid-desktop
+  compose.application.resources.dir=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\app\resources
+  process.command=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\RadioDroid.exe
+  bundled.found=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\vlc
+  bundled.home=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\vlc
+  bundled.plugins=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\vlc\plugins (entries=30)
+  bundled.files=[AUTHORS.txt, COPYING.txt, README.txt, THANKS.txt, libvlc.dll, libvlccore.dll, plugins]
+  jna.library.path=C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\vlc
+  status=OK backend=VLCJ / libVLC (bundled: C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\vlc)
+
+vlc.available=true backend='VLCJ / libVLC (bundled: C:\Users\grego\AppData\Local\Temp\radiodroid-desktop-deepdive-final\RadioDroid\vlc)' error=null
+lastfm.configured=false (keyPresent=false secretPresent=false)
+app.iconPresent=true
+startup.logFile=C:\Users\grego\AppData\Local\Temp\radiodroid-deepdive-final-selftest-profile\logs\radiodroid.log
+=== Bundle Self-Test PASSED ===
+
+selftest_exit=0

@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 AUDIO = ROOT / "stall-tone.mp3"
-EVENT_LOG = ROOT / "stall-server-events.log"
+EVENT_LOG = ROOT / "stall-server-events.txt"
 METAINT = 16_000
 # The generated file is 128 kbps, so real-time streaming is 16 kB/s.
 BYTES_PER_SECOND = 16_000
