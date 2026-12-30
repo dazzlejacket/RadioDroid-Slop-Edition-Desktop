@@ -116,6 +116,17 @@ class WfmuHtmlTest {
     }
 
     @Test
+    void resolveAudioPassesThroughAlreadyResolvedMp3UrlWithoutDownloadingIt() {
+        assertTrue(WfmuClient.isPlaylistUrl("http://www.wfmu.org/listen.m3u?archive=299347&show=171693"));
+        String directMp3 = "https://podcast.wfmu.org/kdb/mp3jump2010.mp3/0:8:12/0/GT/gt261222.mp3";
+        assertEquals(false, WfmuClient.isPlaylistUrl(directMp3));
+        WfmuClient client = new WfmuClient(new okhttp3.OkHttpClient());
+        WfmuClient.Outcome<String> outcome = client.resolveAudio(directMp3);
+        assertTrue(outcome.successful);
+        assertEquals(directMp3, outcome.value);
+    }
+
+    @Test
     void thePublicationDateComesWithAWordForTheZoneToo() {
         assertEquals(0L, WfmuHtml.pubDateMs(""));
         long est = WfmuHtml.pubDateMs("Wed, 16 Dec 2026 21:43:17 EST");

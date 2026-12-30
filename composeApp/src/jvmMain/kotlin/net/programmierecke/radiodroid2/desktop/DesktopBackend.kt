@@ -490,6 +490,10 @@ class DesktopBackend : UiActions {
     // ---------------------------------------------------------------- playback
 
     override fun selectStation(key: String) {
+        if (key.startsWith("archive:")) {
+            playArchiveEpisode(key.removePrefix("archive:"))
+            return
+        }
         val catalogEntry = catalog[key]
         if (catalogEntry == null) {
             // A station in the track history may no longer be part of the
@@ -4894,6 +4898,8 @@ class DesktopBackend : UiActions {
                 archivePlaying = null,
                 archiveTracks = emptyList(),
                 archiveCurrentTrackIndex = null,
+                archivePositionMs = 0L,
+                archiveDurationMs = 0L,
                 archiveSaved = archiveSavedUi()
             )
         }

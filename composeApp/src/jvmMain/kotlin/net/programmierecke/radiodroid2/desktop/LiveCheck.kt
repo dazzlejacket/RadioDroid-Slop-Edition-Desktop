@@ -930,11 +930,13 @@ private fun runArchivesCheck(backend: DesktopBackend, captured: MutableList<Stri
     val savedPosition = backend.state.value.archiveSaved
         .firstOrNull { it.savedId == episodes[0].savedId }?.lastPositionMs ?: 0L
     backend.playArchiveEpisode(episodes[0].savedId)
-    waitUntil(45_000) { backend.state.value.archivePlaying != null }
+    val resumedOpened = waitUntilReturn(45_000) {
+        backend.state.value.archivePlaying != null && backend.state.value.nowPlaying.isPlaying
+    }
     waitUntil(25_000) { backend.state.value.archivePositionMs > 0 }
     val resumedMs = backend.state.value.archivePositionMs
-    step("wfmu_resume", savedPosition > 0 && resumedMs >= savedPosition - 5_000,
-        "saved=$savedPosition resumed=$resumedMs")
+    step("wfmu_resume", resumedOpened && savedPosition > 0 && resumedMs >= savedPosition - 5_000,
+        "opened=$resumedOpened saved=$savedPosition resumed=$resumedMs error=${backend.state.value.archiveError}")
 
     // 7. An hour of KEXP with its playlist; the places of the songs must
     //    be places inside the file, never moments of the wall clock.

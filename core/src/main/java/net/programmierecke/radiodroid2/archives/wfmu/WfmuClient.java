@@ -97,10 +97,15 @@ public final class WfmuClient {
     /**
      * The address of the MP3 of one archive entry. The station hands out a
      * small playlist file that holds one address, and the address is what
-     * the player plays.
+     * the player plays. If the address is already a direct audio URL (for
+     * example, saved in Continue Listening from an earlier play), return it
+     * as-is instead of trying to download the whole MP3 as a text playlist.
      */
     @NotNull
     public Outcome<String> resolveAudio(@NotNull String listenM3uUrl) {
+        if (!isPlaylistUrl(listenM3uUrl)) {
+            return Outcome.ok(listenM3uUrl);
+        }
         return getText(listenM3uUrl, body -> {
             for (String line : body.split("\\n")) {
                 String trimmed = line.trim();
@@ -110,6 +115,15 @@ public final class WfmuClient {
             }
             return Outcome.<String>failure("This broadcast cannot be played.");
         });
+    }
+
+    /** True when the URL points to a small playlist file rather than a direct audio file. */
+    public static boolean isPlaylistUrl(@NotNull String url) {
+        String lower = url.toLowerCase(java.util.Locale.US);
+        int query = lower.indexOf('?');
+        String path = query >= 0 ? lower.substring(0, query) : lower;
+        return path.endsWith(".m3u") || path.endsWith(".m3u8") || path.endsWith(".pls")
+                || lower.contains("listen.m3u");
     }
 
     /** One GET of a page, with a reader of the body. */
