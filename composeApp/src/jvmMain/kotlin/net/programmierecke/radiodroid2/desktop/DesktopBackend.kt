@@ -2257,6 +2257,25 @@ class DesktopBackend : UiActions {
         }
     }
 
+    private var lastNetworkReport: StationCatalogManager.CatalogReport? = null
+
+    override fun selectNetwork(networkId: String?) {
+        val report = lastNetworkReport ?: return
+        val stations = if (networkId.isNullOrBlank()) {
+            report.allStations
+        } else {
+            report.collections.firstOrNull { it.id == networkId }?.stations ?: report.allStations
+        }
+        val desktopStations = stations.map { catalogToDesktopStation(it) }
+        desktopStations.forEach { catalog[it.key()] = it }
+        update {
+            it.copy(
+                selectedNetworkId = networkId,
+                stations = desktopStations.map { s -> stationToUi(s) }
+            )
+        }
+    }
+
     override fun browse(kind: BrowseKind) {
         if (kind == BrowseKind.LOCAL) {
             searchJob?.cancel()
@@ -2293,14 +2312,25 @@ class DesktopBackend : UiActions {
                 )
                 val report = withContext(Dispatchers.IO) { manager.loadAll(http, false) }
                 if (!scope.isActive) return@launch
-                val desktopStations = report.allStations.map { catalogToDesktopStation(it) }
+                lastNetworkReport = report
+                val collectionUis = report.collections.map {
+                    NetworkCollectionUi(it.id, it.name, it.size())
+                }
+                val selectedId = _state.value.selectedNetworkId
+                val activeList = if (selectedId.isNullOrBlank()) {
+                    report.allStations
+                } else {
+                    report.collections.firstOrNull { it.id == selectedId }?.stations ?: report.allStations
+                }
+                val desktopStations = activeList.map { catalogToDesktopStation(it) }
                 desktopStations.forEach { catalog[it.key()] = it }
                 update {
                     it.copy(
                         stationsLoading = false,
                         stationsError = if (desktopStations.isEmpty()) "No radio network catalogs could be loaded." else null,
                         stations = desktopStations.map { s -> stationToUi(s) },
-                        stationsMirror = "Radio Networks (${report.collections.size} collections)",
+                        networkCollections = collectionUis,
+                        stationsMirror = "Radio Networks (${report.collections.size} collections · ${report.allStations.size} stations)",
                         stationsFromCache = false
                     )
                 }
@@ -2377,22 +2407,25 @@ class DesktopBackend : UiActions {
             null
         }
         if (!scope.isActive) return
-        if (result == null) {
-            update { it.copy(stationsLoading = false, stationsError = "Radio Browser could not be reached.") }
-            return
-        }
-        if (result.error != null) {
-            update {
-                it.copy(
-                    stationsLoading = false,
-                    stationsError = result.error,
-                    stationsMirror = result.mirror,
-                    stationsFromCache = result.fromCache,
-                    stations = if (result.stations.isEmpty()) it.stations
-                    else result.stations.map { s -> stationToUi(s) }
-                )
+        val baseStations = if (result != null && result.error == null) result.stations else emptyList()
+        if (kind != BrowseKind.SEARCH) {
+            if (result == null) {
+                update { it.copy(stationsLoading = false, stationsError = "Radio Browser could not be reached.") }
+                return
             }
-            return
+            if (result.error != null) {
+                update {
+                    it.copy(
+                        stationsLoading = false,
+                        stationsError = result.error,
+                        stationsMirror = result.mirror,
+                        stationsFromCache = result.fromCache,
+                        stations = if (result.stations.isEmpty()) it.stations
+                        else result.stations.map { s -> stationToUi(s) }
+                    )
+                }
+                return
+            }
         }
         val combinedStations = if (kind == BrowseKind.SEARCH && query.isNotBlank()) {
             val manager = StationCatalogManager.getShared(
@@ -2406,7 +2439,7 @@ class DesktopBackend : UiActions {
                 emptyList()
             }
             val merged = LinkedHashMap<String, DesktopStation>()
-            for (s in result.stations) {
+            for (s in baseStations) {
                 merged[CatalogDeduplicator.canonicalStreamUrl(s.url).ifEmpty { s.key() }] = s
             }
             for (cat in extra) {
@@ -2417,16 +2450,16 @@ class DesktopBackend : UiActions {
             }
             merged.values.toList()
         } else {
-            result.stations
+            baseStations
         }
         combinedStations.forEach { catalog[it.key()] = it }
         update {
             it.copy(
                 stationsLoading = false,
-                stationsError = null,
+                stationsError = if (combinedStations.isEmpty() && result?.error != null) result.error else null,
                 stations = combinedStations.map { s -> stationToUi(s) },
-                stationsMirror = result.mirror,
-                stationsFromCache = result.fromCache
+                stationsMirror = result?.mirror ?: "Radio Networks",
+                stationsFromCache = result?.fromCache ?: false
             )
         }
     }
@@ -2994,6 +3027,12 @@ class DesktopBackend : UiActions {
                 refreshSeconds = config.refreshSeconds,
                 maxAgeSeconds = config.maxAgeSeconds,
                 scrobbleEnabled = config.scrobbleEnabled,
+                trackFormat = config.trackFormat.name,
+                trackSeparator = config.trackSeparator,
+                stripText = config.stripText,
+                sampleRawTitle = if (_state.value.nowPlaying.stationKey == key) {
+                    _state.value.nowPlaying.streamTitle
+                } else "",
                 configured = configs.containsKey(key),
                 note = if (configs.containsKey(key)) "" else "No custom song-information link is saved for this station yet."
             ))
@@ -3060,6 +3099,11 @@ class DesktopBackend : UiActions {
                 scrobbleEngine.reset()
             }
             reconfigureMetadataSource(station)
+            val liveRaw = _state.value.nowPlaying.streamTitle
+            if (liveRaw.isNotBlank()) {
+                lastFedRawTitle = ""
+                feedStreamTitle(station, liveRaw)
+            }
         }
     }
 

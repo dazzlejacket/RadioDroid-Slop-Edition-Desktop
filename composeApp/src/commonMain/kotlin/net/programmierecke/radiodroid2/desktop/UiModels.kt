@@ -23,6 +23,12 @@ enum class AppTab(val label: String) {
 }
 
 /** How the live Radio Browser catalogue is ordered or filtered. */
+data class NetworkCollectionUi(
+    val id: String,
+    val name: String,
+    val count: Int
+)
+
 enum class BrowseKind(val label: String) {
     FOR_YOU("For You"),
     NETWORKS("Networks"),
@@ -410,6 +416,8 @@ data class UiState(
     val stationsFromCache: Boolean = false,
     val discoverySummary: String = "",
     val discoveryHiddenCount: Int = 0,
+    val networkCollections: List<NetworkCollectionUi> = emptyList(),
+    val selectedNetworkId: String? = null,
     val favorites: List<StationUi> = emptyList(),
     val favoriteKeys: Set<String> = emptySet(),
     val canUndoFavorite: Boolean = false,
@@ -513,6 +521,7 @@ data class FolderProposal(val name: String, val stationKeys: List<String>)
 interface UiActions {
     fun selectTab(tab: AppTab)
     fun browse(kind: BrowseKind)
+    fun selectNetwork(networkId: String?)
     fun search(query: String)
     fun selectStation(key: String)
     fun toggleFavorite(key: String)

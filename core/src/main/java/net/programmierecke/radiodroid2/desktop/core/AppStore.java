@@ -11,6 +11,7 @@ import java.util.Map;
 
 import net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording;
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig;
+import net.programmierecke.radiodroid2.station.live.metadata.custom.TrackFormatRule;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -258,7 +259,10 @@ public final class AppStore {
                         o.optString("timestamp", ""),
                         o.optInt("refreshSeconds", StationMetadataConfig.DEFAULT_REFRESH_SECONDS),
                         o.optInt("maxAgeSeconds", StationMetadataConfig.DEFAULT_MAX_AGE_SECONDS),
-                        o.optBoolean("scrobbleEnabled", true)));
+                        o.optBoolean("scrobbleEnabled", true),
+                        parseTrackFormat(o.optString("trackFormat", "AUTO")),
+                        o.optString("trackSeparator", ""),
+                        o.optString("stripText", "")));
             } catch (IllegalArgumentException invalid) {
                 // Ignore an invalid old entry rather than losing every config.
             }
@@ -281,9 +285,21 @@ public final class AppStore {
                     .put("timestamp", c.timestamp)
                     .put("refreshSeconds", c.refreshSeconds)
                     .put("maxAgeSeconds", c.maxAgeSeconds)
-                    .put("scrobbleEnabled", c.scrobbleEnabled));
+                    .put("scrobbleEnabled", c.scrobbleEnabled)
+                    .put("trackFormat", c.trackFormat.name())
+                    .put("trackSeparator", c.trackSeparator)
+                    .put("stripText", c.stripText));
         }
         writeObject(new File(dataDir, "custom_metadata.json"), root);
+    }
+
+    private static TrackFormatRule.Format parseTrackFormat(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return TrackFormatRule.Format.AUTO;
+        try {
+            return TrackFormatRule.Format.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return TrackFormatRule.Format.AUTO;
+        }
     }
 
     public synchronized List<HistoryEntry> loadHistory() {

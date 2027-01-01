@@ -469,6 +469,26 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
                 }
             }
         }
+        if (state.browseKind == BrowseKind.NETWORKS && state.networkCollections.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            ) {
+                FilterChip(
+                    selected = state.selectedNetworkId == null,
+                    onClick = { actions.selectNetwork(null) },
+                    label = { Text("All Networks") }
+                )
+                state.networkCollections.forEach { col ->
+                    FilterChip(
+                        selected = state.selectedNetworkId == col.id,
+                        onClick = { actions.selectNetwork(col.id) },
+                        label = { Text("${col.name} (${col.count})") }
+                    )
+                }
+            }
+        }
         if (state.browseKind == BrowseKind.FOR_YOU && state.discoverySummary.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Row(
@@ -2104,6 +2124,15 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                         )
                     }
                 }
+                if (trackFormat != "AUTO" || trackSeparator.isNotEmpty() || stripText.isNotBlank()) {
+                    val sample = metadata.sampleRawTitle.ifBlank { "Rock Me-Sister Rosetta Tharpe" }
+                    val previewLines = previewTrackFormat(trackFormat, trackSeparator, stripText, sample)
+                    Text(
+                        previewLines,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
                 TextButton(onClick = { showMoreFormat = !showMoreFormat }) {
                     Text(if (showMoreFormat) "▾ Separator & text to remove" else "▸ Separator & text to remove")
                 }
@@ -2245,6 +2274,46 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
 }
 
 internal fun pad2(value: Int): String = if (value < 10) "0$value" else value.toString()
+
+internal fun previewTrackFormat(format: String, sep: String, strip: String, sample: String): String {
+    var work = sample.trim()
+    if (strip.isNotBlank()) {
+        for (raw in strip.split(",")) {
+            val phrase = raw.trim()
+            if (phrase.isEmpty()) continue
+            var idx = work.lowercase().indexOf(phrase.lowercase())
+            while (idx >= 0) {
+                work = (work.substring(0, idx) + work.substring(idx + phrase.length)).trim()
+                idx = work.lowercase().indexOf(phrase.lowercase())
+            }
+        }
+    }
+    if (format == "TITLE_ONLY") {
+        return "Preview: Track: $work  |  Artist: -"
+    }
+    val splitSep = when {
+        sep.isNotEmpty() -> sep
+        format == "TRACK_BY_ARTIST" -> " by "
+        else -> listOf(" - ", " – ", " — ", " | ", " / ", ": ", "-").firstOrNull {
+            val i = work.indexOf(it)
+            i > 0 && i + it.length < work.length
+        } ?: ""
+    }
+    if (splitSep.isEmpty()) {
+        return "Preview: Track: $work  |  Artist: -"
+    }
+    val idx = if (format == "TRACK_BY_ARTIST") work.lowercase().indexOf(splitSep.lowercase()) else work.indexOf(splitSep)
+    if (idx <= 0 || idx + splitSep.length >= work.length) {
+        return "Preview: Track: $work  |  Artist: -"
+    }
+    val left = work.substring(0, idx).trim().trim('"', '\u201c', '\u201d')
+    val right = work.substring(idx + splitSep.length).trim().trim('"', '\u201c', '\u201d')
+    return if (format == "TRACK_THEN_ARTIST" || format == "TRACK_BY_ARTIST") {
+        "Preview: Track: $left  |  Artist: $right"
+    } else {
+        "Preview: Track: $right  |  Artist: $left"
+    }
+}
 
 internal fun formatDuration(seconds: Int): String {
     val s = if (seconds < 0) 0 else seconds

@@ -12,6 +12,7 @@ import net.programmierecke.radiodroid2.station.live.metadata.discovery.Discovery
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryTrack;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlaySynchronizer;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlayTimeline;
+import net.programmierecke.radiodroid2.station.live.metadata.discovery.KoopNowPlayingClient;
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.StationFacts;
 
 import okhttp3.HttpUrl;
@@ -33,11 +34,12 @@ import okhttp3.ResponseBody;
  * player has no audio-timing proof.</p>
  */
 public final class ScrobbleRadioService {
-    private static final long MAX_BYTES = 262_144L;
+    private static final long MAX_BYTES = 524_288L;
     private static final String CATALOGUE_RESOURCE = "/metadata_sources.json";
 
     private final DiscoveryRegistry registry;
     private final OkHttpClient baseClient;
+    private final KoopNowPlayingClient koopClient = new KoopNowPlayingClient();
 
     public ScrobbleRadioService(OkHttpClient baseClient) {
         this(baseClient, loadBundledRegistry());
@@ -92,6 +94,10 @@ public final class ScrobbleRadioService {
     public DiscoveryTrack fetch(DiscoveryRegistry.Entry entry, DesktopStation station, long now) {
         if (entry == null || station == null) return null;
         if ("kexp".equals(entry.kind) || "wfmu".equals(entry.kind)) return null;
+        if ("koop-dubbletrack".equals(entry.kind)) {
+            KoopNowPlayingClient.LiveState live = koopClient.fetchLive(baseClient, now);
+            return live == null ? null : live.track;
+        }
         HttpUrl endpoint = entry.endpoint;
         HttpUrl stream = HttpUrl.parse(station.getPlaybackUrl());
         if (stream == null) return null;
