@@ -72,8 +72,20 @@ object StartupLog {
                     append(sw.toString())
                 }
                 crashFile.writeText(content, StandardCharsets.UTF_8)
+                pruneOldCrashReports(dir, 10)
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    private fun pruneOldCrashReports(dir: File, keepCount: Int) {
+        val crashes = dir.listFiles { f ->
+            f.isFile && f.name.startsWith("crash-") && f.name.endsWith(".log")
+        } ?: return
+        if (crashes.size <= keepCount) return
+        crashes.sortByDescending { it.lastModified() }
+        for (i in keepCount until crashes.size) {
+            crashes[i].delete()
         }
     }
 

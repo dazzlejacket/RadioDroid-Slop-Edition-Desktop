@@ -65,4 +65,31 @@ class DesktopParityVerificationTest {
         assertFalse(ntsShow.hasSong());
         assertEquals("LEGOWELT (R)", ntsShow.getShowName());
     }
+
+    @Test
+    void artworkServiceEnforcesLruDiskCapAndCleansOrphanedPartFiles(@TempDir File cacheDir) throws Exception {
+        File oldest = new File(cacheDir, "aaa.img");
+        File middle = new File(cacheDir, "bbb.img");
+        File newest = new File(cacheDir, "ccc.img");
+        File orphanPart = new File(cacheDir, "stale.img.part");
+        byte[] chunk = new byte[1024];
+        java.nio.file.Files.write(oldest.toPath(), chunk);
+        java.nio.file.Files.write(middle.toPath(), chunk);
+        java.nio.file.Files.write(newest.toPath(), chunk);
+        java.nio.file.Files.write(orphanPart.toPath(), chunk);
+
+        long now = System.currentTimeMillis();
+        oldest.setLastModified(now - 300_000L);
+        middle.setLastModified(now - 200_000L);
+        newest.setLastModified(now - 100_000L);
+        orphanPart.setLastModified(now - 120_000L);
+
+        // Cap at 2048 bytes -> should remove stale .part and evict oldest .img, keeping middle & newest.
+        ArtworkService service = new ArtworkService(new okhttp3.OkHttpClient(), cacheDir, 2048L);
+        assertFalse(orphanPart.exists());
+        assertFalse(oldest.exists());
+        assertTrue(middle.exists());
+        assertTrue(newest.exists());
+        assertTrue(service.getCacheSizeBytes() <= 2048L);
+    }
 }

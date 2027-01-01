@@ -67,7 +67,7 @@ compose.desktop {
             // verified host and Linux uses the same JVM/VLCJ code path.
             targetFormats(*desktopTargetFormats)
             packageName = "RadioDroid"
-            packageVersion = "1.0.12"
+            packageVersion = "1.0.13"
             description = "RadioDroid Desktop - live internet radio"
             vendor = "RadioDroid contributors (GPL-3.0)"
             modules("java.desktop", "java.logging", "java.xml", "java.naming", "jdk.unsupported")
@@ -115,7 +115,7 @@ tasks.register("addBundledVlcToImage", Copy) {
 
 tasks.register("packagePortableZip", Zip) {
     dependsOn("addBundledVlcToImage")
-    archiveFileName = "RadioDroid-1.0.12-windows-x64-portable.zip"
+    archiveFileName = "RadioDroid-1.0.13-windows-x64-portable.zip"
     destinationDirectory = layout.buildDirectory.dir("compose/binaries/main")
     from(appImageRoot) {
         include("RadioDroid/**")
@@ -142,7 +142,7 @@ tasks.register("packageWindowsInstaller") {
     inputs.file(windowsInstallerScript)
     inputs.file(project.file("icons/radiodroid.ico"))
     inputs.file(project.rootProject.file("LICENCE"))
-    outputs.file(windowsInstallerDir.map { it.file("RadioDroid-1.0.12-windows-x64-setup.exe") })
+    outputs.file(windowsInstallerDir.map { it.file("RadioDroid-1.0.13-windows-x64-setup.exe") })
     doLast {
         def candidates = []
         def configured = innoSetupCompiler.get().trim()
@@ -164,12 +164,12 @@ tasks.register("packageWindowsInstaller") {
         outDir.mkdirs()
         def cmd = [
                 iscc.absolutePath,
-                "/DAppVersion=1.0.12",
+                "/DAppVersion=1.0.13",
                 "/DAppImageDir=${appImageDir.get().asFile.absolutePath}",
                 "/DIconFile=${project.file("icons/radiodroid.ico").absolutePath}",
                 "/DLicenseFile=${project.rootProject.file("LICENCE").absolutePath}",
                 "/DOutputDir=${outDir.absolutePath}",
-                "/DOutputBaseFilename=RadioDroid-1.0.12-windows-x64-setup",
+                "/DOutputBaseFilename=RadioDroid-1.0.13-windows-x64-setup",
                 windowsInstallerScript.absolutePath
         ].collect { it.toString() }
         def proc = new ProcessBuilder(cmd).redirectErrorStream(true).start()
@@ -181,7 +181,7 @@ tasks.register("packageWindowsInstaller") {
         if (code != 0) {
             throw new GradleException("ISCC.exe failed with exit code ${code}")
         }
-        logger.lifecycle("Built Windows installer: ${new File(outDir, "RadioDroid-1.0.12-windows-x64-setup.exe").absolutePath}")
+        logger.lifecycle("Built Windows installer: ${new File(outDir, "RadioDroid-1.0.13-windows-x64-setup.exe").absolutePath}")
     }
 }
 

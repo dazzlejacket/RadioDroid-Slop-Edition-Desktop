@@ -49,6 +49,13 @@ public final class AppStore {
         return artworkCacheDir;
     }
 
+    public File getCatalogCacheDir() {
+        File dir = new File(dataDir, "catalog_cache");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return dir;
+    }
+
     public File getRecordingsDir() {
         File dir = new File(dataDir, "recordings");
         //noinspection ResultOfMethodCallIgnored

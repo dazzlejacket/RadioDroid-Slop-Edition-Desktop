@@ -48,9 +48,15 @@ internal class BoundedArtworkCache(private val capacity: Int = 160) {
     }
 
     fun sizeForTest(): Int = synchronized(entries) { entries.size }
+
+    fun clear() = synchronized(entries) { entries.clear() }
 }
 
 private val artworkCache = BoundedArtworkCache()
+
+internal fun clearArtworkMemoryCache() {
+    artworkCache.clear()
+}
 
 /** Reads and decodes one artwork file, using the bounded memory cache. */
 internal fun loadArtworkBitmap(path: String): ImageBitmap? {

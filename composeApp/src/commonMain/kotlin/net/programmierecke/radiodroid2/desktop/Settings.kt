@@ -231,7 +231,7 @@ internal fun SettingsScreen(state: UiState, actions: UiActions) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Artwork cache", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Cached artwork: ${formatBytes(state.artworkCacheBytes)}",
+                            "Cached artwork: ${formatBytes(state.artworkCacheBytes)} (auto-capped at 200 MB)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

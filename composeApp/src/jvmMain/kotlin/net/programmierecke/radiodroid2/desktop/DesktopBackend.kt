@@ -1741,6 +1741,7 @@ class DesktopBackend : UiActions {
         scope.launch {
             val freed = withContext(Dispatchers.IO) {
                 searcher.clearCache()
+                clearArtworkMemoryCache()
                 artwork.clearCache()
             }
             val remaining = withContext(Dispatchers.IO) { artwork.cacheSizeBytes }
@@ -2307,9 +2308,7 @@ class DesktopBackend : UiActions {
             searchJob = null
             browseJob?.cancel()
             browseJob = scope.launch {
-                val manager = StationCatalogManager.getShared(
-                    File(System.getProperty("java.io.tmpdir"), "radiodroid-desktop-catalogs")
-                )
+                val manager = StationCatalogManager.getShared(store.catalogCacheDir)
                 val report = withContext(Dispatchers.IO) { manager.loadAll(http, false) }
                 if (!scope.isActive) return@launch
                 lastNetworkReport = report
@@ -2428,9 +2427,7 @@ class DesktopBackend : UiActions {
             }
         }
         val combinedStations = if (kind == BrowseKind.SEARCH && query.isNotBlank()) {
-            val manager = StationCatalogManager.getShared(
-                File(System.getProperty("java.io.tmpdir"), "radiodroid-desktop-catalogs")
-            )
+            val manager = StationCatalogManager.getShared(store.catalogCacheDir)
             val extra = try {
                 withContext(Dispatchers.IO) {
                     manager.search(http, CatalogSearchQuery.freeText(query, 2000), true)
