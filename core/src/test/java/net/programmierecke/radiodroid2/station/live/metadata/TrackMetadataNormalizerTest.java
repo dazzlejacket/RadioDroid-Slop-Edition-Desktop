@@ -144,10 +144,10 @@ class TrackMetadataNormalizerTest {
     }
 
     @Test
-    void anotherTrailingArtistDoesNotActivateTheTenClubReading() {
+    void anotherTrailingArtistDoesNotActivateTheTenClubReadingOnGenericStation() {
         NormalizedTrackMetadata track = TrackMetadataNormalizer.normalize(
                 new NormalizedTrackMetadata.Builder()
-                        .stationName("Ten Club Radio")
+                        .stationName("Classic Rock Radio")
                         .rawTitle("Black - Ten - Temple of the Dog")
                         .source(MetadataSource.STREAM));
 

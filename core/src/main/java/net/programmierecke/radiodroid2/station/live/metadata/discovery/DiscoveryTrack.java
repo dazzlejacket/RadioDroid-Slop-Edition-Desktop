@@ -21,8 +21,10 @@ public final class DiscoveryTrack {
     public static final long MAX_AGE_MS = 6 * 60 * 1000L;
 
     public final String artist, title, album, artworkUrl;
+    public final String showName, hostName;
     public final long stamp;
     public final boolean requiresAudioIdentity;
+    public final boolean authoritativeNowPlaying;
     private final long currentIntervalDeadline;
 
     public DiscoveryTrack(String artist, String title, long stamp) {
@@ -35,21 +37,19 @@ public final class DiscoveryTrack {
 
     public DiscoveryTrack(String artist, String title, long stamp, boolean requiresAudioIdentity,
                           long currentIntervalDeadline) {
-        this.artist = artist == null ? "" : artist.trim();
-        this.title = title == null ? "" : title.trim();
-        this.album = "";
-        this.artworkUrl = "";
-        this.stamp = stamp;
-        this.requiresAudioIdentity = requiresAudioIdentity;
-        this.currentIntervalDeadline = currentIntervalDeadline;
+        this(artist, title, stamp, requiresAudioIdentity, currentIntervalDeadline, "", "", "", "", false);
     }
 
     private DiscoveryTrack(String artist, String title, long stamp, boolean requiresAudioIdentity,
-                           long currentIntervalDeadline, String album, String artworkUrl) {
+                           long currentIntervalDeadline, String album, String artworkUrl,
+                           String showName, String hostName, boolean authoritativeNowPlaying) {
         this.artist = artist == null ? "" : artist.trim();
         this.title = title == null ? "" : title.trim();
         this.album = album == null ? "" : album.trim();
         this.artworkUrl = artworkUrl == null ? "" : artworkUrl;
+        this.showName = showName == null ? "" : showName.trim();
+        this.hostName = hostName == null ? "" : hostName.trim();
+        this.authoritativeNowPlaying = authoritativeNowPlaying;
         this.stamp = stamp;
         this.requiresAudioIdentity = requiresAudioIdentity;
         this.currentIntervalDeadline = currentIntervalDeadline;
@@ -57,7 +57,17 @@ public final class DiscoveryTrack {
 
     public DiscoveryTrack withAlbum(String album, String artworkUrl) {
         return new DiscoveryTrack(artist, title, stamp, requiresAudioIdentity, currentIntervalDeadline,
-                album, artworkUrl);
+                album, artworkUrl, showName, hostName, authoritativeNowPlaying);
+    }
+
+    public DiscoveryTrack withShowInfo(String showName, String hostName) {
+        return new DiscoveryTrack(artist, title, stamp, requiresAudioIdentity, currentIntervalDeadline,
+                album, artworkUrl, showName, hostName, authoritativeNowPlaying);
+    }
+
+    public DiscoveryTrack withAuthoritativeNowPlaying() {
+        return new DiscoveryTrack(artist, title, stamp, requiresAudioIdentity, currentIntervalDeadline,
+                album, artworkUrl, showName, hostName, true);
     }
 
     public TrackFreshness freshnessAt(long now) {

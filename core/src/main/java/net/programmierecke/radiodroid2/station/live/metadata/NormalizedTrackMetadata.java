@@ -1,9 +1,3 @@
-/*
- * Ported from RadioDroid (radiodroid-modern) station/live/metadata/NormalizedTrackMetadata.java.
- * Upstream project: https://github.com/morckx/RadioDroid (GPL-3.0).
- * Desktop adaptation: Android annotation imports, storage and network glue are
- * provided by the desktop core; the pure logic is kept verbatim where possible.
- */
 package net.programmierecke.radiodroid2.station.live.metadata;
 
 import org.jetbrains.annotations.NotNull;
@@ -32,6 +26,8 @@ public final class NormalizedTrackMetadata {
     private final String songTitle;
     private final String songArtist;
     private final String album;
+    private final String showName;
+    private final String hostName;
     private final MetadataSource source;
     private final long timestamp;
     private final String ruleId;
@@ -56,6 +52,8 @@ public final class NormalizedTrackMetadata {
         this.album = orEmpty(builder.resolvedAlbum.isEmpty()
                 ? builder.album
                 : builder.resolvedAlbum);
+        this.showName = orEmpty(builder.showName);
+        this.hostName = orEmpty(builder.hostName);
         this.source = builder.source == null ? MetadataSource.NONE : builder.source;
         this.timestamp = builder.timestamp;
         this.ruleId = orEmpty(builder.ruleId);
@@ -78,6 +76,8 @@ public final class NormalizedTrackMetadata {
         this.songTitle = original.songTitle;
         this.songArtist = original.songArtist;
         this.album = original.album;
+        this.showName = original.showName;
+        this.hostName = original.hostName;
         this.source = original.source;
         this.timestamp = original.timestamp;
         this.ruleId = original.ruleId;
@@ -150,6 +150,22 @@ public final class NormalizedTrackMetadata {
     @NotNull
     public String getAlbum() {
         return album;
+    }
+
+    /**
+     * The radio show / program name, kept strictly separate from song title.
+     */
+    @NotNull
+    public String getShowName() {
+        return showName;
+    }
+
+    /**
+     * The DJ / host name, kept strictly separate from song artist.
+     */
+    @NotNull
+    public String getHostName() {
+        return hostName;
     }
 
     /**
@@ -358,6 +374,8 @@ public final class NormalizedTrackMetadata {
         private String songTitle = "";
         private String songArtist = "";
         private String album = "";
+        private String showName = "";
+        private String hostName = "";
         private MetadataSource source = MetadataSource.NONE;
         private long timestamp;
         private String ruleId = "";
@@ -491,6 +509,16 @@ public final class NormalizedTrackMetadata {
             return this;
         }
 
+        public Builder showName(@Nullable String value) {
+            this.showName = orEmpty(value);
+            return this;
+        }
+
+        public Builder hostName(@Nullable String value) {
+            this.hostName = orEmpty(value);
+            return this;
+        }
+
         public Builder source(@Nullable MetadataSource value) {
             this.source = value == null ? MetadataSource.NONE : value;
             return this;
@@ -543,6 +571,14 @@ public final class NormalizedTrackMetadata {
 
         String getAlbum() {
             return album;
+        }
+
+        String getShowName() {
+            return showName;
+        }
+
+        String getHostName() {
+            return hostName;
         }
 
         MetadataSource getSource() {

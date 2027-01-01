@@ -78,9 +78,14 @@ import net.programmierecke.radiodroid2.recording.schedule.ScheduleText
 import net.programmierecke.radiodroid2.recording.schedule.ScheduledRecording
 import net.programmierecke.radiodroid2.station.live.metadata.MetadataSource
 import net.programmierecke.radiodroid2.station.live.metadata.TrackFreshness
+import net.programmierecke.radiodroid2.discovery.catalog.CatalogDeduplicator
+import net.programmierecke.radiodroid2.discovery.catalog.CatalogSearchQuery
+import net.programmierecke.radiodroid2.discovery.catalog.CatalogStation
+import net.programmierecke.radiodroid2.discovery.catalog.StationCatalogManager
 import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataNormalizer
 import net.programmierecke.radiodroid2.station.live.metadata.TrackMetadataSearcher
 import net.programmierecke.radiodroid2.station.live.metadata.custom.StationMetadataConfig
+import net.programmierecke.radiodroid2.station.live.metadata.custom.TrackFormatRule
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.DiscoveryRegistry
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlaySynchronizer
 import net.programmierecke.radiodroid2.station.live.metadata.discovery.KexpPlayTimeline
@@ -783,13 +788,23 @@ class DesktopBackend : UiActions {
     }
 
     private fun feedStreamTitle(station: DesktopStation, rawTitle: String) {
-        val mode = configs[station.key()]?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
+        val cfg = configs[station.key()]
+        val mode = cfg?.mode ?: StationMetadataConfig.Mode.AUTOMATIC
         if (mode != StationMetadataConfig.Mode.AUTOMATIC) return
         if (System.currentTimeMillis() < discoveryActiveUntil) return
         if (isGenericStreamTitle(rawTitle, station)) return
         val now = System.currentTimeMillis()
+        var titleArg = rawTitle
+        var artistArg = ""
+        if (cfg != null && cfg.hasSimpleTrackRule()) {
+            val parsed = TrackFormatRule.apply(cfg.trackFormat, cfg.trackSeparator, cfg.stripText, rawTitle, "")
+            if (parsed != null) {
+                titleArg = parsed.title
+                artistArg = parsed.artist
+            }
+        }
         val result = pipeline.process(
-            station.key(), station.name, rawTitle, "", "",
+            station.key(), station.name, titleArg, artistArg, "",
             MetadataSource.STREAM, now, 0L, TrackFreshness.VERIFIED
         )
         acceptMetadata(station, result, null)
@@ -2261,6 +2276,37 @@ class DesktopBackend : UiActions {
             }
             return
         }
+        if (kind == BrowseKind.NETWORKS) {
+            update {
+                it.copy(
+                    browseKind = kind,
+                    stationsLoading = true,
+                    stationsError = null
+                )
+            }
+            searchJob?.cancel()
+            searchJob = null
+            browseJob?.cancel()
+            browseJob = scope.launch {
+                val manager = StationCatalogManager.getShared(
+                    File(System.getProperty("java.io.tmpdir"), "radiodroid-desktop-catalogs")
+                )
+                val report = withContext(Dispatchers.IO) { manager.loadAll(http, false) }
+                if (!scope.isActive) return@launch
+                val desktopStations = report.allStations.map { catalogToDesktopStation(it) }
+                desktopStations.forEach { catalog[it.key()] = it }
+                update {
+                    it.copy(
+                        stationsLoading = false,
+                        stationsError = if (desktopStations.isEmpty()) "No radio network catalogs could be loaded." else null,
+                        stations = desktopStations.map { s -> stationToUi(s) },
+                        stationsMirror = "Radio Networks (${report.collections.size} collections)",
+                        stationsFromCache = false
+                    )
+                }
+            }
+            return
+        }
         if (kind == BrowseKind.FOR_YOU) {
             update {
                 it.copy(
@@ -2348,20 +2394,64 @@ class DesktopBackend : UiActions {
             }
             return
         }
-        result.stations.forEach { catalog[it.key()] = it }
+        val combinedStations = if (kind == BrowseKind.SEARCH && query.isNotBlank()) {
+            val manager = StationCatalogManager.getShared(
+                File(System.getProperty("java.io.tmpdir"), "radiodroid-desktop-catalogs")
+            )
+            val extra = try {
+                withContext(Dispatchers.IO) {
+                    manager.search(http, CatalogSearchQuery.freeText(query, 2000), true)
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            val merged = LinkedHashMap<String, DesktopStation>()
+            for (s in result.stations) {
+                merged[CatalogDeduplicator.canonicalStreamUrl(s.url).ifEmpty { s.key() }] = s
+            }
+            for (cat in extra) {
+                val key = CatalogDeduplicator.canonicalStreamUrl(cat.streamUrl)
+                if (key.isNotEmpty() && !merged.containsKey(key)) {
+                    merged[key] = catalogToDesktopStation(cat)
+                }
+            }
+            merged.values.toList()
+        } else {
+            result.stations
+        }
+        combinedStations.forEach { catalog[it.key()] = it }
         update {
             it.copy(
                 stationsLoading = false,
                 stationsError = null,
-                stations = result.stations.map { s -> stationToUi(s) },
+                stations = combinedStations.map { s -> stationToUi(s) },
                 stationsMirror = result.mirror,
                 stationsFromCache = result.fromCache
             )
         }
     }
 
+    private fun catalogToDesktopStation(cat: CatalogStation): DesktopStation {
+        val obj = org.json.JSONObject()
+            .put("stationuuid", cat.id)
+            .put("name", cat.name)
+            .put("url", cat.streamUrl)
+            .put("url_resolved", cat.streamUrl)
+            .put("homepage", cat.homePageUrl)
+            .put("favicon", cat.iconUrl)
+            .put("tags", cat.tags)
+            .put("country", cat.country)
+            .put("countrycode", cat.countryCode)
+            .put("language", cat.language)
+            .put("codec", cat.codec)
+            .put("bitrate", cat.bitrate)
+            .put("lastcheckok", 1)
+            .put("hls", if (cat.hls) 1 else 0)
+        return DesktopStation.fromJson(obj)
+    }
+
     private fun BrowseKind.toWire(): RadioBrowserClient.BrowseMode = when (this) {
-        BrowseKind.FOR_YOU, BrowseKind.LOCAL, BrowseKind.TOP_CLICK -> RadioBrowserClient.BrowseMode.TOP_CLICK
+        BrowseKind.FOR_YOU, BrowseKind.NETWORKS, BrowseKind.LOCAL, BrowseKind.TOP_CLICK -> RadioBrowserClient.BrowseMode.TOP_CLICK
         BrowseKind.TOP_VOTE -> RadioBrowserClient.BrowseMode.TOP_VOTE
         BrowseKind.CHANGED_LATELY -> RadioBrowserClient.BrowseMode.CHANGED_LATELY
         BrowseKind.TRENDING -> RadioBrowserClient.BrowseMode.TRENDING
@@ -2940,11 +3030,17 @@ class DesktopBackend : UiActions {
             update { it.copy(customMetadata = metadata.copy(note = "A custom song-information link is required.")) }
             return
         }
+        val trackFmt = try {
+            TrackFormatRule.Format.valueOf(metadata.trackFormat.trim().uppercase())
+        } catch (_: Throwable) {
+            TrackFormatRule.Format.AUTO
+        }
         val config = try {
             StationMetadataConfig(
                 mode, format, metadata.url, metadata.artist, metadata.title,
                 metadata.album, metadata.artwork, metadata.timestamp,
-                metadata.refreshSeconds, metadata.maxAgeSeconds, metadata.scrobbleEnabled
+                metadata.refreshSeconds, metadata.maxAgeSeconds, metadata.scrobbleEnabled,
+                trackFmt, metadata.trackSeparator, metadata.stripText
             )
         } catch (failure: IllegalArgumentException) {
             update { it.copy(customMetadata = metadata.copy(note = "The song information settings are not valid.")) }

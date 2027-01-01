@@ -29,6 +29,15 @@ public final class StationMetadataConfig {
     public final int refreshSeconds, maxAgeSeconds;
     /** Whether this station may send now-playing/scrobble/listen submissions. */
     public final boolean scrobbleEnabled;
+    public final TrackFormatRule.Format trackFormat;
+    public final String trackSeparator;
+    public final String stripText;
+
+    public boolean hasSimpleTrackRule() {
+        return trackFormat != TrackFormatRule.Format.AUTO
+                || !trackSeparator.isEmpty()
+                || !stripText.isEmpty();
+    }
 
     /**
      * True only for the mode that reads the stream's own ICY/ID3 tags (and
@@ -99,6 +108,16 @@ public final class StationMetadataConfig {
     public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title,
                                  String album, String artwork, String timestamp,
                                  int refreshSeconds, int maxAgeSeconds, boolean scrobbleEnabled) {
+        this(mode, format, url, artist, title, album, artwork, timestamp,
+                refreshSeconds, maxAgeSeconds, scrobbleEnabled,
+                TrackFormatRule.Format.AUTO, "", "");
+    }
+
+    public StationMetadataConfig(Mode mode, Format format, String url, String artist, String title,
+                                 String album, String artwork, String timestamp,
+                                 int refreshSeconds, int maxAgeSeconds, boolean scrobbleEnabled,
+                                 TrackFormatRule.Format trackFormat, String trackSeparator,
+                                 String stripText) {
         this.mode = mode == null ? Mode.AUTOMATIC : mode;
         this.format = format == null ? Format.JSON : format;
         this.url = url == null ? "" : url.trim();
@@ -114,5 +133,8 @@ public final class StationMetadataConfig {
         int age = maxAgeSeconds > 0 ? maxAgeSeconds : fallbackAge;
         this.maxAgeSeconds = Math.max(this.refreshSeconds, Math.min(360, age));
         this.scrobbleEnabled = scrobbleEnabled;
+        this.trackFormat = trackFormat == null ? TrackFormatRule.Format.AUTO : trackFormat;
+        this.trackSeparator = trackSeparator == null ? "" : trackSeparator;
+        this.stripText = stripText == null ? "" : stripText.trim();
     }
 }

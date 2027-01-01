@@ -1,15 +1,10 @@
-/*
- * Ported from RadioDroid (radiodroid-modern) station/live/metadata/discovery/SpinitronParser.java.
- * Upstream project: https://github.com/morckx/RadioDroid (GPL-3.0).
- * Desktop adaptation: Android annotation imports replaced with JetBrains annotations;
- * no Android framework dependency. Parsing rules are unchanged.
- */
 package net.programmierecke.radiodroid2.station.live.metadata.discovery;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import net.programmierecke.radiodroid2.station.live.metadata.ScrobbleTextCleaner;
+import net.programmierecke.radiodroid2.station.live.metadata.ShowTitleGuard;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -49,6 +44,12 @@ final class SpinitronParser {
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern SPIN_ART_IMG = Pattern.compile(
             "<td\\b[^>]*class=\"[^\"]*\\bspin-art\\b[^\"]*\"[^>]*>.*?<img\\b[^>]*src=\"(https://[^\"]+)\"",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern SHOW_TITLE = Pattern.compile(
+            "<h3\\b[^>]*class=\"[^\"]*\\bshow-title\\b[^\"]*\"[^>]*>(.*?)</h3>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern DJ_NAME = Pattern.compile(
+            "<a\\b[^>]*class=\"[^\"]*\\bdj-name\\b[^\"]*\"[^>]*>(.*?)</a>",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern TIME_12H = Pattern.compile(
             "^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*([AP]M)$", Pattern.CASE_INSENSITIVE);
@@ -100,10 +101,20 @@ final class SpinitronParser {
             album = extractText(SPAN_RELEASE, row);
         }
 
+        String rawShow = clean(extractText(SHOW_TITLE, html));
+        String djName = clean(extractText(DJ_NAME, html));
+        ShowTitleGuard.ShowInfo showInfo = ShowTitleGuard.splitProgramTitle(rawShow);
+        String showName = showInfo.showName;
+        String hostName = !djName.isEmpty() ? djName : showInfo.hostName;
+
         artist = clean(ScrobbleTextCleaner.cleanArtist(artist));
         title = clean(ScrobbleTextCleaner.cleanTitle(title));
         album = clean(ScrobbleTextCleaner.cleanAlbum(album));
         if (artist.isEmpty() || title.isEmpty()) {
+            return null;
+        }
+        if (ShowTitleGuard.isSameAsShowTitle(title, rawShow)
+                || ShowTitleGuard.isSameAsShowTitle(title, showName)) {
             return null;
         }
         if (ScrobbleTextCleaner.isNonMusicRecord(title, artist, album)) {
@@ -144,7 +155,7 @@ final class SpinitronParser {
         DiscoveryTrack track = deadline > 0
                 ? new DiscoveryTrack(artist, title, stamp, false, deadline)
                 : new DiscoveryTrack(artist, title, stamp);
-        return track.withAlbum(album, artwork);
+        return track.withAlbum(album, artwork).withShowInfo(showName, hostName);
     }
 
     @Nullable

@@ -25,6 +25,7 @@ enum class AppTab(val label: String) {
 /** How the live Radio Browser catalogue is ordered or filtered. */
 enum class BrowseKind(val label: String) {
     FOR_YOU("For You"),
+    NETWORKS("Networks"),
     TOP_CLICK("Top Click"),
     TOP_VOTE("Top Vote"),
     CHANGED_LATELY("Changed Lately"),
@@ -266,6 +267,10 @@ data class CustomMetadataUi(
     val refreshSeconds: Int = 60,
     val maxAgeSeconds: Int = 90,
     val scrobbleEnabled: Boolean = true,
+    val trackFormat: String = "AUTO",
+    val trackSeparator: String = "",
+    val stripText: String = "",
+    val sampleRawTitle: String = "",
     val configured: Boolean = false,
     val note: String = ""
 )

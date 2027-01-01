@@ -1,9 +1,3 @@
-/*
- * Ported from RadioDroid (radiodroid-modern) station/live/metadata/TrackMetadataNormalizer.java.
- * Upstream project: https://github.com/morckx/RadioDroid (GPL-3.0).
- * Desktop adaptation: Android annotation imports, storage and network glue are
- * provided by the desktop core; the pure logic is kept verbatim where possible.
- */
 package net.programmierecke.radiodroid2.station.live.metadata;
 
 import org.jetbrains.annotations.NotNull;
@@ -39,6 +33,8 @@ public final class TrackMetadataNormalizer {
      * The source sent the artist in its own field.
      */
     public static final String RULE_NON_MUSIC = "non_music";
+    public static final String RULE_SHOW_NOT_SONG = "show_not_song";
+    public static final String RULE_REVERSED_ICY_HYPHEN = "reversed_icy_hyphen";
     public static final String RULE_EXPLICIT_ARTIST = "explicit_artist";
 
     /**
@@ -186,6 +182,8 @@ public final class TrackMetadataNormalizer {
         private final String rawTitle;
         private final String rawArtist;
         private final String album;
+        private final String showName;
+        private final String hostName;
         private final MetadataSource source;
         private final long timestamp;
         private final List<String> separators;
@@ -203,6 +201,8 @@ public final class TrackMetadataNormalizer {
             this.rawTitle = SongIdentity.clean(orEmpty(input.getRawTitle()));
             this.rawArtist = SongIdentity.clean(orEmpty(input.getRawArtist()));
             this.album = orEmpty(input.getAlbum());
+            this.showName = orEmpty(input.getShowName());
+            this.hostName = orEmpty(input.getHostName());
             this.source = input.getSource();
             this.timestamp = input.getTimestamp();
             this.separators = separatorsOf(input);
@@ -218,6 +218,21 @@ public final class TrackMetadataNormalizer {
             if (source != MetadataSource.SRM && (NON_MUSIC.matcher(rawTitle).matches()
                     || ScrobbleTextCleaner.isNonMusic(rawTitle))) {
                 return build("", "", RULE_NON_MUSIC, "", NormalizationConfidence.NONE, null);
+            }
+            if (source != MetadataSource.SRM && !showName.isEmpty()
+                    && ShowTitleGuard.isSameAsShowTitle(rawTitle, showName)) {
+                return buildWithShow("", "", RULE_SHOW_NOT_SONG, "", NormalizationConfidence.NONE,
+                        null, "", showName, hostName);
+            }
+            if (source != MetadataSource.SRM && source != MetadataSource.CUSTOM_URL) {
+                ShowTitleGuard.ShowInfo detectedShow =
+                        ShowTitleGuard.detectShowAnnouncement(rawTitle, rawArtist, stationName);
+                if (detectedShow != null && !detectedShow.isEmpty()) {
+                    return buildWithShow("", "", RULE_SHOW_NOT_SONG, "", NormalizationConfidence.NONE,
+                            null, "",
+                            detectedShow.showName.isEmpty() ? showName : detectedShow.showName,
+                            detectedShow.hostName.isEmpty() ? hostName : detectedShow.hostName);
+                }
             }
             if (source != MetadataSource.SRM && !stationName.isEmpty() && rawTitle.equalsIgnoreCase(stationName)
                     && (rawArtist.isEmpty() || rawArtist.equalsIgnoreCase(stationName))) {
@@ -263,23 +278,23 @@ public final class TrackMetadataNormalizer {
                 }
             }
 
-            // Artist-owned internet radio often writes
-            // "Song - album or venue/date - Artist". The trailing artist is
-            // evidence, not something to strip blindly: it has to be the
-            // artist of the station before the middle part is read as context.
+            // Artist-owned internet radio (such as Pearl Jam Ten Club Radio)
+            // often writes "Song - album or venue/date - Artist" for both the
+            // station's primary artist AND related/guest artists (e.g. Temple
+            // of the Dog, Eddie Vedder, Mad Season).
             TrackContextArtist contextTrack = trailingStationArtist(work);
             if (contextTrack != null) {
                 if (contextTrack.context.isEmpty()) {
-                    return build(contextTrack.title, identity.getArtist(), RULE_TRACK_CONTEXT_ARTIST,
+                    return build(contextTrack.title, contextTrack.artist, RULE_TRACK_CONTEXT_ARTIST,
                             stationRuleId, NormalizationConfidence.HIGH, null);
                 }
                 ConcertInfo contextConcert = ConcertInfo.parseVenueThenDate(contextTrack.context);
                 if (contextConcert != null) {
                     String title = appendConcert(contextTrack.title, contextConcert.getFullText());
-                    return build(title, identity.getArtist(), RULE_TRACK_CONTEXT_ARTIST,
+                    return build(title, contextTrack.artist, RULE_TRACK_CONTEXT_ARTIST,
                             stationRuleId, NormalizationConfidence.HIGH, contextConcert);
                 }
-                return build(contextTrack.title, identity.getArtist(), RULE_TRACK_CONTEXT_ARTIST,
+                return build(contextTrack.title, contextTrack.artist, RULE_TRACK_CONTEXT_ARTIST,
                         stationRuleId, NormalizationConfidence.HIGH, null, contextTrack.context);
             }
 
@@ -293,14 +308,28 @@ public final class TrackMetadataNormalizer {
                 }
             }
 
-            // "Song by Artist".
+            // "Song by Artist" (including WFMU's '"Song" by Artist on Show on WFMU').
             ByArtist whole = byArtist(work);
             if (whole != null) {
-                return build(whole.title, whole.artist, RULE_BY_ARTIST, stationRuleId,
-                        NormalizationConfidence.HIGH, null);
+                String extractedShow = showName.isEmpty()
+                        ? ShowTitleGuard.extractWfmuShowFromIcy(work, stationName)
+                        : showName;
+                return buildWithShow(whole.title, whole.artist, RULE_BY_ARTIST, stationRuleId,
+                        NormalizationConfidence.HIGH, null, "", extractedShow, hostName);
             }
 
             if (split == null) {
+                // The Current (89.3 KCMP) sends reversed ICY metadata "Song-Artist"
+                // with no spaces around the hyphen when used as an ICY fallback.
+                if (net.programmierecke.radiodroid2.station.live.metadata.discovery
+                        .TheCurrentPlaylistParser.isTheCurrentStation(stationName)) {
+                    String[] reversed = net.programmierecke.radiodroid2.station.live.metadata.discovery
+                            .TheCurrentPlaylistParser.parseReversedIcyTitle(work);
+                    if (reversed != null) {
+                        return build(reversed[0], reversed[1], RULE_REVERSED_ICY_HYPHEN,
+                                stationRuleId, NormalizationConfidence.HIGH, null);
+                    }
+                }
                 // Nothing separates the artist from the song. The text is the
                 // title and no artist is made up. A station that belongs to
                 // an artist knows the artist of the song, so that name is
@@ -339,8 +368,14 @@ public final class TrackMetadataNormalizer {
 
             // "Artist - Song".
             if (TrackTitleSplitter.looksLikeArtist(split.left)) {
-                return build(split.right, split.left, RULE_ARTIST_TRACK_SEPARATOR, stationRuleId,
-                        NormalizationConfidence.MEDIUM, null);
+                // Reject station banner strings like "RADIO BOB - Livestream Hessen"
+                // or "RADIO BOB - AC/DC Collection" where the left side is the station itself.
+                if (isStationBannerArtist(split.left, stationName)) {
+                    return build("", "", RULE_NON_MUSIC, stationRuleId,
+                            NormalizationConfidence.NONE, null);
+                }
+                return build(split.right, dedupeRepeatedArtist(split.left), RULE_ARTIST_TRACK_SEPARATOR,
+                        stationRuleId, NormalizationConfidence.MEDIUM, null);
             }
 
             // The text is ambiguous, so it is kept as it is.
@@ -359,18 +394,21 @@ public final class TrackMetadataNormalizer {
         private static final class TrackContextArtist {
             private final String title;
             private final String context;
+            private final String artist;
 
-            TrackContextArtist(@NotNull String title, @NotNull String context) {
+            TrackContextArtist(@NotNull String title, @NotNull String context, @NotNull String artist) {
                 this.title = title;
                 this.context = context;
+                this.artist = artist;
             }
         }
 
         /**
-         * Reads {@code Song - context - Artist} and {@code Song - Artist}
-         * only when the trailing name is the artist of the station. This is
-         * not a station-name stripping rule: the artist is the evidence that
-         * makes the otherwise reversed order unambiguous.
+         * Reads {@code Song - context - Artist} and {@code Song - Artist} on
+         * artist-owned internet radio stations (such as Pearl Jam Ten Club
+         * Radio). Handles both the station's primary artist AND related/guest
+         * artists (e.g. {@code Hunger Strike - Temple of the Dog - Temple of the Dog}
+         * or {@code Say Hello 2 Heaven - Seattle, WA 11/13/90 - Temple of the Dog}).
          */
         @Nullable
         private TrackContextArtist trailingStationArtist(@NotNull String work) {
@@ -386,16 +424,18 @@ public final class TrackMetadataNormalizer {
                     continue;
                 }
                 String artist = TrackTitleSplitter.normalize(work.substring(artistIndex + separator.length()));
-                if (!sameText(artist, identity.getArtist())) {
-                    continue;
-                }
                 String head = TrackTitleSplitter.normalize(work.substring(0, artistIndex));
-                if (head.isEmpty()) {
+                if (head.isEmpty() || artist.isEmpty()) {
                     continue;
                 }
+                boolean matchesStationArtist = sameText(artist, identity.getArtist());
                 int contextIndex = head.indexOf(separator);
                 if (contextIndex < 0) {
-                    return new TrackContextArtist(head, "");
+                    // 2-part "Song - Artist": only reverse when trailing name is the station's artist.
+                    if (matchesStationArtist) {
+                        return new TrackContextArtist(head, "", identity.getArtist());
+                    }
+                    continue;
                 }
                 if (contextIndex != head.lastIndexOf(separator)) {
                     // With two separators in front of the artist there is no
@@ -406,11 +446,58 @@ public final class TrackMetadataNormalizer {
                 }
                 String title = TrackTitleSplitter.normalize(head.substring(0, contextIndex));
                 String context = TrackTitleSplitter.normalize(head.substring(contextIndex + separator.length()));
-                if (!title.isEmpty() && !context.isEmpty()) {
-                    return new TrackContextArtist(title, context);
+                if (title.isEmpty() || context.isEmpty()) {
+                    continue;
+                }
+                if (matchesStationArtist) {
+                    return new TrackContextArtist(title, context, identity.getArtist());
+                }
+                // Related/guest artist on an artist-owned station (e.g. Temple of the Dog on Pearl Jam Ten Radio):
+                // accept 3-part "Song - Context - GuestArtist" when trailing part looks like an artist.
+                if (TrackTitleSplitter.looksLikeArtist(artist)) {
+                    return new TrackContextArtist(title, context, artist);
                 }
             }
             return null;
+        }
+
+        /**
+         * Collapses duplicated comma-separated artist names sent by networks
+         * such as Miled Music (e.g. {@code "Barbra Streisand, Barbra Streisand"}
+         * -> {@code "Barbra Streisand"}).
+         */
+        @NotNull
+        private static String dedupeRepeatedArtist(@NotNull String artist) {
+            int comma = artist.indexOf(',');
+            if (comma <= 0) {
+                return artist;
+            }
+            String first = artist.substring(0, comma).trim();
+            String rest = artist.substring(comma + 1).trim();
+            if (!first.isEmpty() && first.equalsIgnoreCase(rest)) {
+                return first;
+            }
+            return artist;
+        }
+
+        /**
+         * Returns true when the left side of {@code "Artist - Title"} is just
+         * the radio network/station brand itself (e.g. {@code "RADIO BOB"} on
+         * {@code "RADIO BOB! AC/DC"}), preventing station banners from being
+         * scrobbled as songs.
+         */
+        private static boolean isStationBannerArtist(@NotNull String candidateArtist,
+                                                     @NotNull String stationName) {
+            if (stationName.isEmpty()) {
+                return false;
+            }
+            String normArtist = candidateArtist.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+            String normStation = stationName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+            if (normArtist.length() < 4 || normStation.isEmpty()) {
+                return false;
+            }
+            return normArtist.equals(normStation)
+                    || (normStation.startsWith(normArtist + " ") && normArtist.contains("radio"));
         }
 
         /**
@@ -767,7 +854,12 @@ public final class TrackMetadataNormalizer {
                 return text;
             }
             String lower = text.toLowerCase(Locale.ROOT);
-            for (String base : stationBaseNames(stationName)) {
+            List<String> bases = new ArrayList<>(stationBaseNames(stationName));
+            String firstToken = stationName.trim().split("\\s+")[0];
+            if (firstToken.length() >= 3 && !bases.contains(firstToken)) {
+                bases.add(firstToken);
+            }
+            for (String base : bases) {
                 String suffix = " on " + base.toLowerCase(Locale.ROOT);
                 if (lower.endsWith(suffix) && text.length() > suffix.length()) {
                     String withoutStation = text.substring(0, text.length() - suffix.length()).trim();
@@ -854,12 +946,28 @@ public final class TrackMetadataNormalizer {
                                               @NotNull NormalizationConfidence confidence,
                                               @Nullable ConcertInfo concertInfo,
                                               @NotNull String resolvedAlbum) {
+            return buildWithShow(title, artist, ruleId, stationRuleId, confidence,
+                    concertInfo, resolvedAlbum, showName, hostName);
+        }
+
+        @NotNull
+        private NormalizedTrackMetadata buildWithShow(@NotNull String title,
+                                                      @NotNull String artist,
+                                                      @NotNull String ruleId,
+                                                      @NotNull String stationRuleId,
+                                                      @NotNull NormalizationConfidence confidence,
+                                                      @Nullable ConcertInfo concertInfo,
+                                                      @NotNull String resolvedAlbum,
+                                                      @NotNull String resolvedShowName,
+                                                      @NotNull String resolvedHostName) {
             return input.stationId(stationId)
                     .stationName(stationName)
                     .rawTitle(rawTitle)
                     .rawArtist(rawArtist)
                     .album(album)
                     .resolvedAlbum(resolvedAlbum)
+                    .showName(resolvedShowName)
+                    .hostName(resolvedHostName)
                     .source(source)
                     .timestamp(timestamp)
                     .ruleId(ruleId)

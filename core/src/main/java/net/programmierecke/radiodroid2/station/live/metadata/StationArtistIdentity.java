@@ -1,9 +1,3 @@
-/*
- * Ported from RadioDroid (radiodroid-modern) station/live/metadata/StationArtistIdentity.java.
- * Upstream project: https://github.com/morckx/RadioDroid (GPL-3.0).
- * Desktop adaptation: Android annotation imports, storage and network glue are
- * provided by the desktop core; the pure logic is kept verbatim where possible.
- */
 package net.programmierecke.radiodroid2.station.live.metadata;
 
 import org.jetbrains.annotations.NotNull;
@@ -176,7 +170,7 @@ public final class StationArtistIdentity {
                                 "cdc9bee8-9317-37fa-ec8e-464096670c60", "22",
                                 "Pearl Jam Radio", "Pearl Jam",
                                 Arrays.asList("Pearl Jam Radio HD", "Ten Club Radio",
-                                        "Pearl Jam Ten Club Radio")),
+                                        "Pearl Jam Ten Club Radio", "Pearl Jam Ten Radio")),
                         new StationArtistIdentity(
                                 "067801cb-bb3f-1707-dd21-d77e06bb27c0", "23",
                                 "Grateful Dead", "Grateful Dead",

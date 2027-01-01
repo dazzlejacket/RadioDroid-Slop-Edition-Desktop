@@ -422,7 +422,7 @@ private fun StationsScreen(state: UiState, actions: UiActions) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
-                BrowseKind.FOR_YOU, BrowseKind.TOP_CLICK, BrowseKind.TOP_VOTE,
+                BrowseKind.FOR_YOU, BrowseKind.NETWORKS, BrowseKind.TOP_CLICK, BrowseKind.TOP_VOTE,
                 BrowseKind.CHANGED_LATELY, BrowseKind.TRENDING, BrowseKind.LOCAL
             ).forEach { kind ->
                 FilterChip(
@@ -2063,6 +2063,12 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
     var refresh by remember(metadata.stationKey) { mutableStateOf(metadata.refreshSeconds.toString()) }
     var maxAge by remember(metadata.stationKey) { mutableStateOf(metadata.maxAgeSeconds.toString()) }
     var scrobbleEnabled by remember(metadata.stationKey) { mutableStateOf(metadata.scrobbleEnabled) }
+    var trackFormat by remember(metadata.stationKey) { mutableStateOf(metadata.trackFormat) }
+    var trackSeparator by remember(metadata.stationKey) { mutableStateOf(metadata.trackSeparator) }
+    var stripText by remember(metadata.stationKey) { mutableStateOf(metadata.stripText) }
+    var showMoreFormat by remember(metadata.stationKey) {
+        mutableStateOf(metadata.trackSeparator.isNotEmpty() || metadata.stripText.isNotEmpty())
+    }
     val srmAvailable = state.srmEngineAvailable
 
     AlertDialog(
@@ -2082,6 +2088,43 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text("Track format", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf(
+                        "AUTO" to "Auto",
+                        "ARTIST_THEN_TRACK" to "Artist - Track",
+                        "TRACK_THEN_ARTIST" to "Track - Artist (swap)",
+                        "TRACK_BY_ARTIST" to "Track by Artist",
+                        "TITLE_ONLY" to "Track only"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = trackFormat == key,
+                            onClick = { trackFormat = key },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                TextButton(onClick = { showMoreFormat = !showMoreFormat }) {
+                    Text(if (showMoreFormat) "▾ Separator & text to remove" else "▸ Separator & text to remove")
+                }
+                if (showMoreFormat) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = trackSeparator,
+                            onValueChange = { trackSeparator = it },
+                            label = { Text("Separator (e.g. - or :)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = stripText,
+                            onValueChange = { stripText = it },
+                            label = { Text("Remove text (comma-separated)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Text("Mode", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("AUTOMATIC", "CUSTOM", "SRM_ONLY").forEach { option ->
@@ -2180,7 +2223,10 @@ private fun CustomMetadataDialog(state: UiState, actions: UiActions) {
                             album = album.trim(), artwork = artwork.trim(), timestamp = timestamp.trim(),
                             refreshSeconds = refresh.toIntOrNull() ?: 60,
                             maxAgeSeconds = maxAge.toIntOrNull() ?: 90,
-                            scrobbleEnabled = scrobbleEnabled
+                            scrobbleEnabled = scrobbleEnabled,
+                            trackFormat = trackFormat,
+                            trackSeparator = trackSeparator,
+                            stripText = stripText
                         )
                     )
                 },
